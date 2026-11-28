@@ -103,8 +103,22 @@ try {
 
   await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytc-panel', /Backup/);
+  await clickIn('#ytc-panel', /^Export/);
   await snap('04-yt-collection-backup-dark.png');
 
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /^Import/);
+  await page.locator('#ytc-backup').fill(JSON.stringify({
+    script: 'youtube-custom-collection',
+    format: 1,
+    settings: { speed: 1.5, quality: 'hd1080', quietShorts: true, vfGlobal: { brightness: 105 } },
+  }, null, 2));
+  await page.waitForTimeout(80);
+  await page.locator('#ytc-import-preview .ytc-bk-exp').first().click();
+  await page.waitForTimeout(60);
+  await snap('04b-yt-collection-backup-import-dark.png');
+
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytc-panel', /Diagnostics/);
   await snap('05-yt-collection-diagnostics-dark.png');
@@ -131,6 +145,7 @@ try {
 
   await clickIn('#ytgc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytgc-panel', /Backup/);
+  await clickIn('#ytgc-panel', /^Export/);
   await snap('35-yt-general-backup-dark.png');
 
   // 3. YouTube: Playback Custom
@@ -221,8 +236,10 @@ try {
 
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /Backup/);
+  await clickIn('#ytmc-panel', /^Export/);
   await snap('30-ytm-collection-backup-dark.png');
 
+  await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /Diagnostics/);
   await snap('31-ytm-collection-diagnostics-dark.png');
