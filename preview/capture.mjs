@@ -76,7 +76,7 @@ async function closeOverlays() {
     for (const id of [
       'ytc-backdrop', 'ytgc-backdrop', 'ytpc-backdrop',
       'ytpt-backdrop', 'ytpt-cfg-backdrop', 'ytlt-backdrop',
-      'ytqp-backdrop', 'ytvf-backdrop', 'ytmc-backdrop',
+      'ytqp-backdrop', 'ytvf-backdrop', 'ytmc-backdrop', 'ytsk-backdrop',
     ]) {
       document.getElementById(id)?.remove();
     }
@@ -95,7 +95,7 @@ async function snap(file) {
 try {
   // 1. YouTube: Custom Collection (Dark + Light)
   await loadPreview('dark');
-  await clickIn('#menu-yt-collection', /^YouTube: Custom Collection$/);
+  await clickIn('#menu-yt-collection', /^Settings$/);
   await snap('01-yt-collection-hub-dark.png');
 
   await clickIn('#ytc-panel', /Playback Custom/);
@@ -110,12 +110,12 @@ try {
   await snap('05-yt-collection-diagnostics-dark.png');
 
   await loadPreview('light');
-  await clickIn('#menu-yt-collection', /^YouTube: Custom Collection$/);
+  await clickIn('#menu-yt-collection', /^Settings$/);
   await snap('02-yt-collection-hub-light.png');
 
   // 2. YouTube: General Custom
   await loadPreview('dark');
-  await clickIn('#menu-yt-general', /General Custom/);
+  await clickIn('#menu-yt-general', /^Settings$/);
   await snap('06-yt-general-home-dark.png');
 
   await clickIn('#ytgc-panel', /Custom Grid/);
@@ -129,9 +129,13 @@ try {
   await clickIn('#ytgc-panel', /Share Link/);
   await snap('09-yt-general-share-dark.png');
 
+  await clickIn('#ytgc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytgc-panel', /Backup/);
+  await snap('35-yt-general-backup-dark.png');
+
   // 3. YouTube: Playback Custom
   await closeOverlays();
-  await clickIn('#menu-yt-playback', /Playback Custom/);
+  await clickIn('#menu-yt-playback', /^Settings$/);
   await snap('10-yt-playback-home-dark.png');
 
   await clickIn('#ytpc-panel', /Video & Audio/);
@@ -177,7 +181,7 @@ try {
 
   // 5. YouTube: Quiet Page
   await loadPreview('dark');
-  await clickIn('#menu-yt-quiet', /Quiet Page/);
+  await clickIn('#menu-yt-quiet', /^Settings$/);
   await snap('19-yt-quiet-home-dark.png');
 
   await clickIn('#ytqp-panel', /Playback/);
@@ -239,15 +243,20 @@ try {
 
   await page.keyboard.press('Escape');
   await closeOverlays();
-  await clickIn('#menu-yt-video-filter', /Video Filter/);
+  await clickIn('#menu-yt-video-filter', /^Settings$/);
   await page.waitForTimeout(80);
   await snap('33-yt-video-filter-settings-dark.png');
 
   await closeOverlays();
-  await clickIn('#menu-yt-collection', /^YouTube: Custom Collection$/);
+  await clickIn('#menu-yt-collection', /^Settings$/);
   await page.locator('#ytc-panel').getByRole('button', { name: /Video Filter/ }).click();
   await page.waitForTimeout(80);
   await snap('34-yt-collection-video-filter-dark.png');
+
+  await closeOverlays();
+  await clickIn('#menu-ytm-skip', /^Backup$/);
+  await page.waitForTimeout(80);
+  await snap('36-ytm-skip-backup-dark.png');
 
   // 7. Preview Overview & Live Interactive Stage (captured last so all gallery thumbnails exist)
   await loadPreview('dark');
