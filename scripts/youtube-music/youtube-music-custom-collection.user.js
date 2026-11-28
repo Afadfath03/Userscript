@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.2
+// @version      1.3
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -552,17 +552,49 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     return typeof value === 'boolean';
   }
 
+  const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
+  const STANDALONE_IMPORTS = {
+    'youtube-music-skip-by-keyword': {
+      label: 'Skip by Keyword',
+      keys: new Set(['skipOn', 'skipWords', 'skipArtist']),
+      mapKey: (k) => (k === 'on' ? 'skipOn' : k === 'words' ? 'skipWords' : k === 'artist' ? 'skipArtist' : k),
+    },
+  };
+
+  function downloadJsonFile(filename, content) {
+    const blob = new Blob([content], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function exportSettings() {
     const settings = {};
+    const known = settingKeys();
     const keys =
       typeof GM_listValues === 'function'
-        ? GM_listValues().filter((full) => full.startsWith(PREFIX))
-        : [...settingKeys()].map((key) => `${PREFIX}${key}`);
+        ? GM_listValues().filter((full) => full.startsWith(PREFIX) && known.has(full.slice(PREFIX.length)))
+        : [...known].map((key) => `${PREFIX}${key}`);
     for (const full of keys) {
       const value = GM_getValue(full);
       if (value !== undefined) settings[full.slice(PREFIX.length)] = value;
     }
-    return JSON.stringify({ script: 'youtube-music-custom-collection', format: 1, settings }, null, 2);
+    return JSON.stringify(
+      {
+        script: 'youtube-music-custom-collection',
+        version: version(),
+        format: 1,
+        exportedAt: new Date().toISOString(),
+        settings,
+      },
+      null,
+      2
+    );
   }
 
   // The preview and the import read the same parse, so they cannot disagree
@@ -574,27 +606,38 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       return { error: 'That is not valid JSON.' };
     }
     const settings = data && data.settings;
-    if (!settings || typeof settings !== 'object') return { error: 'That JSON has no settings object.' };
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+      return { error: 'That JSON has no settings object.' };
+    }
+    const src = typeof data.script === 'string' ? data.script.trim() : '';
+    let cross = null;
+    if (src && src !== 'youtube-music-custom-collection') {
+      cross = STANDALONE_IMPORTS[src] || null;
+      if (!cross) return { error: `This export belongs to "${src}".` };
+    }
+    const allowedKeys = cross ? cross.keys : null;
     const valid = [];
     const skipped = [];
-    for (const [key, value] of Object.entries(settings)) {
+    for (const [rawKey, value] of Object.entries(settings)) {
+      const key = cross ? cross.mapKey(rawKey) : rawKey;
       // Keys and values outside the current features are ignored, not trusted
-      if (validValue(key, value)) valid.push([key, value]);
-      else skipped.push(key);
+      if ((!allowedKeys || allowedKeys.has(key)) && validValue(key, value)) valid.push([key, value]);
+      else skipped.push(rawKey);
     }
-    return { valid, skipped };
+    return { valid, skipped, cross, replaceKeys: allowedKeys || settingKeys() };
   }
 
   function importSettings(text) {
     const parsed = parseExport(text);
     if (parsed.error) return parsed.error;
+    if (typeof GM_deleteValue === 'function') {
+      for (const key of parsed.replaceKeys) GM_deleteValue(`${PREFIX}${key}`);
+    }
     for (const [key, value] of parsed.valid) put(key, value);
     const applied = parsed.valid.length;
     const skipped = parsed.skipped;
-    if (applied) {
-      notifyChange();
-      drawMenu();
-    }
+    notifyChange();
+    drawMenu();
     if (!skipped.length) return `Imported ${applied} setting${applied === 1 ? '' : 's'}.`;
     const shown = skipped.slice(0, 5).join(', ');
     const rest = skipped.length > 5 ? ` and ${skipped.length - 5} more` : '';
@@ -607,7 +650,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     const bar = panelHeader('Backup', backToHub);
     const desc = document.createElement('p');
     desc.className = 'ytmc-desc';
-    desc.textContent = 'Exports every stored setting as JSON. Importing applies the keys it recognises and skips the rest.';
+    desc.textContent = 'Exports stored settings as JSON. Importing replaces all current settings.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'Backup');
 
@@ -644,7 +687,19 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
         status.textContent = 'Clipboard blocked, the JSON is selected in the box below.';
       }
     });
-    panel.append(copy);
+
+    let dlRevert = 0;
+    const download = settingRow('Download JSON file', '.json', () => {
+      const value = download.querySelector('.ytmc-value');
+      clearTimeout(dlRevert);
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadJsonFile(`youtube-music-custom-collection-${stamp}.json`, exportSettings());
+      if (value) value.textContent = 'Downloaded';
+      dlRevert = setTimeout(() => {
+        if (value && value.isConnected) value.textContent = '.json';
+      }, 1500);
+    });
+    panel.append(copy, download);
 
     panel.append(document.createElement('hr'));
 
@@ -652,6 +707,21 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     importTitle.className = 'ytmc-section';
     importTitle.textContent = 'Import';
     panel.append(importTitle);
+
+    const warn = document.createElement('p');
+    warn.className = 'ytmc-desc';
+    warn.textContent = 'Importing replaces all current settings. Skip by Keyword backups replace only that module.';
+    panel.append(warn);
+
+    const fileInput = document.createElement('input');
+    fileInput.id = 'ytmc-backup-file';
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    fileInput.style.display = 'none';
+
+    const loadFile = settingRow('Load JSON file', '.json', () => fileInput.click());
+    panel.append(loadFile, fileInput);
 
     const boxLabel = document.createElement('label');
     boxLabel.className = 'ytmc-label';
@@ -674,17 +744,19 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 
     let armed = false;
 
-    const labelFor = (parsed) =>
-      parsed.error
-        ? 'Nothing to import'
-        : `Import ${parsed.valid.length} setting${parsed.valid.length === 1 ? '' : 's'}`;
+    const labelFor = (parsed) => {
+      if (parsed.error || !parsed.valid.length) return 'Nothing to import';
+      const n = parsed.valid.length;
+      if (parsed.cross) return `Replace ${parsed.cross.label} (${n} setting${n === 1 ? '' : 's'})`;
+      return `Replace with ${n} setting${n === 1 ? '' : 's'}`;
+    };
 
     // The button states what will happen before it is pressed
     function preview() {
       armed = false;
       const text = box.value.trim();
-      load.disabled = !text;
       if (!text) {
+        load.disabled = true;
         load.textContent = 'Import settings';
         status.textContent = '';
         return;
@@ -692,13 +764,34 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       const parsed = parseExport(box.value);
       load.textContent = labelFor(parsed);
       if (parsed.error) {
+        load.disabled = true;
         status.textContent = parsed.error;
         return;
       }
-      status.textContent = parsed.skipped.length
-        ? `${parsed.skipped.length} key${parsed.skipped.length === 1 ? '' : 's'} will be skipped.`
-        : '';
+      load.disabled = parsed.valid.length === 0;
+      const parts = [];
+      if (parsed.cross) parts.push(`Replaces ${parsed.cross.label} settings only. Other modules stay untouched.`);
+      if (parsed.skipped.length) {
+        parts.push(`${parsed.skipped.length} key${parsed.skipped.length === 1 ? '' : 's'} will be skipped.`);
+      }
+      status.textContent = parts.join(' ');
     }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      if (file.size > BACKUP_MAX_BYTES) {
+        status.textContent = 'File is too large (max 2 MB).';
+        return;
+      }
+      try {
+        box.value = await file.text();
+        preview();
+      } catch {
+        status.textContent = 'Could not read that file.';
+      }
+    });
 
     box.addEventListener('input', preview);
 
@@ -710,9 +803,13 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
         status.textContent = parsed.error;
         return;
       }
+      if (!parsed.valid.length) return;
       if (!armed) {
         armed = true;
-        load.textContent = `Press again to import ${parsed.valid.length} setting${parsed.valid.length === 1 ? '' : 's'}`;
+        const n = parsed.valid.length;
+        load.textContent = parsed.cross
+          ? `Press again to replace ${parsed.cross.label} (${n})`
+          : `Press again to replace all settings (${n})`;
         return;
       }
       armed = false;

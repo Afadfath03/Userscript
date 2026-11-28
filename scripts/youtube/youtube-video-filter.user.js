@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.4
+// @version      1.5
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -824,6 +824,14 @@
 #ytvf-panel .ytp-chev{font-size:16px;opacity:.6}
 #ytvf-panel .ytp-reset{color:var(--yt-spec-text-secondary,#606060);font-size:13px}
 #ytvf-panel .ytp-reset.is-armed{color:#e05a52;font-weight:500}
+#ytvf-panel .ytp-section{padding:10px 16px 4px;font-size:12px;font-weight:600;color:var(--yt-spec-text-secondary,#606060);text-transform:uppercase;letter-spacing:.03em}
+#ytvf-panel .ytp-label{display:block;margin:8px 16px 4px;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
+#ytvf-panel .ytp-textarea{display:block;width:calc(100% - 32px);min-height:110px;margin:0 16px 8px;padding:8px 10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));border-radius:8px;background:transparent;color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;box-sizing:border-box}
+#ytvf-panel .ytp-textarea:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
+#ytvf-panel .ytp-import{display:block;width:calc(100% - 32px);margin:4px 16px 6px;padding:9px 14px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:center;cursor:pointer}
+#ytvf-panel .ytp-import:hover:not(:disabled){background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1))}
+#ytvf-panel .ytp-import:disabled{opacity:.45;cursor:not-allowed}
+#ytvf-panel .ytp-status{margin:4px 16px 10px;min-height:16px;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytvf-panel .ytvf-box{padding:8px 16px;display:flex;flex-direction:column;gap:10px}
 #ytvf-panel .ytvf-mode-row{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:8px}
 #ytvf-panel .ytvf-mode-row label{font-size:13px}
@@ -860,6 +868,11 @@
     if (e.key === 'Escape') {
       if (document.activeElement?.classList.contains('ytvf-snum')) return;
       e.stopPropagation();
+      const active = document.activeElement;
+      if (active && active.id === 'ytvf-backup' && active.value.trim()) {
+        document.querySelector('#ytvf-panel [aria-label="Close"]')?.focus();
+        return;
+      }
       panelState.resetArmed = false;
       if (panelState.view !== 'home') {
         panelState.view = 'home';
@@ -980,6 +993,22 @@
       group.append(globBtn, vidBtn);
       body.append(group, document.createElement('hr'));
 
+      const backupBtn = document.createElement('button');
+      backupBtn.type = 'button';
+      const backupLab = document.createElement('span');
+      backupLab.textContent = 'Backup';
+      const backupChev = document.createElement('span');
+      backupChev.className = 'ytp-chev';
+      backupChev.style.marginLeft = 'auto';
+      backupChev.textContent = '›';
+      backupBtn.append(backupLab, backupChev);
+      backupBtn.addEventListener('click', () => {
+        panelState.resetArmed = false;
+        panelState.view = 'backup';
+        renderPanel();
+      });
+      body.append(backupBtn);
+
       const reset = document.createElement('button');
       reset.type = 'button';
       reset.className = panelState.resetArmed ? 'ytp-reset is-armed' : 'ytp-reset';
@@ -1000,6 +1029,194 @@
       });
       body.append(reset);
       panel.append(body);
+      return;
+    }
+
+    if (panelState.view === 'backup') {
+      const ALL_KEYS = ['on', 'global', 'videos'];
+      const validFilterObj = (v) => {
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+        for (const p of PARAMS) {
+          if (v[p.key] !== undefined && (typeof v[p.key] !== 'number' || !Number.isFinite(v[p.key]) || v[p.key] < p.min || v[p.key] > p.max)) {
+            return false;
+          }
+        }
+        return true;
+      };
+      const validVal = (k, v) => {
+        if (k === 'on') return typeof v === 'boolean';
+        if (k === 'global') return validFilterObj(v);
+        if (k === 'videos') {
+          if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+          return Object.entries(v).every(([id, entry]) => VIDEO_ID.test(id) && validFilterObj(entry));
+        }
+        return false;
+      };
+      const exportJson = () => {
+        const settings = {};
+        for (const k of ALL_KEYS) {
+          const v = GM_getValue(`ytvf.${k}`);
+          if (v !== undefined) settings[k] = v;
+        }
+        return JSON.stringify({ script: 'youtube-video-filter', version: '1.5', format: 1, exportedAt: new Date().toISOString(), settings }, null, 2);
+      };
+      const parseBackup = (text) => {
+        let data;
+        try { data = JSON.parse(text); } catch { return { error: 'That is not valid JSON.' }; }
+        const settings = data && data.settings;
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return { error: 'That JSON has no settings object.' };
+        const src = typeof data.script === 'string' ? data.script.trim() : '';
+        const fromCol = src === 'youtube-custom-collection';
+        if (src && src !== 'youtube-video-filter' && !fromCol) return { error: `This export belongs to "${src}".` };
+        const valid = [];
+        const skipped = [];
+        for (const [rk, v] of Object.entries(settings)) {
+          const k = fromCol ? (rk === 'videoFilterOn' ? 'on' : rk === 'vfGlobal' ? 'global' : rk === 'vfVideos' ? 'videos' : '') : rk;
+          if (k && validVal(k, v)) valid.push([k, k === 'global' ? normalizeFilter(v) : v]);
+          else if (!fromCol) skipped.push(rk);
+        }
+        return { valid, skipped };
+      };
+      const countLabel = () => {
+        const n = Object.keys(JSON.parse(exportJson()).settings).length;
+        return n ? `${n} key${n === 1 ? '' : 's'}` : 'Defaults only';
+      };
+      const makeRow = (label, valText, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const l = document.createElement('span');
+        l.textContent = label;
+        const v = document.createElement('span');
+        v.className = 'ytp-val';
+        v.textContent = valText;
+        b.append(l, v);
+        b.addEventListener('click', onClick);
+        return b;
+      };
+
+      panel.append(makeHeader('Backup', 'Video Filter', () => { panelState.view = 'home'; renderPanel(); }));
+      const body = document.createElement('div');
+      body.className = 'ytp-body';
+      const desc = document.createElement('p');
+      desc.className = 'ytp-desc';
+      desc.textContent = 'Exports stored settings and saved videos as JSON. Importing replaces all current settings.';
+      body.append(desc, document.createElement('hr'));
+
+      const exTitle = document.createElement('div');
+      exTitle.className = 'ytp-section';
+      exTitle.textContent = 'Export';
+      body.append(exTitle);
+
+      const status = document.createElement('p');
+      status.className = 'ytp-status';
+      status.setAttribute('role', 'status');
+
+      let copyTimer = 0;
+      const copyBtn = makeRow('Copy settings JSON', countLabel(), async () => {
+        const val = copyBtn.querySelector('.ytp-val');
+        clearTimeout(copyTimer);
+        try {
+          await navigator.clipboard.writeText(exportJson());
+          if (val) val.textContent = 'Copied';
+          status.textContent = '';
+          copyTimer = setTimeout(() => { if (val && val.isConnected) val.textContent = countLabel(); }, 1500);
+        } catch {
+          box.value = exportJson();
+          box.select();
+          if (val) val.textContent = 'Selected';
+          status.textContent = 'Clipboard blocked, the JSON is selected in the box below.';
+        }
+      });
+
+      let dlTimer = 0;
+      const dlBtn = makeRow('Download JSON file', '.json', () => {
+        const val = dlBtn.querySelector('.ytp-val');
+        clearTimeout(dlTimer);
+        const blob = new Blob([exportJson()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `youtube-video-filter-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (val) val.textContent = 'Downloaded';
+        dlTimer = setTimeout(() => { if (val && val.isConnected) val.textContent = '.json'; }, 1500);
+      });
+      body.append(copyBtn, dlBtn, document.createElement('hr'));
+
+      const imTitle = document.createElement('div');
+      imTitle.className = 'ytp-section';
+      imTitle.textContent = 'Import';
+      const warn = document.createElement('p');
+      warn.className = 'ytp-desc';
+      warn.textContent = 'Importing replaces all current settings. Also accepts YouTube: Custom Collection backups.';
+      const fileIn = document.createElement('input');
+      fileIn.id = 'ytvf-backup-file';
+      fileIn.type = 'file';
+      fileIn.accept = '.json,application/json';
+      fileIn.hidden = true;
+      const loadFile = makeRow('Load JSON file', '.json', () => fileIn.click());
+      const lab = document.createElement('label');
+      lab.className = 'ytp-label';
+      lab.htmlFor = 'ytvf-backup';
+      lab.textContent = 'Settings JSON';
+      const box = document.createElement('textarea');
+      box.id = 'ytvf-backup';
+      box.className = 'ytp-textarea';
+      box.spellcheck = false;
+      box.placeholder = 'Paste an export here';
+      const imp = document.createElement('button');
+      imp.id = 'ytvf-import';
+      imp.type = 'button';
+      imp.className = 'ytp-import';
+      imp.textContent = 'Import settings';
+      imp.disabled = true;
+      body.append(imTitle, warn, loadFile, fileIn, lab, box, imp, status);
+
+      let armed = false;
+      const labelFor = (p) => (p.error || !p.valid.length ? 'Nothing to import' : `Replace with ${p.valid.length} setting${p.valid.length === 1 ? '' : 's'}`);
+      const preview = () => {
+        armed = false;
+        const text = box.value.trim();
+        if (!text) { imp.disabled = true; imp.textContent = 'Import settings'; status.textContent = ''; return; }
+        const p = parseBackup(box.value);
+        imp.textContent = labelFor(p);
+        if (p.error) { imp.disabled = true; status.textContent = p.error; return; }
+        imp.disabled = p.valid.length === 0;
+        status.textContent = p.skipped.length ? `${p.skipped.length} key${p.skipped.length === 1 ? '' : 's'} will be skipped.` : '';
+      };
+      fileIn.addEventListener('change', async () => {
+        const f = fileIn.files && fileIn.files[0];
+        fileIn.value = '';
+        if (!f) return;
+        if (f.size > 2 * 1024 * 1024) { status.textContent = 'File is too large (max 2 MB).'; return; }
+        try { box.value = await f.text(); preview(); } catch { status.textContent = 'Could not read that file.'; }
+      });
+      box.addEventListener('input', preview);
+      imp.addEventListener('click', () => {
+        const p = parseBackup(box.value);
+        if (p.error || !p.valid.length) return;
+        if (!armed) {
+          armed = true;
+          imp.textContent = `Press again to replace all settings (${p.valid.length})`;
+          return;
+        }
+        armed = false;
+        if (typeof GM_deleteValue === 'function') for (const k of ALL_KEYS) GM_deleteValue(`ytvf.${k}`);
+        for (const [k, v] of p.valid) put(k, v);
+        loadLiveForCurrentVideo();
+        syncAll();
+        const val = copyBtn.querySelector('.ytp-val');
+        if (val) val.textContent = countLabel();
+        imp.textContent = labelFor(p);
+        status.textContent = p.skipped.length
+          ? `Imported ${p.valid.length}, skipped ${p.skipped.length} unknown or invalid: ${p.skipped.slice(0, 5).join(', ')}${p.skipped.length > 5 ? ` and ${p.skipped.length - 5} more` : ''}.`
+          : `Imported ${p.valid.length} setting${p.valid.length === 1 ? '' : 's'}.`;
+      });
+      panel.append(body);
+      copyBtn.focus();
       return;
     }
 
