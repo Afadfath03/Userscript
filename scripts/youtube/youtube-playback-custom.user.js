@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.4
+// @version      2.5
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, and video bookmarks in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -397,6 +397,7 @@
   // ---------- video bookmarks ----------
 
   const MARK_LIMIT = 50;
+  const VIDEO_ID = /^[A-Za-z0-9_-]{6,}$/;
   const clock = (seconds, withHours) => {
     const total = Math.max(0, Math.floor(seconds));
     const h = Math.floor(total / 3600);
@@ -419,19 +420,118 @@
   const isMark = (m) =>
     !!m && typeof m === 'object' && Number.isInteger(m.t) && m.t >= 0 && m.t <= 86400 &&
     typeof m.n === 'string' && m.n.length <= 60 && Number.isFinite(m.at);
+  const isMarkMap = (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    return Object.entries(value).every(
+      ([id, list]) => VIDEO_ID.test(id) && Array.isArray(list) && list.length <= MARK_LIMIT && list.every(isMark)
+    );
+  };
+  const isMarkMetaEntry = (entry) =>
+    !!entry && typeof entry === 'object' && !Array.isArray(entry) &&
+    typeof entry.title === 'string' && entry.title.trim().length > 0 && entry.title.length <= 120 &&
+    (entry.channel === undefined || (typeof entry.channel === 'string' && entry.channel.length <= 80)) &&
+    Number.isFinite(entry.updatedAt);
+  const isMarkMetaMap = (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    return Object.entries(value).every(([id, entry]) => VIDEO_ID.test(id) && isMarkMetaEntry(entry));
+  };
   const markMap = () => {
     const raw = get('marks', {});
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  };
+  const markMetaMap = () => {
+    const raw = get('markMeta', {});
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   };
   const marksFor = (id) => {
     const list = markMap()[id];
     return Array.isArray(list) ? list.filter(isMark) : [];
   };
+  const sortedMarks = (id) => marksFor(id).slice().sort((a, b) => a.t - b.t);
+  const allMarkedVideoIds = () => Object.keys(markMap()).filter((id) => marksFor(id).length > 0);
+  const readPageVideoMeta = () => {
+    const h1 = document.querySelector('ytd-watch-metadata h1')?.textContent?.trim() || '';
+    const docTitle = (document.title || '').replace(/\s*-\s*YouTube\s*$/i, '').trim();
+    const rawTitle = h1 || (docTitle && docTitle.toLowerCase() !== 'youtube' ? docTitle : '');
+    const title = rawTitle.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const channel = (document.querySelector('#owner ytd-channel-name a')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    return { title, channel };
+  };
+  const touchMarkMeta = (id) => {
+    if (!id || id !== videoIdFromUrl()) return;
+    const { title, channel } = readPageVideoMeta();
+    const meta = { ...markMetaMap() };
+    const prev = meta[id];
+    const nextTitle = title || prev?.title || '';
+    if (!nextTitle) return;
+    const entry = { title: nextTitle, updatedAt: Date.now() };
+    const nextChannel = channel || prev?.channel || '';
+    if (nextChannel) entry.channel = nextChannel;
+    meta[id] = entry;
+    put('markMeta', meta);
+  };
+  const backfillCurrentMeta = () => {
+    const id = videoIdFromUrl();
+    if (!id || !marksFor(id).length) return;
+    const cur = markMetaMap()[id];
+    const { title, channel } = readPageVideoMeta();
+    if (!title) return;
+    if (!cur || !cur.title || (channel && !cur.channel)) touchMarkMeta(id);
+  };
+  const videoTitleFor = (id) => {
+    const stored = markMetaMap()[id]?.title;
+    if (stored) return stored;
+    if (id && id === videoIdFromUrl()) {
+      const { title } = readPageVideoMeta();
+      if (title) return title;
+    }
+    return `Video ${id}`;
+  };
+  const isLegacyVideo = (id) => !markMetaMap()[id]?.title;
+  const safeChapterFilename = (id) => {
+    const raw = markMetaMap()[id]?.title || `video-${id}`;
+    const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || `video-${id}`;
+    return `${slug}-chapters.txt`;
+  };
   const writeMarks = (id, list) => {
     const all = { ...markMap() };
-    if (list.length) all[id] = list.slice().sort((a, b) => a.t - b.t);
-    else delete all[id];
-    put('marks', all);
+    if (list.length) {
+      all[id] = list.slice().sort((a, b) => a.t - b.t);
+      put('marks', all);
+      touchMarkMeta(id);
+    } else {
+      delete all[id];
+      put('marks', all);
+      const meta = { ...markMetaMap() };
+      if (id in meta) {
+        delete meta[id];
+        put('markMeta', meta);
+      }
+    }
+  };
+  const chapterLines = (id) => {
+    const list = sortedMarks(id);
+    const hours = list.some((m) => m.t >= 3600);
+    return list.map((m) => `${clock(m.t, hours)} ${m.n.replace(/\s+/g, ' ').trim()}`).join('\n');
+  };
+  const chapterIssue = (id, isCurrent) => {
+    const list = sortedMarks(id);
+    const hours = list.some((m) => m.t >= 3600);
+    if (list.length < 3) return 'YouTube needs at least 3 chapters.';
+    if (list[0].t !== 0) return 'The first chapter must be at 0:00. Add a mark at the start of the video.';
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].t - list[i - 1].t < 10) {
+        return `${clock(list[i].t, hours)} is less than 10 seconds after ${clock(list[i - 1].t, hours)}.`;
+      }
+    }
+    if (isCurrent) {
+      const video = currentVideo();
+      const duration = video && Number.isFinite(video.duration) ? video.duration : 0;
+      if (duration && duration - list[list.length - 1].t < 10) {
+        return 'The last chapter needs 10 seconds of video after it.';
+      }
+    }
+    return '';
   };
 
   function stepRate(delta) {
@@ -456,7 +556,7 @@
       }
       if (flag('bookmarksOn') && e.key === 'b' && !e.repeat && !e.shiftKey && videoIdFromUrl()) {
         e.preventDefault();
-        openPanel('addMark', 'bookmarks');
+        openPanel('addMark', 'bookmarks', 'hotkey');
       }
     },
     true
@@ -526,7 +626,7 @@
   const PANEL_CSS = `
 #ytpc-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
 #ytpc-panel,#ytpc-panel *{box-sizing:border-box}
-#ytpc-panel{width:clamp(320px,88vw,420px);height:min(76dvh,560px);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif}
+#ytpc-panel{position:relative;width:clamp(320px,88vw,420px);height:min(76dvh,560px);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif}
 #ytpc-panel .ytp-head{flex:0 0 auto;display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:6px;padding:10px 12px 8px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
 #ytpc-panel .ytp-title-wrap{min-width:0;text-align:center}
 #ytpc-panel .ytp-crumb{display:block;font-size:11px;line-height:1.25;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -587,20 +687,126 @@
 #ytpc-panel .ytp-bk-ta:disabled{opacity:.45;cursor:not-allowed}
 #ytpc-panel .ytp-bk-hint{margin:0;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytpc-panel .ytp-bk-err{margin:0;font-size:12px;color:#e05a52}
+#ytpc-panel .ytp-bm-tabs{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
+#ytpc-panel .ytp-bm-tab{min-height:32px;padding:0 10px;border-radius:8px;justify-content:center;gap:5px;font-size:12.5px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
+#ytpc-panel .ytp-bm-tab[aria-selected="true"]{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14));color:var(--yt-spec-text-primary,inherit);font-weight:600;box-shadow:inset 0 0 0 1px var(--yt-spec-10-percent-layer,rgba(128,128,128,.22))}
+#ytpc-panel .ytp-bm-tcnt{font-size:11px;font-variant-numeric:tabular-nums;opacity:.78}
+#ytpc-panel .ytp-bm-ctx{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
+#ytpc-panel .ytp-bm-back{width:auto;min-height:30px;padding:0 8px 0 6px;border-radius:7px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));font-size:12.5px;font-weight:500;gap:3px;flex:0 0 auto}
+#ytpc-panel .ytp-bm-dot{width:7px;height:7px;border-radius:50%;background:#2ba640;flex:0 0 auto}
+#ytpc-panel .ytp-bm-ctitle{flex:1 1 auto;min-width:0;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytpc-panel .ytp-bm-cta{flex:0 0 auto;width:auto;min-height:30px;padding:0 11px;border-radius:999px;background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f;font-size:12px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;cursor:pointer}
+#ytpc-panel .ytp-bm-cta:hover{filter:brightness(1.06)}
+#ytpc-panel .ytp-bm-cta:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:2px}
+#ytpc-panel .ytp-bm-cta.is-subtle{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));color:var(--yt-spec-call-to-action,#3ea6ff)}
+#ytpc-panel .ytp-bm-filter{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px 6px}
+#ytpc-panel .ytp-bm-swrap{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center}
+#ytpc-panel .ytp-bm-search{width:100%;height:32px;padding:0 28px 0 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:12.5px}
+#ytpc-panel .ytp-bm-search:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
+#ytpc-panel .ytp-bm-sclr{position:absolute;right:3px;width:24px;height:24px;min-height:24px;padding:0;justify-content:center;border-radius:5px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
+#ytpc-panel .ytp-bm-sort{flex:0 0 auto;height:32px;max-width:128px;padding:0 6px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-base-background,#161616);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+#ytpc-panel .ytp-bm-sort:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:1px}
+#ytpc-panel .ytp-bm-note{margin:0 12px 4px;font-size:11.5px;color:var(--yt-spec-text-secondary,#606060)}
+#ytpc-panel .ytp-bm-vrow{display:flex;align-items:center;gap:10px;min-height:52px;padding:7px 14px}
+#ytpc-panel .ytp-bm-vmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+#ytpc-panel .ytp-bm-vtop{display:flex;align-items:center;gap:6px;min-width:0}
+#ytpc-panel .ytp-bm-vtitle{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytpc-panel .ytp-bm-vtitle.is-legacy{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+#ytpc-panel .ytp-bm-live{padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;color:#2ba640;background:rgba(43,166,64,.16);flex:0 0 auto}
+#ytpc-panel .ytp-bm-vsub{font-size:12px;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#ytpc-panel .ytp-bm-pill{flex:0 0 auto;min-width:24px;height:20px;padding:0 6px;border-radius:999px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2));font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:center}
+#ytpc-panel .ytp-bm-mrow{display:flex;align-items:center;gap:2px;padding:0 8px 0 0}
+#ytpc-panel .ytp-bm-mrow.is-armed{background:rgba(224,90,82,.14)}
+#ytpc-panel .ytp-bm-mmain{flex:1 1 auto;min-width:0;min-height:44px;padding:5px 8px 5px 12px;display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;text-align:left;cursor:pointer}
+#ytpc-panel .ytp-bm-mmain:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1))}
+#ytpc-panel .ytp-bm-mmain:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-2px}
+#ytpc-panel .ytp-bm-time{flex:0 0 auto;min-width:48px;padding:2px 6px;border-radius:5px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));color:var(--yt-spec-call-to-action,#3ea6ff);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
+#ytpc-panel .ytp-bm-mname{flex:1 1 auto;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytpc-panel .ytp-bm-mrow.is-armed .ytp-bm-mname{color:#e05a52;font-weight:500}
+#ytpc-panel .ytp-bm-jump{font-size:12px;color:var(--yt-spec-text-secondary,#606060);flex:0 0 auto}
+#ytpc-panel .ytp-bm-ibtn{width:34px;height:34px;min-height:34px;padding:0;justify-content:center;border-radius:50%;font-size:15px;flex:0 0 auto;color:var(--yt-spec-text-secondary,#606060)}
+#ytpc-panel .ytp-bm-foot{flex:0 0 auto;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2));padding:8px 12px;background:var(--yt-spec-base-background,#fff)}
+#ytpc-panel .ytp-bm-factions{display:flex;align-items:center;gap:6px}
+#ytpc-panel .ytp-bm-fbtn{flex:1 1 0;min-height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1));font-size:12px;font-weight:500;white-space:nowrap;justify-content:center}
+#ytpc-panel .ytp-bm-fbtn.is-done{border-color:#2ba640;color:#2ba640}
+#ytpc-panel .ytp-bm-fbtn.is-danger{flex:0 0 76px;color:#e05a52;border-color:transparent;background:transparent;padding:0}
+#ytpc-panel .ytp-bm-fbtn.is-danger:hover{background:rgba(224,90,82,.14)}
+#ytpc-panel .ytp-bm-fbtn.is-armed{flex:0 0 76px;color:#fff;background:#e05a52;border-color:transparent;padding:0}
+#ytpc-panel .ytp-bm-toast{position:absolute;left:12px;right:12px;bottom:60px;padding:7px 11px;border-radius:8px;background:var(--yt-spec-base-background,#212121);border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));box-shadow:0 6px 18px rgba(0,0,0,.35);font-size:12px;text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytpc-panel .ytp-bm-toast.is-low{bottom:12px}
+#ytpc-panel .ytp-bm-empty{margin:24px 16px;font-size:13px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060);text-align:center}
+#ytpc-panel .ytp-bm-ebtn{width:auto;margin:10px auto 0;min-height:34px;padding:0 14px;border-radius:17px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1));font-size:12.5px;font-weight:500;justify-content:center}
+#ytpc-panel .ytp-bm-form{padding:10px 14px;display:flex;flex-direction:column;gap:10px}
+#ytpc-panel .ytp-bm-field{display:flex;flex-direction:column;gap:4px}
+#ytpc-panel .ytp-bm-field label{font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
+#ytpc-panel .ytp-bm-input{width:100%;min-height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.35));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:13.5px}
+#ytpc-panel .ytp-bm-input:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
+@media (prefers-reduced-motion:reduce){#ytpc-panel *{transition:none!important;animation:none!important}}
 `;
 
-  const state = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null };
+  const state = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null, openedFrom: 'settings' };
+  const bm = {
+    tab: 'thisVideo',
+    selectedId: null,
+    formMode: null,
+    formVideoId: null,
+    editAt: null,
+    armedMarkAt: null,
+    armedClearAll: false,
+    query: '',
+    sort: 'recent',
+    markQuery: '',
+    markSort: 'timeAsc',
+    copyDone: false,
+    dlDone: false,
+    toast: '',
+  };
+  let bmCopyTimer = 0;
+  let bmDlTimer = 0;
+  let bmToastTimer = 0;
   let addPausedVideo = null;
+
+  function resetBmState() {
+    clearTimeout(bmCopyTimer);
+    clearTimeout(bmDlTimer);
+    clearTimeout(bmToastTimer);
+    bm.tab = videoIdFromUrl() ? 'thisVideo' : 'allVideos';
+    bm.selectedId = null;
+    bm.formMode = null;
+    bm.formVideoId = null;
+    bm.editAt = null;
+    bm.armedMarkAt = null;
+    bm.armedClearAll = false;
+    bm.query = '';
+    bm.sort = 'recent';
+    bm.markQuery = '';
+    bm.markSort = 'timeAsc';
+    bm.copyDone = false;
+    bm.dlDone = false;
+    bm.toast = '';
+  }
+
+  function showBmToast(text) {
+    clearTimeout(bmToastTimer);
+    bm.toast = text;
+    bmToastTimer = setTimeout(() => {
+      bm.toast = '';
+      if (state.view === 'marks' && document.getElementById('ytpc-panel')) render();
+    }, 2200);
+  }
 
   function resumeAddPause() {
     if (addPausedVideo && addPausedVideo === currentVideo() && addPausedVideo.paused) {
-      addPausedVideo.play().catch(() => {});
+      addPausedVideo.play()?.catch?.(() => {});
     }
     addPausedVideo = null;
   }
 
   function closePanel() {
     state.resetArmed = false;
+    clearTimeout(bmCopyTimer);
+    clearTimeout(bmDlTimer);
+    clearTimeout(bmToastTimer);
     resumeAddPause();
     document.removeEventListener('keydown', onKey, true);
     document.getElementById('ytpc-backdrop')?.remove();
@@ -617,8 +823,29 @@
         return;
       }
       resumeAddPause();
-      if (state.view === 'addMark') { state.view = 'marks'; render(); }
-      else if (state.view === 'options' || state.view === 'marks') { state.view = 'sub'; render(); }
+      if (state.view === 'marks') {
+        if (bm.formMode) { bm.formMode = null; render(); }
+        else if (bm.tab === 'allVideos' && bm.selectedId) {
+          bm.selectedId = null;
+          bm.markQuery = '';
+          bm.armedMarkAt = null;
+          bm.armedClearAll = false;
+          render();
+        } else if (state.openedFrom === 'settings') {
+          state.view = 'sub';
+          state.sub = 'bookmarks';
+          render();
+        } else {
+          closePanel();
+        }
+        return;
+      }
+      if (state.view === 'addMark') {
+        if (state.openedFrom === 'hotkey') closePanel();
+        else { state.view = 'sub'; state.sub = 'bookmarks'; render(); }
+        return;
+      }
+      if (state.view === 'options') { state.view = 'sub'; render(); }
       else if (state.view === 'backup' && state.backupSub) { state.backupSub = null; render(); }
       else if (state.view === 'sub' || state.view === 'backup') { state.view = 'home'; state.backupSub = null; render(); }
       else closePanel();
@@ -627,7 +854,7 @@
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytpc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+    const items = [...panel.querySelectorAll('a[href], button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -719,10 +946,12 @@
     startPlaybackSync();
     syncAutoplay();
     scheduleExpand();
+    backfillCurrentMeta();
     drawMenu();
   }
 
-  function render() {
+  function render(preserveFocus = false) {
+    const selStart = preserveFocus ? document.activeElement?.selectionStart : null;
     const panel = document.getElementById('ytpc-panel');
     if (!panel) return;
     panel.textContent = '';
@@ -792,7 +1021,7 @@
           id: s.id,
           label: s.title,
           keys: s.id === 'bookmarks'
-            ? [...s.rows.filter((r) => r.type !== 'action').map((r) => r.key), 'bookmarks']
+            ? [...s.rows.filter((r) => r.type !== 'action').map((r) => r.key), 'marks', 'markMeta']
             : s.rows.filter((r) => r.type !== 'action').map((r) => r.key),
         })),
       ];
@@ -800,7 +1029,8 @@
       const fmtVal = (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : v && typeof v === 'object' ? `${Object.keys(v).length} entries` : String(v));
       const validVal = (k, v) => {
         if (k === 'on') return typeof v === 'boolean';
-        if (k === 'bookmarks') return v && typeof v === 'object' && !Array.isArray(v);
+        if (k === 'marks') return isMarkMap(v);
+        if (k === 'markMeta') return isMarkMetaMap(v);
         const r = VALID_ROWS.get(k);
         if (!r) return false;
         if (r.type === 'toggle') return typeof v === 'boolean';
@@ -814,7 +1044,7 @@
       const buildExport = (selIds, fmt) => {
         const gs = storedGroups().filter((g) => selIds.has(g.id));
         if (fmt === 'txt') {
-          const lines = ['youtube-playback-custom backup (2.4)', `Exported: ${new Date().toISOString()}`, ''];
+          const lines = ['youtube-playback-custom backup (2.5)', `Exported: ${new Date().toISOString()}`, ''];
           for (const g of gs) {
             lines.push(`[${g.label}]`);
             if (!g.entries.length) lines.push('  (defaults only)');
@@ -825,7 +1055,7 @@
         }
         const settings = {};
         for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-        const payload = { script: 'youtube-playback-custom', version: '2.4', format: 1, exportedAt: new Date().toISOString(), settings };
+        const payload = { script: 'youtube-playback-custom', version: '2.5', format: 1, exportedAt: new Date().toISOString(), settings };
         return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
       };
       const parseBackup = (text) => {
@@ -839,7 +1069,9 @@
         const valid = [];
         const skipped = [];
         for (const [rk, v] of Object.entries(settings)) {
-          const k = fromCol ? (rk === 'playbackOn' ? 'on' : rk) : rk;
+          const k = fromCol
+            ? (rk === 'playbackOn' ? 'on' : rk === 'bookmarks' ? 'marks' : rk === 'bookmarkMeta' ? 'markMeta' : rk)
+            : (rk === 'bookmarks' ? 'marks' : rk === 'bookmarkMeta' ? 'markMeta' : rk);
           if (validVal(k, v)) valid.push([k, v]);
           else if (!fromCol) skipped.push(rk);
         }
@@ -992,44 +1224,615 @@
     }
 
     if (state.view === 'marks') {
-      const id = videoIdFromUrl();
-      const list = id ? marksFor(id) : [];
-      const hours = list.some((m) => m.t >= 3600);
-      panel.append(header('Bookmarks', () => { state.view = 'sub'; state.sub = 'bookmarks'; render(); }, 'Playback Custom \u203a Video Bookmarks'), body);
-      if (!id) {
-        const p = document.createElement('p');
-        p.className = 'ytp-desc';
-        p.textContent = 'Open a video on /watch to view or add bookmarks.';
-        body.append(p);
+      const watchId = videoIdFromUrl();
+      if (!watchId) bm.tab = 'allVideos';
+      const fromSettings = state.openedFrom === 'settings';
+      panel.append(header(
+        'Bookmarks',
+        fromSettings ? () => { state.view = 'sub'; state.sub = 'bookmarks'; render(); } : null,
+        fromSettings ? 'Playback Custom \u203a Video Bookmarks' : null
+      ));
+
+      if (watchId) {
+        const tabs = document.createElement('div');
+        tabs.className = 'ytp-bm-tabs';
+        tabs.setAttribute('role', 'tablist');
+        tabs.setAttribute('aria-label', 'Bookmark scope');
+
+        const mkTab = (id, label, count, onClick) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ytp-bm-tab';
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-selected', String(bm.tab === id));
+          const cnt = document.createElement('span');
+          cnt.className = 'ytp-bm-tcnt';
+          cnt.textContent = `(${count})`;
+          b.append(document.createTextNode(label), cnt);
+          b.addEventListener('click', onClick);
+          return b;
+        };
+
+        tabs.append(
+          mkTab('thisVideo', 'This video', sortedMarks(watchId).length, () => {
+            resumeAddPause();
+            bm.tab = 'thisVideo';
+            bm.formMode = null;
+            bm.markQuery = '';
+            bm.armedMarkAt = null;
+            bm.armedClearAll = false;
+            render();
+          }),
+          mkTab('allVideos', 'All videos', allMarkedVideoIds().length, () => {
+            resumeAddPause();
+            if (bm.tab === 'allVideos' && (bm.selectedId || bm.formMode)) bm.selectedId = null;
+            bm.tab = 'allVideos';
+            bm.formMode = null;
+            bm.markQuery = '';
+            bm.armedMarkAt = null;
+            bm.armedClearAll = false;
+            render();
+          })
+        );
+        panel.append(tabs);
+      }
+
+      if (bm.formMode) {
+        const id = bm.formVideoId;
+        const list = sortedMarks(id);
+        const hours = list.some((m) => m.t >= 3600);
+        const editing = bm.formMode === 'edit' ? list.find((m) => m.at === bm.editAt) : null;
+        const video = currentVideo();
+        if (bm.formMode === 'add' && video && !video.paused && !addPausedVideo) {
+          addPausedVideo = video;
+          video.pause();
+        }
+        const initialTime = editing ? editing.t : Math.floor(video ? video.currentTime : 0);
+        const initialName = editing ? editing.n : '';
+
+        const closeForm = () => {
+          resumeAddPause();
+          bm.formMode = null;
+          render();
+        };
+
+        const ctx = document.createElement('div');
+        ctx.className = 'ytp-bm-ctx';
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'ytp-bm-back';
+        backBtn.textContent = '\u2190 Back';
+        backBtn.addEventListener('click', closeForm);
+        const ctxTitle = document.createElement('span');
+        ctxTitle.className = 'ytp-bm-ctitle';
+        ctxTitle.textContent = bm.formMode === 'edit' ? 'Edit bookmark' : 'Add bookmark';
+        ctxTitle.title = videoTitleFor(id);
+        ctx.append(backBtn, ctxTitle);
+        panel.append(ctx);
+
+        const form = document.createElement('form');
+        form.className = 'ytp-bm-form';
+
+        const fTime = document.createElement('div');
+        fTime.className = 'ytp-bm-field';
+        const tLab = document.createElement('label');
+        tLab.htmlFor = 'ytpc-edit-time';
+        tLab.textContent = 'Timestamp';
+        const tIn = document.createElement('input');
+        tIn.type = 'text';
+        tIn.id = 'ytpc-edit-time';
+        tIn.className = 'ytp-bm-input';
+        tIn.value = clock(initialTime, hours);
+        fTime.append(tLab, tIn);
+
+        const fName = document.createElement('div');
+        fName.className = 'ytp-bm-field';
+        const nLab = document.createElement('label');
+        nLab.htmlFor = 'ytpc-edit-name';
+        nLab.textContent = 'Label';
+        const nIn = document.createElement('input');
+        nIn.type = 'text';
+        nIn.id = 'ytpc-edit-name';
+        nIn.className = 'ytp-bm-input';
+        nIn.maxLength = 60;
+        nIn.placeholder = 'Label (optional)';
+        nIn.value = initialName;
+        fName.append(nLab, nIn);
+
+        const err = document.createElement('p');
+        err.className = 'ytp-error';
+        err.style.margin = '0';
+        err.setAttribute('role', 'alert');
+        err.hidden = true;
+
+        const actions = document.createElement('div');
+        actions.className = 'ytp-actions';
+        actions.style.padding = '4px 0 0';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'ytp-secondary';
+        cancel.textContent = 'Cancel';
+        cancel.addEventListener('click', closeForm);
+        const save = document.createElement('button');
+        save.type = 'submit';
+        save.className = 'ytp-primary';
+        save.textContent = bm.formMode === 'edit' ? 'Save changes' : 'Add bookmark';
+        actions.append(cancel, save);
+
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const sec = parseClock(tIn.value);
+          if (sec === null) { err.textContent = 'Use mm:ss, h:mm:ss, or seconds.'; err.hidden = false; return; }
+          const clash = list.find((m) => m.t === sec && (!editing || m.at !== editing.at));
+          if (clash) { err.textContent = `${clock(sec, hours)} is already saved as "${clash.n}". Pick another time.`; err.hidden = false; return; }
+          if (!editing && list.length >= MARK_LIMIT) { err.textContent = `This video already holds ${MARK_LIMIT} bookmarks.`; err.hidden = false; return; }
+          const label = nIn.value.trim().slice(0, 60) || clock(sec, hours);
+          if (editing) {
+            writeMarks(id, list.map((m) => (m.at === editing.at ? { ...m, t: sec, n: label } : m)));
+            showBmToast(`Updated "${label}".`);
+          } else {
+            writeMarks(id, [...list, { t: sec, n: label, at: Date.now() }]);
+            showBmToast(`Saved "${label}" at ${clock(sec, hours)}.`);
+          }
+          resumeAddPause();
+          bm.formMode = null;
+          drawMenu();
+          render();
+        });
+
+        form.append(fTime, fName, err, actions);
+        body.append(form);
+        panel.append(body);
+        nIn.focus();
         return;
       }
-      if (!list.length) {
-        const p = document.createElement('p');
-        p.className = 'ytp-desc';
-        p.textContent = 'No bookmarks saved for this video yet.';
-        body.append(p);
-      } else {
-        for (const m of list) {
-          body.append(rowBtn(m.n, clock(m.t, hours), () => {
-            const v = currentVideo();
-            if (v) v.currentTime = m.t;
-          }));
+
+      const renderVideoPane = (id, inAllTab) => {
+        const list = sortedMarks(id);
+        const isCurrent = watchId === id;
+        const hours = list.some((m) => m.t >= 3600);
+        const title = videoTitleFor(id);
+
+        const ctx = document.createElement('div');
+        ctx.className = 'ytp-bm-ctx';
+        if (inAllTab) {
+          const backAll = document.createElement('button');
+          backAll.type = 'button';
+          backAll.className = 'ytp-bm-back';
+          backAll.textContent = '\u2190 All';
+          backAll.addEventListener('click', () => {
+            bm.selectedId = null;
+            bm.markQuery = '';
+            bm.armedMarkAt = null;
+            bm.armedClearAll = false;
+            render();
+          });
+          ctx.append(backAll);
+        } else {
+          const dot = document.createElement('span');
+          dot.className = 'ytp-bm-dot';
+          dot.title = 'Watching now';
+          ctx.append(dot);
         }
-      }
-      body.append(document.createElement('hr'));
-      body.append(rowBtn('Add video bookmark', undefined, () => { state.view = 'addMark'; render(); }));
-      if (list.length) {
-        body.append(rowBtn('Copy as chapters', undefined, () => {
-          const text = list.map((m) => `${clock(m.t, hours)} ${m.n}`).join('\n');
-          navigator.clipboard?.writeText(text).catch(() => {});
-        }));
+        const ctxTitle = document.createElement('span');
+        ctxTitle.className = 'ytp-bm-ctitle';
+        ctxTitle.textContent = title;
+        ctxTitle.title = title;
+        ctx.append(ctxTitle);
+        if (isCurrent) {
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'ytp-bm-cta';
+          const video = currentVideo();
+          const at = Math.floor(video ? video.currentTime : 0);
+          addBtn.textContent = `+ ${clock(at, hours)}`;
+          addBtn.setAttribute('aria-label', `Add bookmark at ${clock(at, hours)}`);
+          addBtn.addEventListener('click', () => {
+            bm.formMode = 'add';
+            bm.formVideoId = id;
+            bm.armedMarkAt = null;
+            bm.armedClearAll = false;
+            render();
+          });
+          ctx.append(addBtn);
+        } else {
+          const openLink = document.createElement('a');
+          openLink.className = 'ytp-bm-cta is-subtle';
+          openLink.href = `https://www.youtube.com/watch?v=${id}`;
+          openLink.textContent = 'Open \u2197';
+          ctx.append(openLink);
+        }
+        panel.append(ctx);
+
+        if (list.length) {
+          const fRow = document.createElement('div');
+          fRow.className = 'ytp-bm-filter';
+          const sWrap = document.createElement('div');
+          sWrap.className = 'ytp-bm-swrap';
+          const sIn = document.createElement('input');
+          sIn.type = 'text';
+          sIn.className = 'ytp-bm-search ytp-bm-msearch';
+          sIn.placeholder = 'Search bookmarks...';
+          sIn.setAttribute('aria-label', 'Search bookmarks in this video');
+          sIn.value = bm.markQuery;
+          sIn.addEventListener('input', (e) => { bm.markQuery = e.target.value; render('markSearch'); });
+          sWrap.append(sIn);
+          if (bm.markQuery) {
+            const clr = document.createElement('button');
+            clr.type = 'button';
+            clr.className = 'ytp-bm-sclr';
+            clr.setAttribute('aria-label', 'Clear bookmark search');
+            clr.textContent = '\u00d7';
+            clr.addEventListener('click', () => { bm.markQuery = ''; render(); });
+            sWrap.append(clr);
+          }
+          const sortSel = document.createElement('select');
+          sortSel.className = 'ytp-bm-sort';
+          sortSel.setAttribute('aria-label', 'Sort bookmarks');
+          for (const [val, lbl] of [['timeAsc', 'Time \u2191'], ['timeDesc', 'Time \u2193'], ['addedDesc', 'Newest'], ['addedAsc', 'Oldest'], ['nameAsc', 'Name A-Z'], ['nameDesc', 'Name Z-A']]) {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = lbl;
+            opt.selected = bm.markSort === val;
+            sortSel.append(opt);
+          }
+          sortSel.addEventListener('change', (e) => { bm.markSort = e.target.value; render(); });
+          fRow.append(sWrap, sortSel);
+          panel.append(fRow);
+        }
+
+        if (!list.length) {
+          const p = document.createElement('p');
+          p.className = 'ytp-bm-empty';
+          p.textContent = 'No bookmarks yet. Press b on the watch page, or click the + button above.';
+          body.append(p);
+        } else {
+          const q = bm.markQuery.trim().toLowerCase();
+          const visible = (q
+            ? list.filter((m) => m.n.toLowerCase().includes(q) || clock(m.t, hours).toLowerCase().includes(q))
+            : list.slice()
+          ).sort((a, b) => {
+            if (bm.markSort === 'timeDesc') return b.t - a.t;
+            if (bm.markSort === 'addedDesc') return b.at - a.at;
+            if (bm.markSort === 'addedAsc') return a.at - b.at;
+            if (bm.markSort === 'nameAsc') return a.n.localeCompare(b.n);
+            if (bm.markSort === 'nameDesc') return b.n.localeCompare(a.n);
+            return a.t - b.t;
+          });
+          if (q) {
+            const note = document.createElement('p');
+            note.className = 'ytp-bm-note';
+            note.textContent = `Showing ${visible.length} of ${list.length}`;
+            body.append(note);
+          }
+          if (!visible.length) {
+            const wrap = document.createElement('div');
+            wrap.className = 'ytp-bm-empty';
+            const msg = document.createElement('p');
+            msg.style.margin = '0';
+            msg.textContent = `No bookmarks match "${bm.markQuery.trim()}".`;
+            const clrBtn = document.createElement('button');
+            clrBtn.type = 'button';
+            clrBtn.className = 'ytp-bm-ebtn';
+            clrBtn.textContent = 'Clear search';
+            clrBtn.addEventListener('click', () => { bm.markQuery = ''; render(); });
+            wrap.append(msg, clrBtn);
+            body.append(wrap);
+          } else {
+            for (const m of visible) {
+              const armed = bm.armedMarkAt === m.at;
+              const timeText = clock(m.t, hours);
+              const row = document.createElement('div');
+              row.className = armed ? 'ytp-bm-mrow is-armed' : 'ytp-bm-mrow';
+              const main = document.createElement(isCurrent ? 'button' : 'a');
+              main.className = 'ytp-bm-mmain';
+              if (isCurrent) {
+                main.type = 'button';
+                main.addEventListener('click', () => {
+                  if (armed) { bm.armedMarkAt = null; render(); return; }
+                  const v = currentVideo();
+                  if (v) v.currentTime = m.t;
+                  closePanel();
+                });
+              } else {
+                main.href = `https://www.youtube.com/watch?v=${id}&t=${m.t}s`;
+                main.addEventListener('click', (e) => {
+                  if (armed) { e.preventDefault(); bm.armedMarkAt = null; render(); }
+                });
+              }
+              const tSpan = document.createElement('span');
+              tSpan.className = 'ytp-bm-time';
+              tSpan.textContent = timeText;
+              const nSpan = document.createElement('span');
+              nSpan.className = 'ytp-bm-mname';
+              nSpan.textContent = armed ? 'Press delete again' : m.n;
+              nSpan.title = m.n;
+              main.append(tSpan, nSpan);
+              if (!isCurrent) {
+                const jSpan = document.createElement('span');
+                jSpan.className = 'ytp-bm-jump';
+                jSpan.setAttribute('aria-hidden', 'true');
+                jSpan.textContent = '\u2197';
+                main.append(jSpan);
+              }
+              const editBtn = document.createElement('button');
+              editBtn.type = 'button';
+              editBtn.className = 'ytp-bm-ibtn';
+              editBtn.setAttribute('aria-label', `Edit ${m.n}`);
+              editBtn.title = 'Edit';
+              editBtn.textContent = '\u270e';
+              editBtn.addEventListener('click', () => {
+                bm.armedMarkAt = null;
+                bm.formMode = 'edit';
+                bm.formVideoId = id;
+                bm.editAt = m.at;
+                render();
+              });
+              const delBtn = document.createElement('button');
+              delBtn.type = 'button';
+              delBtn.className = 'ytp-bm-ibtn';
+              delBtn.setAttribute('aria-label', `Delete ${m.n}`);
+              delBtn.title = armed ? 'Confirm delete' : 'Delete';
+              delBtn.textContent = '\u2715';
+              delBtn.addEventListener('click', () => {
+                if (!armed) { bm.armedMarkAt = m.at; render(); return; }
+                bm.armedMarkAt = null;
+                const next = list.filter((x) => x.at !== m.at);
+                writeMarks(id, next);
+                if (!next.length && inAllTab) {
+                  bm.selectedId = null;
+                  bm.markQuery = '';
+                  showBmToast(`Removed last bookmark for "${title}".`);
+                } else {
+                  showBmToast(`Deleted "${m.n}".`);
+                }
+                drawMenu();
+                render();
+              });
+              row.append(main, editBtn, delBtn);
+              body.append(row);
+            }
+          }
+        }
+        panel.append(body);
+
+        if (list.length) {
+          const foot = document.createElement('div');
+          foot.className = 'ytp-bm-foot';
+          const acts = document.createElement('div');
+          acts.className = 'ytp-bm-factions';
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = bm.copyDone ? 'ytp-bm-fbtn is-done' : 'ytp-bm-fbtn';
+          copyBtn.textContent = bm.copyDone ? 'Copied' : 'Copy chapters';
+          copyBtn.addEventListener('click', async () => {
+            const issue = chapterIssue(id, isCurrent);
+            if (issue) { showBmToast(issue); render(); return; }
+            const text = chapterLines(id);
+            try {
+              await navigator.clipboard.writeText(text);
+              clearTimeout(bmCopyTimer);
+              bm.copyDone = true;
+              bmCopyTimer = setTimeout(() => { bm.copyDone = false; if (state.view === 'marks') render(); }, 1500);
+              render();
+            } catch {
+              showBmToast('Clipboard blocked. Use Download .txt instead.');
+              render();
+            }
+          });
+
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.className = bm.dlDone ? 'ytp-bm-fbtn is-done' : 'ytp-bm-fbtn';
+          dlBtn.textContent = bm.dlDone ? 'Downloaded' : 'Download .txt';
+          dlBtn.addEventListener('click', () => {
+            const text = chapterLines(id) + '\n';
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = safeChapterFilename(id);
+            document.body.append(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            clearTimeout(bmDlTimer);
+            bm.dlDone = true;
+            bmDlTimer = setTimeout(() => { bm.dlDone = false; if (state.view === 'marks') render(); }, 1500);
+            render();
+          });
+
+          const clrBtn = document.createElement('button');
+          clrBtn.type = 'button';
+          clrBtn.className = bm.armedClearAll ? 'ytp-bm-fbtn is-armed' : 'ytp-bm-fbtn is-danger';
+          clrBtn.textContent = bm.armedClearAll ? 'Confirm?' : 'Clear';
+          clrBtn.addEventListener('click', () => {
+            if (!bm.armedClearAll) { bm.armedClearAll = true; render(); return; }
+            bm.armedClearAll = false;
+            writeMarks(id, []);
+            bm.markQuery = '';
+            if (inAllTab) bm.selectedId = null;
+            showBmToast(`Cleared all bookmarks for "${title}".`);
+            drawMenu();
+            render();
+          });
+
+          acts.append(copyBtn, dlBtn, clrBtn);
+          foot.append(acts);
+          panel.append(foot);
+        }
+
+        if (bm.toast) {
+          const toast = document.createElement('div');
+          toast.className = list.length ? 'ytp-bm-toast' : 'ytp-bm-toast is-low';
+          toast.setAttribute('role', 'status');
+          toast.textContent = bm.toast;
+          panel.append(toast);
+        }
+      };
+
+      const renderAllVideosPane = () => {
+        const allIds = allMarkedVideoIds();
+        const meta = markMetaMap();
+        if (allIds.length) {
+          const fRow = document.createElement('div');
+          fRow.className = 'ytp-bm-filter';
+          const sWrap = document.createElement('div');
+          sWrap.className = 'ytp-bm-swrap';
+          const sIn = document.createElement('input');
+          sIn.type = 'text';
+          sIn.className = 'ytp-bm-search ytp-bm-vsearch';
+          sIn.placeholder = 'Search videos or bookmarks...';
+          sIn.setAttribute('aria-label', 'Search videos or bookmarks');
+          sIn.value = bm.query;
+          sIn.addEventListener('input', (e) => { bm.query = e.target.value; render('vidSearch'); });
+          sWrap.append(sIn);
+          if (bm.query) {
+            const clr = document.createElement('button');
+            clr.type = 'button';
+            clr.className = 'ytp-bm-sclr';
+            clr.setAttribute('aria-label', 'Clear search');
+            clr.textContent = '\u00d7';
+            clr.addEventListener('click', () => { bm.query = ''; render(); });
+            sWrap.append(clr);
+          }
+          const sortSel = document.createElement('select');
+          sortSel.className = 'ytp-bm-sort';
+          sortSel.setAttribute('aria-label', 'Sort bookmarked videos');
+          for (const [val, lbl] of [['recent', 'Recent'], ['count', 'Most marks'], ['title', 'Title A-Z']]) {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = lbl;
+            opt.selected = bm.sort === val;
+            sortSel.append(opt);
+          }
+          sortSel.addEventListener('change', (e) => { bm.sort = e.target.value; render(); });
+          fRow.append(sWrap, sortSel);
+          panel.append(fRow);
+        }
+
+        if (!allIds.length) {
+          const p = document.createElement('p');
+          p.className = 'ytp-bm-empty';
+          p.textContent = 'No bookmarked videos yet. Open any YouTube video and press b to save a timestamp.';
+          body.append(p);
+        } else {
+          const q = bm.query.trim().toLowerCase();
+          const entries = [];
+          for (const id of allIds) {
+            const marks = sortedMarks(id);
+            const title = videoTitleFor(id);
+            const channel = meta[id]?.channel || '';
+            const latestAt = marks.reduce((mx, m) => Math.max(mx, m.at), 0);
+            const matchedMarks = q ? marks.filter((m) => m.n.toLowerCase().includes(q)) : [];
+            const matchesVideo = !q || title.toLowerCase().includes(q) || channel.toLowerCase().includes(q) || id.toLowerCase().includes(q);
+            if (matchesVideo || matchedMarks.length) entries.push({ id, title, channel, marks, latestAt, matchedMarks });
+          }
+          entries.sort((a, b) => {
+            if (bm.sort === 'count') return b.marks.length - a.marks.length || b.latestAt - a.latestAt;
+            if (bm.sort === 'title') return a.title.localeCompare(b.title);
+            return b.latestAt - a.latestAt;
+          });
+          if (q) {
+            const note = document.createElement('p');
+            note.className = 'ytp-bm-note';
+            note.textContent = `Showing ${entries.length} of ${allIds.length} videos`;
+            body.append(note);
+          }
+          if (!entries.length) {
+            const wrap = document.createElement('div');
+            wrap.className = 'ytp-bm-empty';
+            const msg = document.createElement('p');
+            msg.style.margin = '0';
+            msg.textContent = `No videos or bookmarks match "${bm.query.trim()}".`;
+            const clrBtn = document.createElement('button');
+            clrBtn.type = 'button';
+            clrBtn.className = 'ytp-bm-ebtn';
+            clrBtn.textContent = 'Clear search';
+            clrBtn.addEventListener('click', () => { bm.query = ''; render(); });
+            wrap.append(msg, clrBtn);
+            body.append(wrap);
+          } else {
+            for (const entry of entries) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'ytp-bm-vrow';
+              btn.addEventListener('click', () => {
+                bm.selectedId = entry.id;
+                bm.markQuery = '';
+                bm.armedMarkAt = null;
+                bm.armedClearAll = false;
+                render();
+              });
+              const main = document.createElement('div');
+              main.className = 'ytp-bm-vmain';
+              const top = document.createElement('div');
+              top.className = 'ytp-bm-vtop';
+              const vTitle = document.createElement('span');
+              vTitle.className = isLegacyVideo(entry.id) ? 'ytp-bm-vtitle is-legacy' : 'ytp-bm-vtitle';
+              vTitle.textContent = entry.title;
+              vTitle.title = entry.title;
+              top.append(vTitle);
+              if (watchId === entry.id) {
+                const live = document.createElement('span');
+                live.className = 'ytp-bm-live';
+                live.textContent = 'Watching';
+                top.append(live);
+              }
+              const sub = document.createElement('span');
+              sub.className = 'ytp-bm-vsub';
+              const hours = entry.marks.some((m) => m.t >= 3600);
+              if (q && entry.matchedMarks.length) {
+                sub.textContent = 'Match: ' + entry.matchedMarks.slice(0, 2).map((m) => `${clock(m.t, hours)} ${m.n}`).join(', ');
+              } else {
+                const times = entry.marks.slice(0, 3).map((m) => clock(m.t, hours)).join(', ');
+                const extra = entry.marks.length > 3 ? `, +${entry.marks.length - 3}` : '';
+                sub.textContent = entry.channel ? `${entry.channel} (${times}${extra})` : `${times}${extra}`;
+              }
+              main.append(top, sub);
+              const pill = document.createElement('span');
+              pill.className = 'ytp-bm-pill';
+              pill.textContent = String(entry.marks.length);
+              const chev = document.createElement('span');
+              chev.className = 'ytp-chev';
+              chev.setAttribute('aria-hidden', 'true');
+              chev.textContent = '\u203a';
+              btn.append(main, pill, chev);
+              body.append(btn);
+            }
+          }
+        }
+        panel.append(body);
+        if (bm.toast) {
+          const toast = document.createElement('div');
+          toast.className = 'ytp-bm-toast is-low';
+          toast.setAttribute('role', 'status');
+          toast.textContent = bm.toast;
+          panel.append(toast);
+        }
+      };
+
+      if (bm.tab === 'thisVideo' && watchId) renderVideoPane(watchId, false);
+      else if (bm.selectedId) renderVideoPane(bm.selectedId, true);
+      else renderAllVideosPane();
+
+      if (preserveFocus) {
+        const selector = preserveFocus === 'markSearch' ? '.ytp-bm-msearch' : '.ytp-bm-vsearch';
+        const inp = panel.querySelector(selector);
+        if (inp) { inp.focus(); if (typeof selStart === 'number') inp.setSelectionRange(selStart, selStart); }
       }
       return;
     }
 
     if (state.view === 'addMark') {
       const id = videoIdFromUrl();
-      panel.append(header('Add bookmark', () => { state.view = 'marks'; render(); }, 'Video Bookmarks'), body);
+      const fromHotkey = state.openedFrom === 'hotkey';
+      panel.append(header(
+        'Add bookmark',
+        fromHotkey ? null : () => { resumeAddPause(); state.view = 'sub'; state.sub = 'bookmarks'; render(); },
+        fromHotkey ? null : 'Playback Custom \u203a Video Bookmarks'
+      ), body);
       if (!id) {
         const p = document.createElement('p');
         p.className = 'ytp-desc';
@@ -1063,6 +1866,7 @@
       nIn.value = clock(at, hours);
       const err = document.createElement('p');
       err.className = 'ytp-error';
+      err.setAttribute('role', 'alert');
       err.hidden = true;
       const actions = document.createElement('div');
       actions.className = 'ytp-actions';
@@ -1070,7 +1874,11 @@
       cancel.type = 'button';
       cancel.className = 'ytp-secondary';
       cancel.textContent = 'Cancel';
-      cancel.addEventListener('click', () => { resumeAddPause(); state.view = 'marks'; render(); });
+      cancel.addEventListener('click', () => {
+        resumeAddPause();
+        if (fromHotkey) closePanel();
+        else { state.view = 'sub'; state.sub = 'bookmarks'; render(); }
+      });
       const save = document.createElement('button');
       save.type = 'button';
       save.className = 'ytp-primary';
@@ -1078,13 +1886,15 @@
       save.addEventListener('click', () => {
         const sec = parseClock(tIn.value);
         if (sec === null) { err.textContent = 'Use mm:ss, h:mm:ss, or seconds.'; err.hidden = false; return; }
+        const clash = list.find((m) => m.t === sec);
+        if (clash) { err.textContent = `${clock(sec, hours)} is already saved as "${clash.n}". Pick another time.`; err.hidden = false; return; }
         if (list.length >= MARK_LIMIT) { err.textContent = `This video already holds ${MARK_LIMIT} bookmarks.`; err.hidden = false; return; }
         const label = nIn.value.trim().slice(0, 60) || clock(sec, hours);
         writeMarks(id, [...list, { t: sec, n: label, at: Date.now() }]);
         resumeAddPause();
-        state.view = 'marks';
         drawMenu();
-        render();
+        if (fromHotkey) closePanel();
+        else { resetBmState(); state.openedFrom = 'settings'; state.view = 'marks'; render(); }
       });
       actions.append(cancel, save);
       body.append(desc, tLbl, tIn, nLbl, nIn, err, actions);
@@ -1119,7 +1929,13 @@
           }, { chevron: true }));
         } else if (r.type === 'action') {
           body.append(rowBtn(r.label, undefined, () => {
-            state.view = r.key === 'addBookmark' ? 'addMark' : 'marks';
+            state.openedFrom = 'settings';
+            if (r.key === 'addBookmark') {
+              state.view = 'addMark';
+            } else {
+              resetBmState();
+              state.view = 'marks';
+            }
             render();
           }, { chevron: true }));
         }
@@ -1141,12 +1957,14 @@
     }
   }
 
-  function openPanel(initialView = 'home', subId = null) {
+  function openPanel(initialView = 'home', subId = null, openedFrom = 'settings') {
     if (document.getElementById('ytpc-backdrop')) closePanel();
     state.view = initialView;
     state.sub = subId;
     state.rowKey = null;
     state.resetArmed = false;
+    state.openedFrom = openedFrom;
+    if (initialView === 'marks') resetBmState();
     const style = document.createElement('style');
     style.id = 'ytpc-style';
     style.textContent = PANEL_CSS;
@@ -1164,7 +1982,7 @@
     document.body.append(backdrop);
     document.addEventListener('keydown', onKey, true);
     render();
-    panel.querySelector('.ytp-body button:not(:disabled)')?.focus();
+    panel.querySelector('.ytp-body button:not(:disabled), .ytp-bm-tabs button, .ytp-bm-ctx button')?.focus();
   }
 
   let menuIds = [];
@@ -1176,12 +1994,13 @@
     menuIds = [
       GM_registerMenuCommand('Settings', () => openPanel('home')),
     ];
-    if (flag('bookmarksOn') && videoIdFromUrl()) {
-      menuIds.push(GM_registerMenuCommand('Video Bookmark', () => openPanel('marks', 'bookmarks')));
+    if (flag('bookmarksOn')) {
+      menuIds.push(GM_registerMenuCommand('Video Bookmark', () => openPanel('marks', 'bookmarks', 'menu')));
     }
   }
 
-  document.addEventListener('yt-navigate-finish', applyAll);
-  window.addEventListener('yt-page-data-updated', applyAll);
+  document.addEventListener('yt-navigate-finish', () => { applyAll(); setTimeout(backfillCurrentMeta, 1000); });
+  window.addEventListener('yt-page-data-updated', () => { applyAll(); setTimeout(backfillCurrentMeta, 1000); });
   applyAll();
+  setTimeout(backfillCurrentMeta, 1000);
 })();

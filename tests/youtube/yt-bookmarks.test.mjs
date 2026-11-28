@@ -155,17 +155,18 @@ check('icon buttons are named after their mark', await page.evaluate(() =>
   [...document.querySelectorAll('#ytc-panel .ytc-icon')].map((b) => b.getAttribute('aria-label')).join(',')
 ) === 'Edit 1:00,Delete 1:00,Edit Chorus,Delete Chorus');
 check('row names keep a full-text tooltip', (await page.locator('#ytc-panel .ytc-name').first().getAttribute('title')) === '1:00');
-check('the add row names the action and nothing else', await page.evaluate(() => {
-  const row = [...document.querySelectorAll('#ytc-panel > button')].find((b) => b.textContent.startsWith('Add video bookmark'));
-  return !!row && row.textContent === 'Add video bookmark' && !row.querySelector('.ytc-value');
+check('the add pill button shows the playhead time', await page.evaluate(() => {
+  const btn = document.querySelector('#ytc-panel .ytc-bm-cta');
+  return !!btn && btn.textContent === '+ 3:21' && btn.getAttribute('aria-label') === 'Add bookmark at 3:21';
 }));
-check('the dialog still opens on the playhead', await (async () => {
-  await page.getByRole('button', { name: 'Add video bookmark' }).click();
+check('clicking the add pill opens the inline form on the playhead', await (async () => {
+  await page.locator('#ytc-panel .ytc-bm-cta').click();
   await page.waitForTimeout(60);
-  const value = await page.locator('#ytc-dialog-time').inputValue();
+  const value = await page.locator('#ytc-edit-time').inputValue();
+  const tabsStillVisible = (await page.locator('#ytc-panel [role="tab"]').count()) === 2;
   await page.keyboard.press('Escape');
   await page.waitForTimeout(60);
-  return value === '3:21';
+  return value === '3:21' && tabsStillVisible;
 })());
 
 await page.getByRole('button', { name: 'Edit Chorus' }).click();
@@ -194,7 +195,7 @@ check('Escape returns to the list instead of closing the panel', (await page.loc
 
 await page.getByRole('button', { name: 'Delete Intro' }).click();
 await page.waitForTimeout(60);
-check('the first delete click only arms the row', (await page.locator('#ytc-panel .ytc-armed .ytc-name').textContent()) === 'Press again' && (await marks()).length === 2);
+check('the first delete click only arms the row', (await page.locator('#ytc-panel .ytc-armed .ytc-name').textContent()) === 'Press delete again' && (await marks()).length === 2);
 await page.getByRole('button', { name: 'Delete Intro' }).click();
 await page.waitForTimeout(80);
 check('the second click removes only that mark', (await marks()).every((m) => m.n !== 'Intro') && (await marks()).length === 1);
@@ -217,9 +218,19 @@ check('the dialog keeps focus inside', await (async () => {
 })());
 
 await openBookmarkList();
-await page.getByRole('button', { name: 'Back', exact: true }).click();
+check('menu-opened Bookmarks omits Back button and Settings breadcrumb',
+  (await page.getByRole('button', { name: 'Back', exact: true }).count()) === 0 &&
+  (await page.locator('#ytc-panel .ytc-crumb').count()) === 0);
+await page.keyboard.press('Escape');
 await page.waitForTimeout(60);
-check('the list backs out to the Video Bookmarks sub-section', (await page.locator('#ytc-panel h2').textContent()) === 'Video Bookmarks');
+
+await page.evaluate(() => window.__menu[0].cb());
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: /Playback Custom/ }).click();
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: /^Video Bookmarks/ }).click();
+await page.waitForTimeout(60);
+check('opened Video Bookmarks sub-section from Settings', (await page.locator('#ytc-panel h2').textContent()) === 'Video Bookmarks');
 await page.keyboard.press('b');
 await page.waitForTimeout(60);
 check('b hotkey does not open add dialog while viewing settings', !(await dialogOpen()));
@@ -291,13 +302,15 @@ await page.evaluate(() => window.__menu[0].cb());
 await page.waitForTimeout(60);
 await page.getByRole('button', { name: 'Backup' }).click();
 await page.waitForTimeout(80);
-await page.getByRole('button', { name: /^Copy settings JSON/ }).click();
+await page.getByRole('button', { name: /^Export/ }).click();
+await page.waitForTimeout(80);
+await page.click('#ytc-export-copy');
 await page.waitForTimeout(80);
 const full = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
 check('the main export includes the marks', !!full.settings.bookmarks && full.settings.bookmarks.dQw4w9WgXcQ.length === 3);
 
 // Limits and reset
-await page.keyboard.press('Escape');
+await page.locator('#ytc-panel .ytc-close').click();
 await page.waitForTimeout(60);
 await page.evaluate(() => {
   const list = [];
@@ -328,9 +341,11 @@ const setMarks = async (list) => {
 const copyChapters = async () => {
   await page.evaluate(() => window.__menu.find((m) => m.name === 'Video Bookmark').cb());
   await page.waitForTimeout(80);
-  await page.getByRole('button', { name: /^Copy as chapters/ }).click();
+  await page.getByRole('button', { name: /^Copy chapters/ }).click();
   await page.waitForTimeout(80);
-  return page.locator('#ytc-panel .ytc-status[role="status"]').textContent();
+  const toast = page.locator('#ytc-panel .ytc-bm-toast[role="status"]');
+  if (await toast.count()) return toast.textContent();
+  return page.locator('#ytc-panel .ytc-bm-foot button').first().textContent();
 };
 
 await setMarks([
@@ -338,7 +353,7 @@ await setMarks([
   { t: 60, n: 'Topic', at: 2 },
   { t: 120, n: 'End', at: 3 },
 ]);
-check('a valid set copies as chapter lines', (await copyChapters()) === 'Copied as chapter lines.');
+check('a valid set copies as chapter lines', (await copyChapters()) === 'Copied');
 check('the copied block is what YouTube expects', (await page.evaluate(() => navigator.clipboard.readText())) === '0:00 Intro\n1:00 Topic\n2:00 End');
 
 await setMarks([
@@ -367,7 +382,7 @@ await setMarks([
   { t: 3600, n: 'Hour', at: 2 },
   { t: 3700, n: 'Late', at: 3 },
 ]);
-check('a long video copies with hours', (await copyChapters()) === 'Copied as chapter lines.');
+check('a long video copies with hours', (await copyChapters()) === 'Copied');
 check('hour lines keep the same format as the list', (await page.evaluate(() => navigator.clipboard.readText())) === '0:00:00 Intro\n1:00:00 Hour\n1:01:40 Late');
 
 // Regressions found after the first release of the feature
@@ -379,9 +394,9 @@ await page.evaluate(() => {
 await page.evaluate(() => window.__menu.find((m) => m.name === 'Video Bookmark').cb());
 await page.waitForTimeout(80);
 check('the list starts empty for this check', (await page.locator('#ytc-panel .ytc-row').count()) === 0);
-await page.getByRole('button', { name: 'Add video bookmark' }).click();
+await page.locator('#ytc-panel .ytc-bm-cta').click();
 await page.waitForTimeout(80);
-await page.locator('.ytc-dialog .ytc-primary').click();
+await page.locator('#ytc-panel .ytc-bm-btn.is-primary').click();
 await page.waitForTimeout(120);
 check('adding from the panel refreshes the list behind it', (await page.locator('#ytc-panel .ytc-row').count()) === 1);
 
@@ -400,20 +415,22 @@ await page.locator('#ytc-panel .ytc-icon').first().click();
 await page.waitForTimeout(80);
 await page.locator('#ytc-edit-name').focus();
 await page.keyboard.press('Tab');
-check('Tab from the name field reaches Save', await page.evaluate(() => document.activeElement.textContent === 'Save changes'));
+await page.keyboard.press('Tab');
+check('Tab from the name field reaches Save changes', await page.evaluate(() => document.activeElement.textContent === 'Save changes'));
 await page.keyboard.press('Escape');
 await page.waitForTimeout(80);
 
 await page.evaluate(() => {
+  window.__store['ytc.bookmarks'] = {};
   history.pushState({}, '', '/feed');
   document.dispatchEvent(new Event('yt-navigate-finish'));
 });
 await page.waitForTimeout(120);
 await page.evaluate(() => window.__menu.find((m) => m.name === 'Video Bookmark').cb());
 await page.waitForTimeout(80);
-check('a page without a video explains instead of offering a dead button', await page.evaluate(() => {
+check('a page without a video opens All videos directly without tab bar', await page.evaluate(() => {
   const panel = document.getElementById('ytc-panel');
-  return panel.innerText.includes('Open a video page') && !panel.innerText.includes('Add video bookmark');
+  return panel.querySelectorAll('[role="tab"]').length === 0 && panel.innerText.includes('No bookmarked videos yet');
 }));
 
 await page.evaluate(() => {
