@@ -6,6 +6,10 @@ Personal collection of browser userscripts.
 
 Every script here is written with AI assistance: the code is generated or drafted by a language model (LLM) and reviewed before use. Treat this repo as personal tooling, not a supported product. Read a script before installing it, and use it at your own risk.
 
+## Under active development
+
+This repository is under active change. Features, menus, settings, storage keys, and script names may be modified, merged, or removed at any time without prior notice. Expect breaking changes between updates.
+
 ## Scripts
 
 ### YouTube
