@@ -315,7 +315,7 @@ htmlPayload = fixtureHtml({ listTotal: 7 });
     },
   });
   await tab.evaluate(() => {
-    const entry = window.__menu.find((m) => m.name === 'YouTube: Custom Collection');
+    const entry = window.__menu.find((m) => m.name === 'Settings');
     entry.cb();
   });
   await tab.locator('#ytc-panel button', { hasText: 'Backup' }).click();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.1
+// @version      2.2
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, and video bookmarks in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -923,10 +923,10 @@
       for (const id of menuIds) GM_unregisterMenuCommand(id);
     }
     menuIds = [
-      GM_registerMenuCommand(enabled() ? 'YouTube: Playback Custom' : 'Playback Custom (off)', () => openPanel('home')),
+      GM_registerMenuCommand('Settings', () => openPanel('home')),
     ];
     if (flag('bookmarksOn') && videoIdFromUrl()) {
-      menuIds.push(GM_registerMenuCommand('Show video bookmarks', () => openPanel('marks', 'bookmarks')));
+      menuIds.push(GM_registerMenuCommand('Video Bookmark', () => openPanel('marks', 'bookmarks')));
     }
   }
 

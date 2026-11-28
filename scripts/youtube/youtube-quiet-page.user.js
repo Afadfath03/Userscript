@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.1
+// @version      2.2
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -641,10 +641,7 @@
     if (typeof GM_registerMenuCommand !== 'function') return;
     if (menuId !== null && typeof GM_unregisterMenuCommand === 'function') GM_unregisterMenuCommand(menuId);
     const active = ALL_ROWS.filter(isRowActive).length;
-    menuId = GM_registerMenuCommand(
-      enabled() ? `Quiet Page (${active} on)` : 'Quiet Page (off)',
-      openPanel
-    );
+    menuId = GM_registerMenuCommand('Settings', openPanel);
   }
 
   apply();

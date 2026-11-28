@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: General Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.2
+// @version      1.3
 // @description  Custom video grid columns per section, Open Shorts in Watch Page, and Clean Share Link in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -649,11 +649,8 @@
       for (const id of menuIds) GM_unregisterMenuCommand(id);
     }
     menuIds = [
-      GM_registerMenuCommand(enabled() ? `General Custom (${cols()}/row)` : 'General Custom (off)', openPanel),
+      GM_registerMenuCommand('Settings', openPanel),
     ];
-    if (shareOn()) {
-      menuIds.push(GM_registerMenuCommand('Copy link at current time', copyAtTime));
-    }
   }
 
   applyAll();

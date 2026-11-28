@@ -29,8 +29,15 @@ await page.addInitScript(() => {
   window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
   window.GM_setValue = (k, v) => { window.__store[k] = v; };
   window.GM_deleteValue = (k) => { delete window.__store[k]; };
-  window.GM_registerMenuCommand = (name, cb) => { window.__menu.push({ name, cb }); return window.__menu.length; };
-  window.GM_unregisterMenuCommand = () => {};
+  let nextMenuId = 0;
+  window.GM_registerMenuCommand = (name, cb) => {
+    const id = ++nextMenuId;
+    window.__menu.push({ id, name, cb });
+    return id;
+  };
+  window.GM_unregisterMenuCommand = (id) => {
+    window.__menu = window.__menu.filter((m) => m.id !== id);
+  };
   window.GM_info = { script: { version: '5.0' } };
   window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
 });
@@ -44,8 +51,8 @@ const openHub = () => page.evaluate(() => window.__menu[0].cb());
 const back = () => page.getByRole('button', { name: 'Back', exact: true }).click();
 
 const menu = await page.evaluate(() => window.__menu.map((m) => m.name));
-check('menu has hub, bookmarks, share, playlist tools and liked videos tools', menu.length === 5);
-check('first entry is named after the script', menu[0] === 'YouTube: Custom Collection');
+check('menu has Settings, Video Bookmark, and dynamic Playlist Tools',
+  menu.length === 3 && menu[0] === 'Settings' && menu[1] === 'Video Bookmark' && menu[2] === 'Playlist Tools');
 
 await openHub();
 await page.waitForTimeout(80);
@@ -81,6 +88,28 @@ await page.getByRole('button', { name: 'Diagnostics' }).click();
 await page.waitForTimeout(80);
 const info = await page.locator('#ytc-panel .ytc-info').allTextContents();
 check('diagnostics shows 5 of 5 enabled modules', info.some((t) => t.includes('Enabled features 5 of 5')));
+
+// Dynamic playlist menu label adapts to WL, LL, and other pages
+await page.evaluate(() => {
+  history.replaceState(null, '', '/playlist?list=WL');
+  document.dispatchEvent(new CustomEvent('yt-navigate-finish'));
+});
+check('menu switches to Watch Later Tools on list=WL',
+  (await page.evaluate(() => window.__menu.map((m) => m.name))).includes('Watch Later Tools'));
+
+await page.evaluate(() => {
+  history.replaceState(null, '', '/playlist?list=LL');
+  document.dispatchEvent(new CustomEvent('yt-navigate-finish'));
+});
+check('menu switches to Liked Videos Tools on list=LL',
+  (await page.evaluate(() => window.__menu.map((m) => m.name))).includes('Liked Videos Tools'));
+
+await page.evaluate(() => {
+  history.replaceState(null, '', '/playlist?list=PL123');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+});
+check('menu switches back to Playlist Tools on normal playlists',
+  (await page.evaluate(() => window.__menu.map((m) => m.name))).includes('Playlist Tools'));
 
 await browser.close();
 server.close();

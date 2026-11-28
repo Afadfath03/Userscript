@@ -70,7 +70,7 @@ await page.addScriptTag({ content: SCRIPT });
 await page.waitForTimeout(300);
 
 check('address bar untouched by default', (await page.evaluate(() => location.search)) === '?v=aaaaaaaaaaa&si=XYZ&pp=abc&t=30');
-check('menu has the copy-at-time entry', (await menuNames()).includes('Copy link at current time'));
+check('menu does not include copy-at-time entry', !(await menuNames()).includes('Copy link at current time'));
 
 await page.evaluate(() => window.openShare('https://youtu.be/aaaaaaaaaaa?si=XYZ&t=30'));
 check('share input loses si', await until(() => document.querySelector('#share-url').value === 'https://youtu.be/aaaaaaaaaaa?t=30'));
@@ -90,11 +90,8 @@ await page.evaluate(() => window.openShare('https://example.com/?si=1'));
 await page.waitForTimeout(400);
 check('foreign links untouched', (await shareValue()) === 'https://example.com/?si=1');
 
-await menu('Copy link at current time');
-check('copy at time floors seconds', await until(() => window.__clip === 'https://youtu.be/aaaaaaaaaaa?t=75'));
-
 // The address toggle lives in the feature panel
-await menu('YouTube: Custom Collection');
+await menu('Settings');
 await page.getByRole('button', { name: /^General Custom/ }).click();
 await page.getByRole('button', { name: /^Share Link/ }).click();
 await page.getByRole('button', { name: 'Clean address bar' }).click();
