@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.6
+// @version      5.7
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -125,9 +125,9 @@
   const VF_NEUTRAL = { ...Object.fromEntries(VF_PARAMS.map((p) => [p.key, p.def])), disabled: [] };
   const VF_PRESETS = [
     { id: 'neutral', label: 'Neutral', values: {} },
-    { id: 'vivid', label: 'Vivid', values: { brightness: 103, contrast: 112, saturation: 125, sharpness: 20 } },
-    { id: 'cinema', label: 'Cinema', values: { brightness: 96, contrast: 115, saturation: 92, gamma: 1.1 } },
-    { id: 'warm', label: 'Warm / Night', values: { brightness: 88, contrast: 95, saturation: 90, sepia: 25, gamma: 0.95 } },
+    { id: 'vivid', label: 'Vivid', values: { brightness: 103, contrast: 112, saturation: 125 } },
+    { id: 'cinema', label: 'Cinema', values: { brightness: 96, contrast: 115, saturation: 92 } },
+    { id: 'warm', label: 'Warm / Night', values: { brightness: 88, contrast: 95, saturation: 90, sepia: 25 } },
   ];
   const vfClamp = (num, min, max) => Math.min(max, Math.max(min, num));
   const vfRound = (p, val) => (p.step < 1 ? Math.round(val * 100) / 100 : Math.round(val));
@@ -7634,51 +7634,81 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     vfLive.dirty = false;
   }
 
-  function vfEnsureSvg(gamma, sharpness) {
+  let vfLastGamma = '';
+  let vfLastSharp = '';
+
+  function vfEnsureSvgRoot() {
     let svg = document.getElementById('ytc-vf-svg');
-    if (!svg) {
-      svg = document.createElementNS(SVG_NS, 'svg');
-      svg.id = 'ytc-vf-svg';
-      svg.setAttribute('aria-hidden', 'true');
-      svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;opacity:0';
-      const defs = document.createElementNS(SVG_NS, 'defs');
-      const filter = document.createElementNS(SVG_NS, 'filter');
-      filter.id = 'ytc-vf-svg-filter';
-      filter.setAttribute('color-interpolation-filters', 'sRGB');
-      const ct = document.createElementNS(SVG_NS, 'feComponentTransfer');
-      ct.id = 'ytc-vf-gamma';
-      for (const tag of ['feFuncR', 'feFuncG', 'feFuncB']) {
-        const fn = document.createElementNS(SVG_NS, tag);
-        fn.setAttribute('type', 'gamma');
-        fn.setAttribute('amplitude', '1');
-        fn.setAttribute('exponent', '1');
-        fn.setAttribute('offset', '0');
-        ct.append(fn);
-      }
-      const conv = document.createElementNS(SVG_NS, 'feConvolveMatrix');
-      conv.id = 'ytc-vf-sharp';
-      conv.setAttribute('order', '3');
-      conv.setAttribute('preserveAlpha', 'true');
-      conv.setAttribute('kernelMatrix', '0 0 0 0 1 0 0 0 0');
-      filter.append(ct, conv);
-      defs.append(filter);
-      svg.append(defs);
-      (document.body || document.documentElement).append(svg);
+    if (svg) return svg;
+    svg = document.createElementNS(SVG_NS, 'svg');
+    svg.id = 'ytc-vf-svg';
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;opacity:0';
+    const defs = document.createElementNS(SVG_NS, 'defs');
+
+    // Keep gamma and sharpness in separate tight-bounded filters so enabling one never runs the other
+    const gammaFilter = document.createElementNS(SVG_NS, 'filter');
+    gammaFilter.id = 'ytc-vf-svg-gamma';
+    gammaFilter.setAttribute('x', '0%');
+    gammaFilter.setAttribute('y', '0%');
+    gammaFilter.setAttribute('width', '100%');
+    gammaFilter.setAttribute('height', '100%');
+    gammaFilter.setAttribute('color-interpolation-filters', 'sRGB');
+    const ct = document.createElementNS(SVG_NS, 'feComponentTransfer');
+    ct.id = 'ytc-vf-gamma';
+    for (const tag of ['feFuncR', 'feFuncG', 'feFuncB']) {
+      const fn = document.createElementNS(SVG_NS, tag);
+      fn.setAttribute('type', 'gamma');
+      fn.setAttribute('amplitude', '1');
+      fn.setAttribute('exponent', '1');
+      fn.setAttribute('offset', '0');
+      ct.append(fn);
     }
+    gammaFilter.append(ct);
+
+    const sharpFilter = document.createElementNS(SVG_NS, 'filter');
+    sharpFilter.id = 'ytc-vf-svg-sharp';
+    sharpFilter.setAttribute('x', '0%');
+    sharpFilter.setAttribute('y', '0%');
+    sharpFilter.setAttribute('width', '100%');
+    sharpFilter.setAttribute('height', '100%');
+    sharpFilter.setAttribute('color-interpolation-filters', 'sRGB');
+    const conv = document.createElementNS(SVG_NS, 'feConvolveMatrix');
+    conv.id = 'ytc-vf-sharp';
+    conv.setAttribute('order', '3');
+    conv.setAttribute('preserveAlpha', 'true');
+    conv.setAttribute('edgeMode', 'duplicate');
+    conv.setAttribute('kernelMatrix', '0 0 0 0 1 0 0 0 0');
+    sharpFilter.append(conv);
+
+    defs.append(gammaFilter, sharpFilter);
+    svg.append(defs);
+    (document.body || document.documentElement).append(svg);
+    vfLastGamma = '';
+    vfLastSharp = '';
+    return svg;
+  }
+
+  function vfEnsureSvgGamma(gamma) {
+    const svg = vfEnsureSvgRoot();
     const safeGamma = vfClamp(Number.isFinite(gamma) ? gamma : 1, 0.2, 3.0);
     const exp = (1 / safeGamma).toFixed(4);
+    if (exp === vfLastGamma) return;
+    vfLastGamma = exp;
     for (const fn of svg.querySelectorAll('#ytc-vf-gamma > *')) fn.setAttribute('exponent', exp);
+  }
+
+  function vfEnsureSvgSharp(sharpness) {
+    const svg = vfEnsureSvgRoot();
     const sharp = vfClamp(Number.isFinite(sharpness) ? sharpness : 0, 0, 100);
+    const k = (sharp / 100) * 1.5;
+    const c = (1 + 4 * k).toFixed(4);
+    const s = (-k).toFixed(4);
+    const matrix = sharp <= 0 ? '0 0 0 0 1 0 0 0 0' : `0 ${s} 0 ${s} ${c} ${s} 0 ${s} 0`;
+    if (matrix === vfLastSharp) return;
+    vfLastSharp = matrix;
     const conv = svg.querySelector('#ytc-vf-sharp');
-    if (conv) {
-      if (sharp <= 0) conv.setAttribute('kernelMatrix', '0 0 0 0 1 0 0 0 0');
-      else {
-        const k = (sharp / 100) * 1.5;
-        const c = (1 + 4 * k).toFixed(4);
-        const s = (-k).toFixed(4);
-        conv.setAttribute('kernelMatrix', `0 ${s} 0 ${s} ${c} ${s} 0 ${s} 0`);
-      }
-    }
+    if (conv) conv.setAttribute('kernelMatrix', matrix);
   }
 
   function vfBuildFilter(f) {
@@ -7693,11 +7723,33 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     if (!vfIsOff(f, 'invert') && f.invert !== 0) parts.push(`invert(${f.invert}%)`);
     const effGamma = vfIsOff(f, 'gamma') ? 1 : f.gamma;
     const effSharp = vfIsOff(f, 'sharpness') ? 0 : f.sharpness;
-    if (effGamma !== 1 || effSharp > 0) {
-      vfEnsureSvg(effGamma, effSharp);
-      parts.push('url(#ytc-vf-svg-filter)');
+    if (effGamma !== 1) {
+      vfEnsureSvgGamma(effGamma);
+      parts.push('url(#ytc-vf-svg-gamma)');
+    }
+    if (effSharp > 0) {
+      vfEnsureSvgSharp(effSharp);
+      parts.push('url(#ytc-vf-svg-sharp)');
     }
     return parts.join(' ');
+  }
+
+  let vfApplyRaf = 0;
+  let vfApplyQueued = false;
+
+  function vfScheduleApply() {
+    if (!vfApplyRaf) {
+      vfApply();
+      vfApplyRaf = requestAnimationFrame(() => {
+        vfApplyRaf = 0;
+        if (vfApplyQueued) {
+          vfApplyQueued = false;
+          vfApply();
+        }
+      });
+    } else {
+      vfApplyQueued = true;
+    }
   }
 
   function vfStatus() {
@@ -7904,7 +7956,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       rowReset.textContent = '↺';
       rowReset.disabled = !off && vfLive.values[p.key] === p.def;
 
-      const syncRow = () => {
+      const syncRow = (throttle = false) => {
         const muted = vfIsOff(vfLive.values, p.key);
         row.className = muted ? 'ytc-vf-row is-muted' : 'ytc-vf-row';
         nameBtn.setAttribute('aria-pressed', String(!muted));
@@ -7916,12 +7968,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         const nextSt = vfStatus();
         pill.textContent = nextSt.text;
         pill.className = `ytc-vf-pill ${nextSt.cls}`.trim();
-        vfApply();
+        if (throttle) vfScheduleApply();
+        else vfApply();
       };
-      const onUpdate = (nextNum) => {
+      const onUpdate = (nextNum, throttle = false) => {
         const nextDisabled = (vfLive.values.disabled || []).filter((k) => k !== p.key);
         vfLive.values = vfNormalize({ ...vfLive.values, [p.key]: nextNum, disabled: nextDisabled });
-        syncRow();
+        syncRow(throttle);
       };
       nameBtn.addEventListener('click', () => {
         const nextDisabled = new Set(vfLive.values.disabled || []);
@@ -7930,7 +7983,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         vfLive.values = vfNormalize({ ...vfLive.values, disabled: [...nextDisabled] });
         syncRow();
       });
-      input.addEventListener('input', () => onUpdate(Number(input.value)));
+      input.addEventListener('input', () => onUpdate(Number(input.value), true));
       valBtn.addEventListener('click', () => {
         const numIn = document.createElement('input');
         numIn.type = 'number';

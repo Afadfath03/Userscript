@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.2
+// @version      1.3
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -43,9 +43,9 @@
 
   const PRESETS = [
     { id: 'neutral', label: 'Neutral', values: {} },
-    { id: 'vivid', label: 'Vivid', values: { brightness: 103, contrast: 112, saturation: 125, sharpness: 20 } },
-    { id: 'cinema', label: 'Cinema', values: { brightness: 96, contrast: 115, saturation: 92, gamma: 1.1 } },
-    { id: 'warm', label: 'Warm / Night', values: { brightness: 88, contrast: 95, saturation: 90, sepia: 25, gamma: 0.95 } },
+    { id: 'vivid', label: 'Vivid', values: { brightness: 103, contrast: 112, saturation: 125 } },
+    { id: 'cinema', label: 'Cinema', values: { brightness: 96, contrast: 115, saturation: 92 } },
+    { id: 'warm', label: 'Warm / Night', values: { brightness: 88, contrast: 95, saturation: 90, sepia: 25 } },
   ];
 
   const get = (key, fallback) => {
@@ -197,59 +197,83 @@
     live.dirty = false;
   }
 
-  function ensureSvgFilter(gamma, sharpness) {
+  let lastSvgGamma = '';
+  let lastSvgSharp = '';
+
+  function ensureSvgRoot() {
     let svg = document.getElementById('ytvf-svg');
-    if (!svg) {
-      svg = document.createElementNS(SVG_NS, 'svg');
-      svg.id = 'ytvf-svg';
-      svg.setAttribute('aria-hidden', 'true');
-      svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;opacity:0';
-      const defs = document.createElementNS(SVG_NS, 'defs');
-      const filter = document.createElementNS(SVG_NS, 'filter');
-      filter.id = 'ytvf-svg-filter';
-      filter.setAttribute('color-interpolation-filters', 'sRGB');
+    if (svg) return svg;
+    svg = document.createElementNS(SVG_NS, 'svg');
+    svg.id = 'ytvf-svg';
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;opacity:0';
+    const defs = document.createElementNS(SVG_NS, 'defs');
 
-      const ct = document.createElementNS(SVG_NS, 'feComponentTransfer');
-      ct.id = 'ytvf-gamma';
-      for (const tag of ['feFuncR', 'feFuncG', 'feFuncB']) {
-        const fn = document.createElementNS(SVG_NS, tag);
-        fn.setAttribute('type', 'gamma');
-        fn.setAttribute('amplitude', '1');
-        fn.setAttribute('exponent', '1');
-        fn.setAttribute('offset', '0');
-        ct.append(fn);
-      }
-
-      const conv = document.createElementNS(SVG_NS, 'feConvolveMatrix');
-      conv.id = 'ytvf-sharp';
-      conv.setAttribute('order', '3');
-      conv.setAttribute('preserveAlpha', 'true');
-      conv.setAttribute('kernelMatrix', '0 0 0 0 1 0 0 0 0');
-
-      filter.append(ct, conv);
-      defs.append(filter);
-      svg.append(defs);
-      (document.body || document.documentElement).append(svg);
+    // Keep gamma and sharpness in separate tight-bounded filters so enabling one never runs the other
+    const gammaFilter = document.createElementNS(SVG_NS, 'filter');
+    gammaFilter.id = 'ytvf-svg-gamma';
+    gammaFilter.setAttribute('x', '0%');
+    gammaFilter.setAttribute('y', '0%');
+    gammaFilter.setAttribute('width', '100%');
+    gammaFilter.setAttribute('height', '100%');
+    gammaFilter.setAttribute('color-interpolation-filters', 'sRGB');
+    const ct = document.createElementNS(SVG_NS, 'feComponentTransfer');
+    ct.id = 'ytvf-gamma';
+    for (const tag of ['feFuncR', 'feFuncG', 'feFuncB']) {
+      const fn = document.createElementNS(SVG_NS, tag);
+      fn.setAttribute('type', 'gamma');
+      fn.setAttribute('amplitude', '1');
+      fn.setAttribute('exponent', '1');
+      fn.setAttribute('offset', '0');
+      ct.append(fn);
     }
+    gammaFilter.append(ct);
 
+    const sharpFilter = document.createElementNS(SVG_NS, 'filter');
+    sharpFilter.id = 'ytvf-svg-sharp';
+    sharpFilter.setAttribute('x', '0%');
+    sharpFilter.setAttribute('y', '0%');
+    sharpFilter.setAttribute('width', '100%');
+    sharpFilter.setAttribute('height', '100%');
+    sharpFilter.setAttribute('color-interpolation-filters', 'sRGB');
+    const conv = document.createElementNS(SVG_NS, 'feConvolveMatrix');
+    conv.id = 'ytvf-sharp';
+    conv.setAttribute('order', '3');
+    conv.setAttribute('preserveAlpha', 'true');
+    conv.setAttribute('edgeMode', 'duplicate');
+    conv.setAttribute('kernelMatrix', '0 0 0 0 1 0 0 0 0');
+    sharpFilter.append(conv);
+
+    defs.append(gammaFilter, sharpFilter);
+    svg.append(defs);
+    (document.body || document.documentElement).append(svg);
+    lastSvgGamma = '';
+    lastSvgSharp = '';
+    return svg;
+  }
+
+  function ensureSvgGamma(gamma) {
+    const svg = ensureSvgRoot();
     const safeGamma = clamp(Number.isFinite(gamma) ? gamma : 1, 0.2, 3.0);
     const exp = (1 / safeGamma).toFixed(4);
+    if (exp === lastSvgGamma) return;
+    lastSvgGamma = exp;
     for (const fn of svg.querySelectorAll('#ytvf-gamma > *')) {
       fn.setAttribute('exponent', exp);
     }
+  }
 
+  function ensureSvgSharp(sharpness) {
+    const svg = ensureSvgRoot();
     const sharp = clamp(Number.isFinite(sharpness) ? sharpness : 0, 0, 100);
+    const k = (sharp / 100) * 1.5;
+    const center = (1 + 4 * k).toFixed(4);
+    const side = (-k).toFixed(4);
+    const matrix = sharp <= 0 ? '0 0 0 0 1 0 0 0 0' : `0 ${side} 0 ${side} ${center} ${side} 0 ${side} 0`;
+    if (matrix === lastSvgSharp) return;
+    lastSvgSharp = matrix;
     const conv = svg.querySelector('#ytvf-sharp');
-    if (conv) {
-      if (sharp <= 0) {
-        conv.setAttribute('kernelMatrix', '0 0 0 0 1 0 0 0 0');
-      } else {
-        const k = (sharp / 100) * 1.5;
-        const center = (1 + 4 * k).toFixed(4);
-        const side = (-k).toFixed(4);
-        conv.setAttribute('kernelMatrix', `0 ${side} 0 ${side} ${center} ${side} 0 ${side} 0`);
-      }
-    }
+    if (conv) conv.setAttribute('kernelMatrix', matrix);
   }
 
   function buildFilterString(f) {
@@ -264,11 +288,33 @@
     if (!isParamOff(f, 'invert') && f.invert !== 0) parts.push(`invert(${f.invert}%)`);
     const effGamma = isParamOff(f, 'gamma') ? 1 : f.gamma;
     const effSharp = isParamOff(f, 'sharpness') ? 0 : f.sharpness;
-    if (effGamma !== 1 || effSharp > 0) {
-      ensureSvgFilter(effGamma, effSharp);
-      parts.push('url(#ytvf-svg-filter)');
+    if (effGamma !== 1) {
+      ensureSvgGamma(effGamma);
+      parts.push('url(#ytvf-svg-gamma)');
+    }
+    if (effSharp > 0) {
+      ensureSvgSharp(effSharp);
+      parts.push('url(#ytvf-svg-sharp)');
     }
     return parts.join(' ');
+  }
+
+  let applyRaf = 0;
+  let applyQueued = false;
+
+  function scheduleApplyFilter() {
+    if (!applyRaf) {
+      applyFilter();
+      applyRaf = requestAnimationFrame(() => {
+        applyRaf = 0;
+        if (applyQueued) {
+          applyQueued = false;
+          applyFilter();
+        }
+      });
+    } else {
+      applyQueued = true;
+    }
   }
 
   function applyFilter() {
@@ -555,7 +601,7 @@
       rowReset.textContent = '↺';
       rowReset.disabled = !off && live.values[p.key] === p.def;
 
-      const syncRow = () => {
+      const syncRow = (throttle = false) => {
         const muted = isParamOff(live.values, p.key);
         row.className = muted ? 'ytvf-row is-muted' : 'ytvf-row';
         nameBtn.setAttribute('aria-pressed', String(!muted));
@@ -568,13 +614,14 @@
         const nextSt = statusInfo();
         pill.textContent = nextSt.text;
         pill.className = `ytvf-pill ${nextSt.cls}`.trim();
-        applyFilter();
+        if (throttle) scheduleApplyFilter();
+        else applyFilter();
       };
 
-      const onUpdate = (nextNum) => {
+      const onUpdate = (nextNum, throttle = false) => {
         const nextDisabled = (live.values.disabled || []).filter((k) => k !== p.key);
         live.values = normalizeFilter({ ...live.values, [p.key]: nextNum, disabled: nextDisabled });
-        syncRow();
+        syncRow(throttle);
       };
 
       nameBtn.addEventListener('click', () => {
@@ -585,7 +632,7 @@
         syncRow();
       });
 
-      input.addEventListener('input', () => onUpdate(Number(input.value)));
+      input.addEventListener('input', () => onUpdate(Number(input.value), true));
 
       valBtn.addEventListener('click', () => {
         const numIn = document.createElement('input');
