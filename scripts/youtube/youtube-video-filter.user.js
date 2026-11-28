@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.1
+// @version      1.2
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -407,6 +407,7 @@
     const pop = document.getElementById('ytvf-popover');
     if (!pop) return;
     if (e.key === 'Escape') {
+      if (document.activeElement?.classList.contains('ytvf-num')) return;
       e.preventDefault();
       e.stopPropagation();
       closePopover();
@@ -810,6 +811,7 @@
 
   function onPanelKey(e) {
     if (e.key === 'Escape') {
+      if (document.activeElement?.classList.contains('ytvf-snum')) return;
       e.stopPropagation();
       panelState.resetArmed = false;
       if (panelState.view !== 'home') {
@@ -879,6 +881,7 @@
       onVal.textContent = enabled() ? 'On' : 'Off';
       onBtn.append(onLab, onVal);
       onBtn.addEventListener('click', () => {
+        panelState.resetArmed = false;
         put('on', !enabled());
         syncAll();
         renderPanel();
@@ -892,7 +895,6 @@
       const globBtn = document.createElement('button');
       globBtn.type = 'button';
       globBtn.disabled = !enabled();
-      globBtn.innerHTML = '';
       const gLab = document.createElement('span');
       gLab.textContent = 'Global Default';
       const gVal = document.createElement('span');
@@ -903,6 +905,7 @@
       gChev.textContent = '›';
       globBtn.append(gLab, gVal, gChev);
       globBtn.addEventListener('click', () => {
+        panelState.resetArmed = false;
         panelState.view = 'global';
         renderPanel();
       });
@@ -922,6 +925,7 @@
       vChev.textContent = '›';
       vidBtn.append(vLab, vVal, vChev);
       vidBtn.addEventListener('click', () => {
+        panelState.resetArmed = false;
         panelState.view = 'videos';
         renderPanel();
       });

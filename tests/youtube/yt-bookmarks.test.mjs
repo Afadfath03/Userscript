@@ -219,9 +219,21 @@ check('the dialog keeps focus inside', await (async () => {
 await openBookmarkList();
 await page.getByRole('button', { name: 'Back', exact: true }).click();
 await page.waitForTimeout(60);
-check('the list backs out to the feature settings', (await page.locator('#ytc-panel h2').textContent()) === 'Playback Custom');
-await page.getByRole('button', { name: /^Video Bookmarks/ }).click();
+check('the list backs out to the Video Bookmarks sub-section', (await page.locator('#ytc-panel h2').textContent()) === 'Video Bookmarks');
+await page.keyboard.press('b');
 await page.waitForTimeout(60);
+check('b hotkey does not open add dialog while viewing settings', !(await dialogOpen()));
+await page.getByRole('button', { name: /^Show video bookmarks/ }).click();
+await page.waitForTimeout(60);
+check('Show video bookmarks opens the list view from the sub-section', (await page.locator('#ytc-panel h2').textContent()) === 'Bookmarks');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(60);
+check('Escape from the list opened via Video Bookmarks returns to Video Bookmarks', (await page.locator('#ytc-panel h2').textContent()) === 'Video Bookmarks');
+await page.getByRole('button', { name: /^Show video bookmarks/ }).click();
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(60);
+check('back from the list opened via Video Bookmarks returns to Video Bookmarks', (await page.locator('#ytc-panel h2').textContent()) === 'Video Bookmarks');
 await page.getByRole('button', { name: /^Backup/ }).click();
 await page.waitForTimeout(80);
 check('the feature has its own backup view', (await page.locator('#ytc-panel h2').textContent()) === 'Bookmarks backup');
@@ -240,6 +252,13 @@ await page.waitForTimeout(60);
 check('Escape from the feature backup agrees with Back', (await page.locator('#ytc-panel h2').textContent()) === 'Video Bookmarks');
 await page.getByRole('button', { name: /^Backup/ }).click();
 await page.waitForTimeout(60);
+await page.locator('#ytc-marks-backup').fill('{"feature":"bookmarks","marks":{}}');
+await page.locator('#ytc-marks-backup').focus();
+await page.keyboard.press('Escape');
+await page.waitForTimeout(60);
+check('first Escape on non-empty bookmarks backup textarea keeps the view and moves focus to Close',
+  (await page.locator('#ytc-panel h2').textContent()) === 'Bookmarks backup' &&
+  (await page.evaluate(() => document.activeElement?.classList.contains('ytc-close'))));
 check('the feature export carries the map', Object.keys(exported.marks).join(',') === 'dQw4w9WgXcQ');
 await page.locator('#ytc-marks-backup').fill(
   JSON.stringify({

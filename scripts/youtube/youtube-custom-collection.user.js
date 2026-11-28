@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.5
+// @version      5.6
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -736,9 +736,21 @@
     // The add dialog owns every key while it is open, including Tab and Escape
     if (document.getElementById('ytc-dialog')) return;
     if (e.key === 'Escape') {
+      if (document.activeElement?.classList.contains('ytc-vf-snum')) return;
       e.stopPropagation();
+      const box = document.getElementById('ytc-backup') || document.getElementById('ytc-marks-backup');
+      // A pasted export is worth one keystroke of protection
+      if (box && document.activeElement === box && box.value.trim()) {
+        document.querySelector('#ytc-panel .ytc-close')?.focus();
+        return;
+      }
       if (panelState && panelState.view === 'edit') {
         panelState.view = 'list';
+        render();
+        return;
+      }
+      if (panelState && panelState.view === 'list' && panelState.sub) {
+        panelState.view = 'sub';
         render();
         return;
       }
@@ -753,19 +765,13 @@
         render();
         return;
       }
-      const box = document.getElementById('ytc-backup');
-      // A pasted export is worth one keystroke of protection
-      if (box && document.activeElement === box && box.value.trim()) {
-        document.querySelector('#ytc-panel .ytc-close')?.focus();
-        return;
-      }
       closePanel();
       return;
     }
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not(:disabled), input, textarea')];
+    const items = [...panel.querySelectorAll('button:not(:disabled), input, select, textarea')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -2550,7 +2556,7 @@
   function renderBackup(panel) {
     panel.textContent = '';
 
-    const bar = panelHeader('Backup', backToHub);
+    const bar = panelHeader('Backup', backToHub, 'Custom Collection');
     const desc = document.createElement('p');
     desc.className = 'ytc-desc';
     desc.textContent = 'Exports every stored setting as JSON. Importing applies the keys it recognises and skips the rest.';
@@ -6862,9 +6868,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     const list = sortedMarks(id);
     panel.append(
       panelHeader('Bookmarks', () => {
-        panelState.view = 'settings';
+        panelState.view = 'sub';
+        panelState.sub = 'bookmarks';
         render();
-      })
+      }, 'Playback Custom \u203a Video Bookmarks')
     );
     panel.setAttribute('aria-label', 'Bookmarks');
 
@@ -6972,7 +6979,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       panelState.view = 'list';
       render();
     };
-    panel.append(panelHeader('Edit bookmark', back));
+    panel.append(panelHeader('Edit bookmark', back, 'Video Bookmarks \u203a Bookmarks'));
     panel.setAttribute('aria-label', 'Edit bookmark');
 
     const timeInput = textInput('ytc-edit-time', clock(mark.t, hours), 'Time, mm:ss or seconds');
@@ -7532,12 +7539,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   }
 
   const isTyping = (target) =>
-    !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+    !!target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
 
   document.addEventListener(
     'keydown',
     (e) => {
       if (e.key !== 'b' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (document.getElementById('ytc-panel') && panelState?.view !== 'list') return;
       if (isTyping(e.target)) return;
       if (!isTop || !featureOn('bookmarks') || !onWatchPage()) return;
       e.preventDefault();
@@ -7769,6 +7777,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     const pop = document.getElementById('ytc-vf-popover');
     if (!pop) return;
     if (e.key === 'Escape') {
+      if (document.activeElement?.classList.contains('ytc-vf-num')) return;
       e.preventDefault();
       e.stopPropagation();
       vfClosePopover();
@@ -8261,7 +8270,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   function renderDiagnostics(panel) {
     panel.textContent = '';
 
-    const bar = panelHeader('Diagnostics', backToHub);
+    const bar = panelHeader('Diagnostics', backToHub, 'Custom Collection');
     const desc = document.createElement('p');
     desc.className = 'ytc-desc';
     desc.textContent = 'What this copy of the script sees right now. Handy when a feature stays quiet on a page.';

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.0
+// @version      2.1
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, and video bookmarks in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -577,7 +577,8 @@
       e.stopPropagation();
       state.resetArmed = false;
       resumeAddPause();
-      if (state.view === 'options' || state.view === 'marks' || state.view === 'addMark') { state.view = 'sub'; render(); }
+      if (state.view === 'addMark') { state.view = 'marks'; render(); }
+      else if (state.view === 'options' || state.view === 'marks') { state.view = 'sub'; render(); }
       else if (state.view === 'sub') { state.view = 'home'; render(); }
       else closePanel();
       return;
@@ -743,7 +744,7 @@
       const id = videoIdFromUrl();
       const list = id ? marksFor(id) : [];
       const hours = list.some((m) => m.t >= 3600);
-      panel.append(header('Video Bookmarks', () => { state.view = 'sub'; state.sub = 'bookmarks'; render(); }, 'Playback Custom'), body);
+      panel.append(header('Bookmarks', () => { state.view = 'sub'; state.sub = 'bookmarks'; render(); }, 'Playback Custom \u203a Video Bookmarks'), body);
       if (!id) {
         const p = document.createElement('p');
         p.className = 'ytp-desc';
