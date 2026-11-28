@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.2
+// @version      2.3
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -2186,24 +2186,16 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     observeList();
   }
 
-  function drawMenu() {
-    if (typeof GM_registerMenuCommand !== 'function') return;
-    if (menuIds.length && typeof GM_unregisterMenuCommand === 'function') {
-      for (const id of menuIds) GM_unregisterMenuCommand(id);
-      menuIds = [];
+  document.addEventListener('ytpt-open-playlist-tools', () => {
+    if (!onPlaylistPage()) {
+      showToast({
+        text: 'Open a YouTube playlist page (/playlist?list=...) to use Playlist Tools.',
+        actions: [{ label: 'Close', onClick: clearToast }],
+      });
+      return;
     }
-    const id = GM_registerMenuCommand('Playlist Tools...', () => {
-      if (!onPlaylistPage()) {
-        showToast({
-          text: 'Open a YouTube playlist page (/playlist?list=...) to use Playlist Tools.',
-          actions: [{ label: 'Close', onClick: clearToast }],
-        });
-        return;
-      }
-      openDialog('cleanup');
-    });
-    if (id !== undefined && id !== null) menuIds.push(id);
-  }
+    openDialog('cleanup');
+  });
 
   document.addEventListener('yt-navigate-finish', () => {
     cancelActiveTask();
@@ -2215,7 +2207,6 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   });
 
   document.addEventListener('ytpt-change', syncPage);
-  drawMenu();
   syncPage();
   setTimeout(syncPage, 1000);
 })();
@@ -3997,18 +3988,16 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     }
   }
 
-  if (typeof GM_registerMenuCommand === 'function') {
-    GM_registerMenuCommand('Liked Videos Tools...', () => {
-      if (!onLikedPage()) {
-        showToast({
-          text: 'Open YouTube Liked Videos (/playlist?list=LL) to use Liked Videos Tools.',
-          actions: [{ label: 'Close', onClick: clearToast }],
-        });
-        return;
-      }
-      openDialog('unlike');
-    });
-  }
+  document.addEventListener('ytpt-open-liked-tools', () => {
+    if (!onLikedPage()) {
+      showToast({
+        text: 'Open YouTube Liked Videos (/playlist?list=LL) to use Liked Videos Tools.',
+        actions: [{ label: 'Close', onClick: clearToast }],
+      });
+      return;
+    }
+    openDialog('unlike');
+  });
 
   document.addEventListener('yt-navigate-finish', () => {
     filterState = { query: '', chip: 'all', target: 'both' };
@@ -4238,7 +4227,26 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     const p = document.createElement('div'); p.id = 'ytpt-cfg-panel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true');
     bd.append(p); document.body.append(bd); document.addEventListener('keydown', onKey, true); render();
   }
-  if (typeof GM_registerMenuCommand === 'function') {
-    GM_registerMenuCommand('Playlist Tools: Settings', openCfg);
+  let menuIds = [];
+  function drawMenu() {
+    if (typeof GM_registerMenuCommand !== 'function') return;
+    if (menuIds.length && typeof GM_unregisterMenuCommand === 'function') {
+      for (const id of menuIds) GM_unregisterMenuCommand(id);
+      menuIds = [];
+    }
+    const settingsId = GM_registerMenuCommand('Settings', openCfg);
+    if (settingsId !== undefined && settingsId !== null) menuIds.push(settingsId);
+
+    const list = location.pathname === '/playlist' ? new URLSearchParams(location.search).get('list') : null;
+    const isLiked = list === 'LL';
+    const label = isLiked ? 'Liked Videos Tools' : list === 'WL' ? 'Watch Later Tools' : 'Playlist Tools';
+    const toolId = GM_registerMenuCommand(label, () => {
+      document.dispatchEvent(new CustomEvent(isLiked ? 'ytpt-open-liked-tools' : 'ytpt-open-playlist-tools'));
+    });
+    if (toolId !== undefined && toolId !== null) menuIds.push(toolId);
   }
+  document.addEventListener('yt-navigate-finish', drawMenu);
+  window.addEventListener('popstate', drawMenu);
+  document.addEventListener('ytpt-change', drawMenu);
+  drawMenu();
 })();

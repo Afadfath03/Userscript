@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.7
+// @version      5.8
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -8352,6 +8352,19 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
   const menuIds = [];
 
+  function playlistMenuEntry() {
+    const list = location.pathname === '/playlist' ? new URLSearchParams(location.search).get('list') : null;
+    if (list === 'LL') {
+      return featureOn('likedTools') ? { label: 'Liked Videos Tools', action: () => openLikedToolsDialog() } : null;
+    }
+    if (list === 'WL') {
+      return featureOn('playlistTools') ? { label: 'Watch Later Tools', action: () => openPlaylistToolsDialog() } : null;
+    }
+    if (featureOn('playlistTools')) return { label: 'Playlist Tools', action: () => openPlaylistToolsDialog() };
+    if (featureOn('likedTools')) return { label: 'Liked Videos Tools', action: () => openLikedToolsDialog() };
+    return null;
+  }
+
   function drawMenu() {
     if (typeof GM_registerMenuCommand !== 'function') return;
     if (menuIds.length) {
@@ -8359,27 +8372,19 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       for (const id of menuIds) GM_unregisterMenuCommand(id);
       menuIds.length = 0;
     }
-    const id = GM_registerMenuCommand('YouTube: Custom Collection', () => openPanel('hub'));
+    const id = GM_registerMenuCommand('Settings', () => openPanel('hub'));
     if (id !== undefined && id !== null) menuIds.push(id);
-    const count = videoIdFromUrl() ? marksFor(videoIdFromUrl()).length : 0;
-    const marks = GM_registerMenuCommand(`Show bookmarks${count ? ` (${count})` : ''}`, () => openPanel('playback', 'list'));
+    const marks = GM_registerMenuCommand('Video Bookmark', () => openPanel('playback', 'list'));
     if (marks !== undefined && marks !== null) menuIds.push(marks);
-    if (featureOn('share')) {
-      const share = GM_registerMenuCommand('Copy link at current time', () => shareCopyAtTime());
-      if (share !== undefined && share !== null) menuIds.push(share);
-    }
-    if (featureOn('playlistTools')) {
-      const plTools = GM_registerMenuCommand('Playlist Tools...', () => openPlaylistToolsDialog());
+    const playlist = playlistMenuEntry();
+    if (playlist) {
+      const plTools = GM_registerMenuCommand(playlist.label, playlist.action);
       if (plTools !== undefined && plTools !== null) menuIds.push(plTools);
-    }
-    if (featureOn('likedTools')) {
-      const ltTools = GM_registerMenuCommand('Liked Videos Tools...', () => openLikedToolsDialog());
-      if (ltTools !== undefined && ltTools !== null) menuIds.push(ltTools);
     }
   }
 
-  // The share entry follows its feature switch
   document.addEventListener('ytc-change', drawMenu);
+  window.addEventListener('popstate', drawMenu);
 
   drawMenu();
   syncPlayButtons();

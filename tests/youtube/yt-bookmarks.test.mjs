@@ -63,7 +63,7 @@ const store = () => page.evaluate(() => window.__store);
 const marks = async () => (await store())['ytc.bookmarks']?.['dQw4w9WgXcQ'] || [];
 const dialogOpen = async () => (await page.locator('#ytc-dialog').count()) === 1;
 const openBookmarkList = async () => {
-  await page.evaluate(() => window.__menu.find((m) => m.name.startsWith('Show bookmarks')).cb());
+  await page.evaluate(() => window.__menu.find((m) => m.name === 'Video Bookmark').cb());
   await page.waitForTimeout(80);
 };
 const enable = async () => {
@@ -74,7 +74,7 @@ const enable = async () => {
   await page.waitForTimeout(80);
 };
 
-check('menu carries the bookmark shortcut', (await page.evaluate(() => window.__menu.map((m) => m.name))).some((n) => n.startsWith('Show bookmarks')));
+check('menu carries the bookmark shortcut', (await page.evaluate(() => window.__menu.map((m) => m.name))).includes('Video Bookmark'));
 
 check('player buttons stay away while the feature is off', (await page.locator('#ytc-play-add').count()) === 0);
 await enable();
@@ -326,7 +326,7 @@ const setMarks = async (list) => {
   }, list);
 };
 const copyChapters = async () => {
-  await page.evaluate(() => window.__menu.find((m) => m.name.startsWith('Show bookmarks')).cb());
+  await page.evaluate(() => window.__menu.find((m) => m.name === 'Video Bookmark').cb());
   await page.waitForTimeout(80);
   await page.getByRole('button', { name: /^Copy as chapters/ }).click();
   await page.waitForTimeout(80);
@@ -376,7 +376,7 @@ await page.evaluate(() => {
   window.__video.t = 100;
   document.dispatchEvent(new Event('ytc-change'));
 });
-await page.evaluate(() => window.__menu.find((m) => m.name.startsWith('Show bookmarks')).cb());
+await page.evaluate(() => window.__menu.find((m) => m.name === 'Video Bookmark').cb());
 await page.waitForTimeout(80);
 check('the list starts empty for this check', (await page.locator('#ytc-panel .ytc-row').count()) === 0);
 await page.getByRole('button', { name: 'Add video bookmark' }).click();
@@ -409,7 +409,7 @@ await page.evaluate(() => {
   document.dispatchEvent(new Event('yt-navigate-finish'));
 });
 await page.waitForTimeout(120);
-await page.evaluate(() => window.__menu.find((m) => m.name.startsWith('Show bookmarks')).cb());
+await page.evaluate(() => window.__menu.find((m) => m.name === 'Video Bookmark').cb());
 await page.waitForTimeout(80);
 check('a page without a video explains instead of offering a dead button', await page.evaluate(() => {
   const panel = document.getElementById('ytc-panel');
