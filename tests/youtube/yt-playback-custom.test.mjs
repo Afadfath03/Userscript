@@ -65,12 +65,13 @@ async function setup(script, store = {}) {
   check('standalone: bookmark list shows Bookmarks header and breadcrumb',
     (await page.locator('#ytpc-panel h2').textContent()) === 'Bookmarks' &&
     (await page.locator('#ytpc-panel .ytp-crumb').textContent()) === 'Playback Custom \u203a Video Bookmarks');
-  await page.getByRole('button', { name: /^Add video bookmark/ }).click();
+  await page.locator('#ytpc-panel .ytp-bm-cta').click();
   await page.waitForTimeout(60);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(60);
-  check('standalone: Escape from Add bookmark returns to Bookmarks list',
-    (await page.locator('#ytpc-panel h2').textContent()) === 'Bookmarks');
+  check('standalone: Escape from inline Add bookmark returns to Bookmarks list',
+    (await page.locator('#ytpc-panel h2').textContent()) === 'Bookmarks' &&
+    (await page.locator('#ytpc-edit-time').count()) === 0);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(60);
   check('standalone: back from bookmark list returns to Video Bookmarks',

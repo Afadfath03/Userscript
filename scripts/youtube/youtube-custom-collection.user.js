@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.10
+// @version      5.11
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -102,11 +102,93 @@
     );
   };
 
+  const isMarkMetaEntry = (entry) =>
+    !!entry &&
+    typeof entry === 'object' &&
+    !Array.isArray(entry) &&
+    typeof entry.title === 'string' &&
+    entry.title.trim().length > 0 &&
+    entry.title.length <= 120 &&
+    (entry.channel === undefined || (typeof entry.channel === 'string' && entry.channel.length <= 80)) &&
+    Number.isFinite(entry.updatedAt);
+
+  const isMarkMetaMap = (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    return Object.entries(value).every(([id, entry]) => VIDEO_ID.test(id) && isMarkMetaEntry(entry));
+  };
+
+  const markMetaMap = () => {
+    const raw = get('bookmarkMeta', {});
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  };
+
+  const allMarkedVideoIds = () => Object.keys(markMap()).filter((id) => marksFor(id).length > 0);
+
+  const readPageVideoMeta = () => {
+    const h1 = document.querySelector('ytd-watch-metadata h1')?.textContent?.trim() || '';
+    const docTitle = (document.title || '').replace(/\s*-\s*YouTube\s*$/i, '').trim();
+    const rawTitle = h1 || (docTitle && docTitle.toLowerCase() !== 'youtube' ? docTitle : '');
+    const title = rawTitle.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const channel = (document.querySelector('#owner ytd-channel-name a')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    return { title, channel };
+  };
+
+  function touchMarkMeta(id) {
+    if (!id || id !== videoIdFromUrl()) return;
+    const { title, channel } = readPageVideoMeta();
+    const meta = { ...markMetaMap() };
+    const prev = meta[id];
+    const nextTitle = title || prev?.title || '';
+    if (!nextTitle) return;
+    const entry = { title: nextTitle, updatedAt: Date.now() };
+    const nextChannel = channel || prev?.channel || '';
+    if (nextChannel) entry.channel = nextChannel;
+    meta[id] = entry;
+    put('bookmarkMeta', meta);
+  }
+
+  function backfillCurrentMeta() {
+    const id = videoIdFromUrl();
+    if (!id || !marksFor(id).length) return;
+    const cur = markMetaMap()[id];
+    const { title, channel } = readPageVideoMeta();
+    if (!title) return;
+    if (!cur || !cur.title || (channel && !cur.channel)) touchMarkMeta(id);
+  }
+
+  const videoTitleFor = (id) => {
+    const stored = markMetaMap()[id]?.title;
+    if (stored) return stored;
+    if (id && id === videoIdFromUrl()) {
+      const { title } = readPageVideoMeta();
+      if (title) return title;
+    }
+    return `Video ${id}`;
+  };
+
+  const isLegacyVideo = (id) => !markMetaMap()[id]?.title;
+
+  const safeChapterFilename = (id) => {
+    const raw = markMetaMap()[id]?.title || `video-${id}`;
+    const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || `video-${id}`;
+    return `${slug}-chapters.txt`;
+  };
+
   function writeMarks(id, list) {
     const all = { ...markMap() };
-    if (list.length) all[id] = list.slice().sort((a, b) => a.t - b.t);
-    else delete all[id];
-    put('bookmarks', all);
+    if (list.length) {
+      all[id] = list.slice().sort((a, b) => a.t - b.t);
+      put('bookmarks', all);
+      touchMarkMeta(id);
+    } else {
+      delete all[id];
+      put('bookmarks', all);
+      const meta = { ...markMetaMap() };
+      if (id in meta) {
+        delete meta[id];
+        put('bookmarkMeta', meta);
+      }
+    }
   }
 
   const VF_LIMIT = 255;
@@ -742,6 +824,66 @@
 #ytc-panel .ytc-bk-ta:disabled{opacity:.45;cursor:not-allowed}
 #ytc-panel .ytc-bk-hint{margin:0;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-bk-err{margin:0;font-size:12px;color:#e05a52}
+#ytc-panel.ytc-bm-mode{position:relative;display:flex;flex-direction:column;overflow:hidden;padding:0}
+#ytc-panel.ytc-bm-mode .ytc-header{position:static;flex:0 0 auto}
+#ytc-panel .ytc-bm-tabs{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25))}
+#ytc-panel .ytc-bm-tab{min-height:32px;padding:0 10px;border-radius:8px;justify-content:center;gap:5px;font-size:12.5px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bm-tab[aria-selected="true"]{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14));color:var(--yt-spec-text-primary,inherit);font-weight:600;box-shadow:inset 0 0 0 1px var(--yt-spec-10-percent-layer,rgba(128,128,128,.25))}
+#ytc-panel .ytc-bm-tcnt{font-size:11px;font-variant-numeric:tabular-nums;opacity:.78}
+#ytc-panel .ytc-bm-ctx{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25))}
+#ytc-panel .ytc-bm-back{width:auto;min-height:30px;padding:0 8px 0 6px;border-radius:7px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));font-size:12.5px;font-weight:500;gap:3px;flex:0 0 auto}
+#ytc-panel .ytc-bm-dot{width:7px;height:7px;border-radius:50%;background:#2ba640;flex:0 0 auto}
+#ytc-panel .ytc-bm-ctitle{flex:1 1 auto;min-width:0;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel .ytc-bm-cta{flex:0 0 auto;width:auto;min-height:30px;padding:0 11px;border-radius:999px;background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f;font-size:12px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;cursor:pointer}
+#ytc-panel .ytc-bm-cta:hover{filter:brightness(1.06)}
+#ytc-panel .ytc-bm-cta:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:2px}
+#ytc-panel .ytc-bm-cta.is-subtle{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));color:var(--yt-spec-call-to-action,#3ea6ff)}
+#ytc-panel .ytc-bm-filter{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px 6px}
+#ytc-panel .ytc-bm-swrap{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center}
+#ytc-panel .ytc-bm-search{width:100%;height:32px;min-height:32px;margin:0;padding:0 28px 0 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:12.5px}
+#ytc-panel .ytc-bm-search:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
+#ytc-panel .ytc-bm-sclr{position:absolute;right:3px;width:24px;height:24px;min-height:24px;padding:0;justify-content:center;border-radius:5px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bm-sort{flex:0 0 auto;height:32px;max-width:128px;padding:0 6px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-base-background,#161616);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+#ytc-panel .ytc-bm-sort:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:1px}
+#ytc-panel .ytc-bm-body{flex:1 1 auto;overflow-y:auto;padding:2px 0 8px}
+#ytc-panel .ytc-bm-note{margin:0 12px 4px;font-size:11.5px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bm-vrow{display:flex;align-items:center;gap:10px;min-height:52px;padding:7px 14px}
+#ytc-panel .ytc-bm-vmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+#ytc-panel .ytc-bm-vtop{display:flex;align-items:center;gap:6px;min-width:0}
+#ytc-panel .ytc-bm-vtitle{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel .ytc-bm-vtitle.is-legacy{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+#ytc-panel .ytc-bm-live{padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;color:#2ba640;background:rgba(43,166,64,.16);flex:0 0 auto}
+#ytc-panel .ytc-bm-vsub{font-size:12px;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#ytc-panel .ytc-bm-pill{flex:0 0 auto;min-width:24px;height:20px;padding:0 6px;border-radius:999px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2));font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:center}
+#ytc-panel.ytc-bm-mode .ytc-row{display:flex;align-items:center;gap:2px;padding:0 8px 0 0}
+#ytc-panel.ytc-bm-mode .ytc-row.ytc-armed{background:rgba(224,90,82,.14)}
+#ytc-panel.ytc-bm-mode .ytc-row .ytc-main{flex:1 1 auto;min-width:0;min-height:44px;padding:5px 8px 5px 12px;display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;text-align:left;cursor:pointer}
+#ytc-panel.ytc-bm-mode .ytc-row .ytc-main:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1))}
+#ytc-panel.ytc-bm-mode .ytc-row .ytc-main:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-2px}
+#ytc-panel.ytc-bm-mode .ytc-row .ytc-time{flex:0 0 auto;min-width:48px;padding:2px 6px;border-radius:5px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));color:var(--yt-spec-call-to-action,#3ea6ff);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
+#ytc-panel.ytc-bm-mode .ytc-row .ytc-name{flex:1 1 auto;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel.ytc-bm-mode .ytc-row.ytc-armed .ytc-name{color:#e05a52;font-weight:500}
+#ytc-panel .ytc-bm-jump{font-size:12px;color:var(--yt-spec-text-secondary,#606060);flex:0 0 auto}
+#ytc-panel.ytc-bm-mode .ytc-icon{flex:0 0 34px;width:34px;height:34px;min-height:34px;font-size:16px}
+#ytc-panel .ytc-bm-foot{flex:0 0 auto;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25));padding:8px 12px;background:var(--yt-spec-base-background,#fff)}
+#ytc-panel .ytc-bm-factions{display:flex;align-items:center;gap:6px}
+#ytc-panel .ytc-bm-fbtn{flex:1 1 0;min-height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1));font-size:12px;font-weight:500;white-space:nowrap;justify-content:center}
+#ytc-panel .ytc-bm-fbtn.is-done{border-color:#2ba640;color:#2ba640}
+#ytc-panel .ytc-bm-fbtn.is-danger{flex:0 0 76px;color:#e05a52;border-color:transparent;background:transparent;padding:0}
+#ytc-panel .ytc-bm-fbtn.is-danger:hover{background:rgba(224,90,82,.14)}
+#ytc-panel .ytc-bm-fbtn.is-armed{flex:0 0 76px;color:#fff;background:#e05a52;border-color:transparent;padding:0}
+#ytc-panel .ytc-bm-toast{position:absolute;left:12px;right:12px;bottom:60px;padding:7px 11px;border-radius:8px;background:var(--yt-spec-base-background,#212121);border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));box-shadow:0 6px 18px rgba(0,0,0,.35);font-size:12px;text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel .ytc-bm-toast.is-low{bottom:12px}
+#ytc-panel .ytc-bm-empty{margin:24px 16px;padding:0;font-size:13px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060);text-align:center}
+#ytc-panel .ytc-bm-ebtn{width:auto;margin:10px auto 0;min-height:34px;padding:0 14px;border-radius:17px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1));font-size:12.5px;font-weight:500;justify-content:center}
+#ytc-panel .ytc-bm-form{padding:10px 14px;display:flex;flex-direction:column;gap:10px}
+#ytc-panel .ytc-bm-field{display:flex;flex-direction:column;gap:4px}
+#ytc-panel .ytc-bm-field label{padding:0;font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bm-input{width:100%;min-height:38px;margin:0;padding:0 12px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.35));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:13.5px}
+#ytc-panel .ytc-bm-input:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
+#ytc-panel .ytc-bm-fbtns{display:flex;gap:8px;margin-top:4px}
+#ytc-panel .ytc-bm-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:19px;font-size:13px;font-weight:500;justify-content:center;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
+#ytc-panel .ytc-bm-btn.is-primary{background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f}
 @media (prefers-reduced-motion:reduce){#ytc-panel .ytc-switch,#ytc-panel .ytc-switch::after{transition:none}}
 `;
 
@@ -750,6 +892,10 @@
   let lastFocus = null;
 
   function closePanel() {
+    clearTimeout(bmCopyTimer);
+    clearTimeout(bmDlTimer);
+    clearTimeout(bmToastTimer);
+    resumeBmAddPause();
     document.removeEventListener('keydown', panelKey, true);
     document.getElementById('ytc-backdrop')?.remove();
     document.getElementById('ytc-style')?.remove();
@@ -773,14 +919,28 @@
         document.querySelector('#ytc-panel .ytc-close')?.focus();
         return;
       }
-      if (panelState && panelState.view === 'edit') {
-        panelState.view = 'list';
-        render();
-        return;
-      }
-      if (panelState && panelState.view === 'list' && panelState.sub) {
-        panelState.view = 'sub';
-        render();
+      if (panelState && panelState.view === 'list') {
+        if (bm.formMode) {
+          resumeBmAddPause();
+          bm.formMode = null;
+          render();
+          return;
+        }
+        if (bm.tab === 'allVideos' && bm.selectedId) {
+          bm.selectedId = null;
+          bm.markQuery = '';
+          armedMark = null;
+          bm.armedClearAll = false;
+          render();
+          return;
+        }
+        if (panelState.openedFrom === 'settings') {
+          panelState.view = 'sub';
+          panelState.sub = 'bookmarks';
+          render();
+          return;
+        }
+        closePanel();
         return;
       }
       if (panelState && (panelState.view === 'featureBackup' || panelState.view === 'number' || panelState.view === 'options')) {
@@ -805,7 +965,7 @@
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+    const items = [...panel.querySelectorAll('a[href], button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -915,9 +1075,10 @@
     document.dispatchEvent(new Event('ytc-change'));
   }
 
-  function render() {
+  function render(preserveFocus = false) {
     const panel = document.getElementById('ytc-panel');
     if (!panel || !panelState) return;
+    panel.classList.toggle('ytc-bm-mode', panelState.view === 'list');
     if (panelState.view === 'hub') {
       renderHub(panel);
       return;
@@ -931,11 +1092,7 @@
       return;
     }
     if (panelState.view === 'list') {
-      renderMarkList(panel);
-      return;
-    }
-    if (panelState.view === 'edit') {
-      renderMarkEditor(panel);
+      renderMarkList(panel, preserveFocus);
       return;
     }
     if (panelState.view === 'featureBackup') {
@@ -1295,6 +1452,8 @@
               return;
             }
             if (row.type === 'list') {
+              resetBmState();
+              panelState.openedFrom = 'settings';
               panelState.view = 'list';
               render();
               return;
@@ -1389,7 +1548,7 @@
     (active || first)?.focus();
   }
 
-  function openPanel(featureId, view) {
+  function openPanel(featureId, view, opts = {}) {
     if (document.getElementById('ytc-backdrop')) closePanel();
     lastFocus = document.activeElement;
     const style = document.createElement('style');
@@ -1412,7 +1571,13 @@
     backdrop.append(panel);
     document.body.append(backdrop);
     document.addEventListener('keydown', panelKey, true);
-    panelState = { feature: featureId, view: view || (featureById(featureId) ? 'settings' : featureId), rowKey: null };
+    if (view === 'list') resetBmState();
+    panelState = {
+      feature: featureId,
+      view: view || (featureById(featureId) ? 'settings' : featureId),
+      rowKey: null,
+      openedFrom: opts.openedFrom || (view === 'list' ? 'menu' : 'settings'),
+    };
     render();
   }
 
@@ -2519,6 +2684,7 @@
       keys.add(`${feature.id}On`);
       for (const row of feature.rows) keys.add(row.key);
     }
+    keys.add('bookmarkMeta');
     keys.add('vfGlobal');
     keys.add('vfVideos');
     return keys;
@@ -2527,6 +2693,7 @@
   function validValue(key, value) {
     if (key.endsWith('On')) return typeof value === 'boolean';
     if (key === 'bookmarks') return isMarkMap(value);
+    if (key === 'bookmarkMeta') return isMarkMetaMap(value);
     if (key === 'vfGlobal') return vfValidFilter(value);
     if (key === 'vfVideos') return vfValidVideos(value);
     const row = rowOf(key);
@@ -2546,7 +2713,7 @@
     'youtube-playback-custom': {
       moduleId: 'playback',
       label: 'Playback Custom',
-      mapKey: (k) => (k === 'on' ? 'playbackOn' : k),
+      mapKey: (k) => (k === 'on' ? 'playbackOn' : k === 'marks' ? 'bookmarks' : k === 'markMeta' ? 'bookmarkMeta' : k),
     },
     'youtube-playlist-tools': {
       moduleId: 'playlistTools',
@@ -2597,6 +2764,9 @@
     const feature = featureById(moduleId);
     if (feature) {
       for (const row of feature.rows) keys.add(row.key);
+    }
+    if (moduleId === 'playback') {
+      keys.add('bookmarkMeta');
     }
     if (moduleId === 'videoFilter') {
       keys.add('vfGlobal');
@@ -7288,7 +7458,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   };
 
   // YouTube only treats a description block as chapters when these rules hold
-  function chapterIssue(id) {
+  function chapterIssue(id, isCurrent = true) {
     const list = sortedMarks(id);
     const hours = marksHourMode(id);
     if (list.length < 3) return 'YouTube needs at least 3 chapters.';
@@ -7298,16 +7468,73 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         return `${clock(list[i].t, hours)} is less than 10 seconds after ${clock(list[i - 1].t, hours)}.`;
       }
     }
-    const video = currentVideo();
-    const duration = video && Number.isFinite(video.duration) ? video.duration : 0;
-    if (duration && duration - list[list.length - 1].t < 10) {
-      return 'The last chapter needs 10 seconds of video after it.';
+    if (isCurrent) {
+      const video = currentVideo();
+      const duration = video && Number.isFinite(video.duration) ? video.duration : 0;
+      if (duration && duration - list[list.length - 1].t < 10) {
+        return 'The last chapter needs 10 seconds of video after it.';
+      }
     }
     return '';
   }
 
   let armedMark = null;
   let editMarkAt = null;
+  let bmAddPausedVideo = null;
+  let bmCopyTimer = 0;
+  let bmDlTimer = 0;
+  let bmToastTimer = 0;
+  const bm = {
+    tab: 'thisVideo',
+    selectedId: null,
+    formMode: null,
+    formVideoId: null,
+    armedClearAll: false,
+    query: '',
+    sort: 'recent',
+    markQuery: '',
+    markSort: 'timeAsc',
+    copyDone: false,
+    dlDone: false,
+    toast: '',
+  };
+
+  function resumeBmAddPause() {
+    if (bmAddPausedVideo && bmAddPausedVideo === currentVideo() && bmAddPausedVideo.paused) {
+      bmAddPausedVideo.play()?.catch?.(() => {});
+    }
+    bmAddPausedVideo = null;
+  }
+
+  function resetBmState() {
+    clearTimeout(bmCopyTimer);
+    clearTimeout(bmDlTimer);
+    clearTimeout(bmToastTimer);
+    resumeBmAddPause();
+    bm.tab = videoIdFromUrl() ? 'thisVideo' : 'allVideos';
+    bm.selectedId = null;
+    bm.formMode = null;
+    bm.formVideoId = null;
+    editMarkAt = null;
+    armedMark = null;
+    bm.armedClearAll = false;
+    bm.query = '';
+    bm.sort = 'recent';
+    bm.markQuery = '';
+    bm.markSort = 'timeAsc';
+    bm.copyDone = false;
+    bm.dlDone = false;
+    bm.toast = '';
+  }
+
+  function showBmToast(text) {
+    clearTimeout(bmToastTimer);
+    bm.toast = text;
+    bmToastTimer = setTimeout(() => {
+      bm.toast = '';
+      if (panelState && panelState.view === 'list' && document.getElementById('ytc-panel')) render();
+    }, 2200);
+  }
 
   function seekTo(seconds) {
     const video = currentVideo();
@@ -7316,32 +7543,50 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     video.currentTime = Math.max(0, Math.min(seconds, Math.floor(limit)));
   }
 
-  function markRowElement(mark, id) {
+  function markRowElement(mark, id, isCurrent, inAllTab) {
     const hours = marksHourMode(id);
+    const armed = armedMark === mark.at;
     const row = document.createElement('div');
-    row.className = armedMark === mark.at ? 'ytc-row ytc-armed' : 'ytc-row';
+    row.className = armed ? 'ytc-row ytc-armed' : 'ytc-row';
 
-    const main = document.createElement('button');
-    main.type = 'button';
+    const main = document.createElement(isCurrent ? 'button' : 'a');
     main.className = 'ytc-main';
+    if (isCurrent) {
+      main.type = 'button';
+      main.addEventListener('click', () => {
+        if (armed) {
+          armedMark = null;
+          render();
+          return;
+        }
+        seekTo(mark.t);
+        closePanel();
+      });
+    } else {
+      main.href = `https://www.youtube.com/watch?v=${id}&t=${mark.t}s`;
+      main.addEventListener('click', (e) => {
+        if (armed) {
+          e.preventDefault();
+          armedMark = null;
+          render();
+        }
+      });
+    }
     const time = document.createElement('span');
     time.className = 'ytc-time';
     time.textContent = clock(mark.t, hours);
     const name = document.createElement('span');
     name.className = 'ytc-name';
-    name.textContent = armedMark === mark.at ? 'Press again' : mark.n;
+    name.textContent = armed ? 'Press delete again' : mark.n;
     name.title = mark.n;
     main.append(time, name);
-    main.addEventListener('click', () => {
-      // An armed row is waiting for a second click elsewhere, so this only disarms it
-      if (armedMark === mark.at) {
-        armedMark = null;
-        render();
-        return;
-      }
-      seekTo(mark.t);
-      closePanel();
-    });
+    if (!isCurrent) {
+      const jump = document.createElement('span');
+      jump.className = 'ytc-bm-jump';
+      jump.setAttribute('aria-hidden', 'true');
+      jump.textContent = '\u2197';
+      main.append(jump);
+    }
 
     const edit = document.createElement('button');
     edit.type = 'button';
@@ -7352,7 +7597,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     edit.addEventListener('click', () => {
       armedMark = null;
       editMarkAt = mark.at;
-      panelState.view = 'edit';
+      bm.formMode = 'edit';
+      bm.formVideoId = id;
       render();
     });
 
@@ -7360,19 +7606,25 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     remove.type = 'button';
     remove.className = 'ytc-icon';
     remove.setAttribute('aria-label', `Delete ${mark.n}`);
-    remove.title = `Delete ${mark.n}`;
+    remove.title = armed ? 'Confirm delete' : `Delete ${mark.n}`;
     remove.append(markIcon('trash'));
     remove.addEventListener('click', () => {
-      if (armedMark !== mark.at) {
+      if (!armed) {
         armedMark = mark.at;
         render();
         return;
       }
       armedMark = null;
-      writeMarks(
-        id,
-        marksFor(id).filter((m) => m.at !== mark.at)
-      );
+      const next = marksFor(id).filter((m) => m.at !== mark.at);
+      const title = videoTitleFor(id);
+      writeMarks(id, next);
+      if (!next.length && inAllTab) {
+        bm.selectedId = null;
+        bm.markQuery = '';
+        showBmToast(`Removed last bookmark for "${title}".`);
+      } else {
+        showBmToast(`Deleted "${mark.n}".`);
+      }
       notifyChange();
       drawMenu();
       render();
@@ -7388,86 +7640,595 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     render();
   }
 
-  function renderMarkList(panel) {
+  function renderMarkList(panel, preserveFocus = false) {
+    const selStart = preserveFocus ? document.activeElement?.selectionStart : null;
     panel.textContent = '';
-    const id = videoIdFromUrl();
-    const list = sortedMarks(id);
+    const watchId = videoIdFromUrl();
+    if (!watchId) bm.tab = 'allVideos';
+    const fromSettings = panelState.openedFrom === 'settings';
+
     panel.append(
-      panelHeader('Bookmarks', () => {
-        panelState.view = 'sub';
-        panelState.sub = 'bookmarks';
-        render();
-      }, 'Playback Custom \u203a Video Bookmarks')
+      panelHeader(
+        'Bookmarks',
+        fromSettings
+          ? () => {
+              resumeBmAddPause();
+              panelState.view = 'sub';
+              panelState.sub = 'bookmarks';
+              render();
+            }
+          : null,
+        fromSettings ? 'Playback Custom \u203a Video Bookmarks' : null
+      )
     );
     panel.setAttribute('aria-label', 'Bookmarks');
 
-    if (list.length) {
-      const count = document.createElement('p');
-      count.className = 'ytc-status';
-      count.textContent = `${list.length} mark${list.length === 1 ? '' : 's'} on this video`;
-      panel.append(count);
+    if (watchId) {
+      const tabs = document.createElement('div');
+      tabs.className = 'ytc-bm-tabs';
+      tabs.setAttribute('role', 'tablist');
+      tabs.setAttribute('aria-label', 'Bookmark scope');
+
+      const mkTab = (tabId, label, count, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ytc-bm-tab';
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(bm.tab === tabId));
+        const cnt = document.createElement('span');
+        cnt.className = 'ytc-bm-tcnt';
+        cnt.textContent = `(${count})`;
+        b.append(document.createTextNode(label), cnt);
+        b.addEventListener('click', onClick);
+        return b;
+      };
+
+      tabs.append(
+        mkTab('thisVideo', 'This video', sortedMarks(watchId).length, () => {
+          resumeBmAddPause();
+          bm.tab = 'thisVideo';
+          bm.formMode = null;
+          bm.markQuery = '';
+          armedMark = null;
+          bm.armedClearAll = false;
+          render();
+        }),
+        mkTab('allVideos', 'All videos', allMarkedVideoIds().length, () => {
+          resumeBmAddPause();
+          if (bm.tab === 'allVideos' && (bm.selectedId || bm.formMode)) bm.selectedId = null;
+          bm.tab = 'allVideos';
+          bm.formMode = null;
+          bm.markQuery = '';
+          armedMark = null;
+          bm.armedClearAll = false;
+          render();
+        })
+      );
+      panel.append(tabs);
     }
 
-    if (!id) {
-      const away = document.createElement('p');
-      away.className = 'ytc-empty';
-      away.textContent = 'Open a video page to see and add its bookmarks.';
-      panel.append(away);
-      panel.querySelector('button:not(.ytc-close):not(.ytc-back)')?.focus();
+    if (bm.formMode) {
+      const id = bm.formVideoId;
+      const list = sortedMarks(id);
+      const hours = list.some((m) => m.t >= 3600);
+      const editing = bm.formMode === 'edit' ? list.find((m) => m.at === editMarkAt) : null;
+      const video = currentVideo();
+      if (bm.formMode === 'add' && video && !video.paused && !bmAddPausedVideo) {
+        bmAddPausedVideo = video;
+        video.pause();
+      }
+      const initialTime = editing ? editing.t : Math.floor(video ? video.currentTime : 0);
+      const initialName = editing ? editing.n : '';
+
+      const closeForm = () => {
+        resumeBmAddPause();
+        bm.formMode = null;
+        editMarkAt = null;
+        armedMark = null;
+        render();
+      };
+
+      const ctx = document.createElement('div');
+      ctx.className = 'ytc-bm-ctx';
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'ytc-bm-back';
+      backBtn.textContent = '\u2190 Back';
+      backBtn.addEventListener('click', closeForm);
+      const ctxTitle = document.createElement('span');
+      ctxTitle.className = 'ytc-bm-ctitle';
+      ctxTitle.textContent = bm.formMode === 'edit' ? 'Edit bookmark' : 'Add bookmark';
+      ctxTitle.title = videoTitleFor(id);
+      ctx.append(backBtn, ctxTitle);
+      panel.append(ctx);
+
+      const body = document.createElement('div');
+      body.className = 'ytc-bm-body';
+      const form = document.createElement('form');
+      form.className = 'ytc-bm-form';
+
+      const fTime = document.createElement('div');
+      fTime.className = 'ytc-bm-field';
+      const tLab = document.createElement('label');
+      tLab.htmlFor = 'ytc-edit-time';
+      tLab.textContent = 'Timestamp';
+      const timeInput = textInput('ytc-edit-time', clock(initialTime, hours), 'Time, mm:ss or seconds');
+      timeInput.className = 'ytc-bm-input';
+      timeInput.setAttribute('aria-describedby', 'ytc-edit-error');
+      fTime.append(tLab, timeInput);
+
+      const fName = document.createElement('div');
+      fName.className = 'ytc-bm-field';
+      const nLab = document.createElement('label');
+      nLab.htmlFor = 'ytc-edit-name';
+      nLab.textContent = 'Label';
+      const nameInput = textInput('ytc-edit-name', initialName, 'Label');
+      nameInput.className = 'ytc-bm-input';
+      nameInput.placeholder = 'Label (optional)';
+      nameInput.maxLength = 60;
+      fName.append(nLab, nameInput);
+
+      const error = document.createElement('p');
+      error.className = 'ytc-error';
+      error.id = 'ytc-edit-error';
+      error.style.padding = '0';
+      error.setAttribute('role', 'alert');
+      error.hidden = true;
+
+      const actions = document.createElement('div');
+      actions.className = 'ytc-bm-fbtns';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'ytc-bm-btn';
+      cancel.textContent = 'Cancel';
+      cancel.addEventListener('click', closeForm);
+      const save = document.createElement('button');
+      save.type = 'submit';
+      save.className = 'ytc-bm-btn is-primary';
+      save.textContent = bm.formMode === 'edit' ? 'Save changes' : 'Add bookmark';
+      actions.append(cancel, save);
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const t = parseClock(timeInput.value);
+        if (t === null) {
+          error.textContent = 'Use mm:ss, h:mm:ss, or seconds.';
+          error.hidden = false;
+          return;
+        }
+        const clash = list.find((m) => m.t === t && (!editing || m.at !== editing.at));
+        if (clash) {
+          error.textContent = `${clock(t, hours)} is already saved as "${clash.n}". Pick another time.`;
+          error.hidden = false;
+          return;
+        }
+        if (!editing && list.length >= MARK_LIMIT) {
+          error.textContent = `This video already holds ${MARK_LIMIT} bookmarks.`;
+          error.hidden = false;
+          return;
+        }
+        const label = nameInput.value.trim().slice(0, 60) || clock(t, hours);
+        if (editing) {
+          writeMarks(id, list.map((m) => (m.at === editing.at ? { ...m, t, n: label } : m)));
+          showBmToast(`Updated "${label}".`);
+        } else {
+          writeMarks(id, [...list, { t, n: label, at: Date.now() }]);
+          showBmToast(`Saved "${label}" at ${clock(t, hours)}.`);
+        }
+        resumeBmAddPause();
+        bm.formMode = null;
+        editMarkAt = null;
+        armedMark = null;
+        notifyChange();
+        drawMenu();
+        render();
+      });
+
+      form.append(fTime, fName, error, actions);
+      body.append(form);
+      panel.append(body);
+      if (editing) {
+        timeInput.focus();
+        timeInput.select();
+      } else {
+        nameInput.focus();
+      }
       return;
     }
 
-    const add = document.createElement('button');
-    add.type = 'button';
-    const plus = document.createElement('span');
-    plus.className = 'ytc-mark';
-    plus.setAttribute('aria-hidden', 'true');
-    plus.append(markIcon('plus'));
-    add.append(plus, document.createTextNode('Add video bookmark'));
-    add.addEventListener('click', () => openMarkDialog());
-    panel.append(add);
+    const renderVideoPane = (id, inAllTab) => {
+      const list = sortedMarks(id);
+      const isCurrent = watchId === id;
+      const hours = list.some((m) => m.t >= 3600);
+      const title = videoTitleFor(id);
 
-    if (!list.length) {
-      const empty = document.createElement('p');
-      empty.className = 'ytc-empty';
-      empty.textContent = 'No bookmarks yet. Press b on the watch page, or use the button above.';
-      panel.append(empty);
-      add.focus();
-      return;
+      const ctx = document.createElement('div');
+      ctx.className = 'ytc-bm-ctx';
+      if (inAllTab) {
+        const backAll = document.createElement('button');
+        backAll.type = 'button';
+        backAll.className = 'ytc-bm-back';
+        backAll.textContent = '\u2190 All';
+        backAll.addEventListener('click', () => {
+          bm.selectedId = null;
+          bm.markQuery = '';
+          armedMark = null;
+          bm.armedClearAll = false;
+          render();
+        });
+        ctx.append(backAll);
+      } else {
+        const dot = document.createElement('span');
+        dot.className = 'ytc-bm-dot';
+        dot.title = 'Watching now';
+        ctx.append(dot);
+      }
+      const ctxTitle = document.createElement('span');
+      ctxTitle.className = 'ytc-bm-ctitle';
+      ctxTitle.textContent = title;
+      ctxTitle.title = title;
+      ctx.append(ctxTitle);
+      if (isCurrent) {
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'ytc-bm-cta';
+        const video = currentVideo();
+        const at = Math.floor(video ? video.currentTime : 0);
+        addBtn.textContent = `+ ${clock(at, hours)}`;
+        addBtn.setAttribute('aria-label', `Add bookmark at ${clock(at, hours)}`);
+        addBtn.addEventListener('click', () => {
+          bm.formMode = 'add';
+          bm.formVideoId = id;
+          armedMark = null;
+          bm.armedClearAll = false;
+          render();
+        });
+        ctx.append(addBtn);
+      } else {
+        const openLink = document.createElement('a');
+        openLink.className = 'ytc-bm-cta is-subtle';
+        openLink.href = `https://www.youtube.com/watch?v=${id}`;
+        openLink.textContent = 'Open \u2197';
+        ctx.append(openLink);
+      }
+      panel.append(ctx);
+
+      if (list.length) {
+        const fRow = document.createElement('div');
+        fRow.className = 'ytc-bm-filter';
+        const sWrap = document.createElement('div');
+        sWrap.className = 'ytc-bm-swrap';
+        const sIn = document.createElement('input');
+        sIn.type = 'text';
+        sIn.className = 'ytc-bm-search ytc-bm-msearch';
+        sIn.placeholder = 'Search bookmarks...';
+        sIn.setAttribute('aria-label', 'Search bookmarks in this video');
+        sIn.value = bm.markQuery;
+        sIn.addEventListener('input', (e) => { bm.markQuery = e.target.value; render('markSearch'); });
+        sWrap.append(sIn);
+        if (bm.markQuery) {
+          const clr = document.createElement('button');
+          clr.type = 'button';
+          clr.className = 'ytc-bm-sclr';
+          clr.setAttribute('aria-label', 'Clear bookmark search');
+          clr.textContent = '\u00d7';
+          clr.addEventListener('click', () => { bm.markQuery = ''; render(); });
+          sWrap.append(clr);
+        }
+        const sortSel = document.createElement('select');
+        sortSel.className = 'ytc-bm-sort';
+        sortSel.setAttribute('aria-label', 'Sort bookmarks');
+        for (const [val, lbl] of [['timeAsc', 'Time \u2191'], ['timeDesc', 'Time \u2193'], ['addedDesc', 'Newest'], ['addedAsc', 'Oldest'], ['nameAsc', 'Name A-Z'], ['nameDesc', 'Name Z-A']]) {
+          const opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = lbl;
+          opt.selected = bm.markSort === val;
+          sortSel.append(opt);
+        }
+        sortSel.addEventListener('change', (e) => { bm.markSort = e.target.value; render(); });
+        fRow.append(sWrap, sortSel);
+        panel.append(fRow);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'ytc-bm-body';
+
+      if (!list.length) {
+        const empty = document.createElement('p');
+        empty.className = 'ytc-bm-empty';
+        empty.textContent = 'No bookmarks yet. Press b on the watch page, or click the + button above.';
+        body.append(empty);
+      } else {
+        const q = bm.markQuery.trim().toLowerCase();
+        const visible = (q
+          ? list.filter((m) => m.n.toLowerCase().includes(q) || clock(m.t, hours).toLowerCase().includes(q))
+          : list.slice()
+        ).sort((a, b) => {
+          if (bm.markSort === 'timeDesc') return b.t - a.t;
+          if (bm.markSort === 'addedDesc') return b.at - a.at;
+          if (bm.markSort === 'addedAsc') return a.at - b.at;
+          if (bm.markSort === 'nameAsc') return a.n.localeCompare(b.n);
+          if (bm.markSort === 'nameDesc') return b.n.localeCompare(a.n);
+          return a.t - b.t;
+        });
+        if (q) {
+          const note = document.createElement('p');
+          note.className = 'ytc-bm-note';
+          note.textContent = `Showing ${visible.length} of ${list.length}`;
+          body.append(note);
+        }
+        if (!visible.length) {
+          const wrap = document.createElement('div');
+          wrap.className = 'ytc-bm-empty';
+          const msg = document.createElement('p');
+          msg.style.margin = '0';
+          msg.textContent = `No bookmarks match "${bm.markQuery.trim()}".`;
+          const clrBtn = document.createElement('button');
+          clrBtn.type = 'button';
+          clrBtn.className = 'ytc-bm-ebtn';
+          clrBtn.textContent = 'Clear search';
+          clrBtn.addEventListener('click', () => { bm.markQuery = ''; render(); });
+          wrap.append(msg, clrBtn);
+          body.append(wrap);
+        } else {
+          for (const mark of visible) body.append(markRowElement(mark, id, isCurrent, inAllTab));
+        }
+      }
+      panel.append(body);
+
+      if (list.length) {
+        const foot = document.createElement('div');
+        foot.className = 'ytc-bm-foot';
+        const acts = document.createElement('div');
+        acts.className = 'ytc-bm-factions';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = bm.copyDone ? 'ytc-bm-fbtn is-done' : 'ytc-bm-fbtn';
+        copyBtn.textContent = bm.copyDone ? 'Copied' : 'Copy chapters';
+        copyBtn.addEventListener('click', async () => {
+          const issue = chapterIssue(id, isCurrent);
+          if (issue) {
+            showBmToast(issue);
+            render();
+            return;
+          }
+          const text = chapterLines(id);
+          try {
+            await navigator.clipboard.writeText(text);
+            clearTimeout(bmCopyTimer);
+            bm.copyDone = true;
+            bmCopyTimer = setTimeout(() => {
+              bm.copyDone = false;
+              if (panelState && panelState.view === 'list') render();
+            }, 1500);
+            render();
+          } catch {
+            document.getElementById('ytc-chapters')?.remove();
+            const box = document.createElement('textarea');
+            box.id = 'ytc-chapters';
+            box.spellcheck = false;
+            box.value = text;
+            body.append(box);
+            box.select();
+            showBmToast('Clipboard blocked, the lines are selected above.');
+            render();
+          }
+        });
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = bm.dlDone ? 'ytc-bm-fbtn is-done' : 'ytc-bm-fbtn';
+        dlBtn.textContent = bm.dlDone ? 'Downloaded' : 'Download .txt';
+        dlBtn.addEventListener('click', () => {
+          const text = chapterLines(id) + '\n';
+          const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = safeChapterFilename(id);
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          clearTimeout(bmDlTimer);
+          bm.dlDone = true;
+          bmDlTimer = setTimeout(() => {
+            bm.dlDone = false;
+            if (panelState && panelState.view === 'list') render();
+          }, 1500);
+          render();
+        });
+
+        const clrBtn = document.createElement('button');
+        clrBtn.type = 'button';
+        clrBtn.className = bm.armedClearAll ? 'ytc-bm-fbtn is-armed' : 'ytc-bm-fbtn is-danger';
+        clrBtn.textContent = bm.armedClearAll ? 'Confirm?' : 'Clear';
+        clrBtn.addEventListener('click', () => {
+          if (!bm.armedClearAll) {
+            bm.armedClearAll = true;
+            render();
+            return;
+          }
+          bm.armedClearAll = false;
+          writeMarks(id, []);
+          bm.markQuery = '';
+          if (inAllTab) bm.selectedId = null;
+          showBmToast(`Cleared all bookmarks for "${title}".`);
+          notifyChange();
+          drawMenu();
+          render();
+        });
+
+        acts.append(copyBtn, dlBtn, clrBtn);
+        foot.append(acts);
+        panel.append(foot);
+      }
+
+      if (bm.toast) {
+        const toast = document.createElement('div');
+        toast.className = list.length ? 'ytc-bm-toast' : 'ytc-bm-toast is-low';
+        toast.setAttribute('role', 'status');
+        toast.textContent = bm.toast;
+        panel.append(toast);
+      }
+    };
+
+    const renderAllVideosPane = () => {
+      const allIds = allMarkedVideoIds();
+      const meta = markMetaMap();
+      if (allIds.length) {
+        const fRow = document.createElement('div');
+        fRow.className = 'ytc-bm-filter';
+        const sWrap = document.createElement('div');
+        sWrap.className = 'ytc-bm-swrap';
+        const sIn = document.createElement('input');
+        sIn.type = 'text';
+        sIn.className = 'ytc-bm-search ytc-bm-vsearch';
+        sIn.placeholder = 'Search videos or bookmarks...';
+        sIn.setAttribute('aria-label', 'Search videos or bookmarks');
+        sIn.value = bm.query;
+        sIn.addEventListener('input', (e) => { bm.query = e.target.value; render('vidSearch'); });
+        sWrap.append(sIn);
+        if (bm.query) {
+          const clr = document.createElement('button');
+          clr.type = 'button';
+          clr.className = 'ytc-bm-sclr';
+          clr.setAttribute('aria-label', 'Clear search');
+          clr.textContent = '\u00d7';
+          clr.addEventListener('click', () => { bm.query = ''; render(); });
+          sWrap.append(clr);
+        }
+        const sortSel = document.createElement('select');
+        sortSel.className = 'ytc-bm-sort';
+        sortSel.setAttribute('aria-label', 'Sort bookmarked videos');
+        for (const [val, lbl] of [['recent', 'Recent'], ['count', 'Most marks'], ['title', 'Title A-Z']]) {
+          const opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = lbl;
+          opt.selected = bm.sort === val;
+          sortSel.append(opt);
+        }
+        sortSel.addEventListener('change', (e) => { bm.sort = e.target.value; render(); });
+        fRow.append(sWrap, sortSel);
+        panel.append(fRow);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'ytc-bm-body';
+
+      if (!allIds.length) {
+        const empty = document.createElement('p');
+        empty.className = 'ytc-bm-empty';
+        empty.textContent = 'No bookmarked videos yet. Open any YouTube video and press b to save a timestamp.';
+        body.append(empty);
+      } else {
+        const q = bm.query.trim().toLowerCase();
+        const entries = [];
+        for (const id of allIds) {
+          const marks = sortedMarks(id);
+          const title = videoTitleFor(id);
+          const channel = meta[id]?.channel || '';
+          const latestAt = marks.reduce((mx, m) => Math.max(mx, m.at), 0);
+          const matchedMarks = q ? marks.filter((m) => m.n.toLowerCase().includes(q)) : [];
+          const matchesVideo = !q || title.toLowerCase().includes(q) || channel.toLowerCase().includes(q) || id.toLowerCase().includes(q);
+          if (matchesVideo || matchedMarks.length) entries.push({ id, title, channel, marks, latestAt, matchedMarks });
+        }
+        entries.sort((a, b) => {
+          if (bm.sort === 'count') return b.marks.length - a.marks.length || b.latestAt - a.latestAt;
+          if (bm.sort === 'title') return a.title.localeCompare(b.title);
+          return b.latestAt - a.latestAt;
+        });
+        if (q) {
+          const note = document.createElement('p');
+          note.className = 'ytc-bm-note';
+          note.textContent = `Showing ${entries.length} of ${allIds.length} videos`;
+          body.append(note);
+        }
+        if (!entries.length) {
+          const wrap = document.createElement('div');
+          wrap.className = 'ytc-bm-empty';
+          const msg = document.createElement('p');
+          msg.style.margin = '0';
+          msg.textContent = `No videos or bookmarks match "${bm.query.trim()}".`;
+          const clrBtn = document.createElement('button');
+          clrBtn.type = 'button';
+          clrBtn.className = 'ytc-bm-ebtn';
+          clrBtn.textContent = 'Clear search';
+          clrBtn.addEventListener('click', () => { bm.query = ''; render(); });
+          wrap.append(msg, clrBtn);
+          body.append(wrap);
+        } else {
+          for (const entry of entries) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ytc-bm-vrow';
+            btn.addEventListener('click', () => {
+              bm.selectedId = entry.id;
+              bm.markQuery = '';
+              armedMark = null;
+              bm.armedClearAll = false;
+              render();
+            });
+            const main = document.createElement('div');
+            main.className = 'ytc-bm-vmain';
+            const top = document.createElement('div');
+            top.className = 'ytc-bm-vtop';
+            const vTitle = document.createElement('span');
+            vTitle.className = isLegacyVideo(entry.id) ? 'ytc-bm-vtitle is-legacy' : 'ytc-bm-vtitle';
+            vTitle.textContent = entry.title;
+            vTitle.title = entry.title;
+            top.append(vTitle);
+            if (watchId === entry.id) {
+              const live = document.createElement('span');
+              live.className = 'ytc-bm-live';
+              live.textContent = 'Watching';
+              top.append(live);
+            }
+            const sub = document.createElement('span');
+            sub.className = 'ytc-bm-vsub';
+            const hours = entry.marks.some((m) => m.t >= 3600);
+            if (q && entry.matchedMarks.length) {
+              sub.textContent = 'Match: ' + entry.matchedMarks.slice(0, 2).map((m) => `${clock(m.t, hours)} ${m.n}`).join(', ');
+            } else {
+              const times = entry.marks.slice(0, 3).map((m) => clock(m.t, hours)).join(', ');
+              const extra = entry.marks.length > 3 ? `, +${entry.marks.length - 3}` : '';
+              sub.textContent = entry.channel ? `${entry.channel} (${times}${extra})` : `${times}${extra}`;
+            }
+            main.append(top, sub);
+            const pill = document.createElement('span');
+            pill.className = 'ytc-bm-pill';
+            pill.textContent = String(entry.marks.length);
+            btn.append(main, pill, chevron());
+            body.append(btn);
+          }
+        }
+      }
+      panel.append(body);
+      if (bm.toast) {
+        const toast = document.createElement('div');
+        toast.className = 'ytc-bm-toast is-low';
+        toast.setAttribute('role', 'status');
+        toast.textContent = bm.toast;
+        panel.append(toast);
+      }
+    };
+
+    if (bm.tab === 'thisVideo' && watchId) renderVideoPane(watchId, false);
+    else if (bm.selectedId) renderVideoPane(bm.selectedId, true);
+    else renderAllVideosPane();
+
+    if (preserveFocus) {
+      const selector = preserveFocus === 'markSearch' ? '.ytc-bm-msearch' : '.ytc-bm-vsearch';
+      const inp = panel.querySelector(selector);
+      if (inp) {
+        inp.focus();
+        if (typeof selStart === 'number') inp.setSelectionRange(selStart, selStart);
+      }
+    } else {
+      const first = panel.querySelector('button:not(.ytc-close):not(.ytc-back)');
+      first?.focus();
     }
-
-    for (const mark of list) panel.append(markRowElement(mark, id));
-
-    panel.append(document.createElement('hr'));
-    const chapterStatus = document.createElement('p');
-    chapterStatus.className = 'ytc-status';
-    chapterStatus.setAttribute('role', 'status');
-    const copy = settingRow('Copy as chapters', `${list.length} line${list.length === 1 ? '' : 's'}`, async () => {
-      const issue = chapterIssue(id);
-      if (issue) {
-        chapterStatus.textContent = issue;
-        return;
-      }
-      const text = chapterLines(id);
-      try {
-        await navigator.clipboard.writeText(text);
-        chapterStatus.textContent = 'Copied as chapter lines.';
-      } catch {
-        // Clipboard blocked: the same text goes into a box the user can select
-        document.getElementById('ytc-chapters')?.remove();
-        const box = document.createElement('textarea');
-        box.id = 'ytc-chapters';
-        box.spellcheck = false;
-        box.value = text;
-        panel.insertBefore(box, copy);
-        box.select();
-        chapterStatus.textContent = 'Clipboard blocked, the lines are selected below.';
-      }
-    });
-    panel.append(copy, chapterStatus);
-
-    const first = panel.querySelector('button:not(.ytc-close):not(.ytc-back)');
-    first?.focus();
   }
 
   function textInput(id, value, label) {
@@ -7482,119 +8243,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     return input;
   }
 
-  function fieldLabel(text, targetId) {
-    const label = document.createElement('label');
-    label.className = 'ytc-section';
-    label.htmlFor = targetId;
-    label.textContent = text;
-    return label;
-  }
-
-  function renderMarkEditor(panel) {
-    panel.textContent = '';
-    const id = videoIdFromUrl();
-    const mark = marksFor(id).find((m) => m.at === editMarkAt);
-    if (!mark) {
-      panelState.view = 'list';
-      render();
-      return;
-    }
-    const hours = marksHourMode(id);
-    const back = () => {
-      armedMark = null;
-      panelState.view = 'list';
-      render();
-    };
-    panel.append(panelHeader('Edit bookmark', back, 'Video Bookmarks \u203a Bookmarks'));
-    panel.setAttribute('aria-label', 'Edit bookmark');
-
-    const timeInput = textInput('ytc-edit-time', clock(mark.t, hours), 'Time, mm:ss or seconds');
-    timeInput.setAttribute('aria-describedby', 'ytc-edit-hint ytc-edit-error');
-    const nameInput = textInput('ytc-edit-name', mark.n, 'Name');
-    nameInput.maxLength = 60;
-
-    const error = document.createElement('p');
-    error.className = 'ytc-error';
-    error.id = 'ytc-edit-error';
-    error.setAttribute('role', 'alert');
-    error.hidden = true;
-
-    const hint = document.createElement('p');
-    hint.className = 'ytc-label';
-    hint.id = 'ytc-edit-hint';
-    hint.textContent = 'Enter to save, Escape to cancel';
-
-    const fail = (text) => {
-      error.textContent = text;
-      error.hidden = false;
-    };
-
-    const apply = () => {
-      const t = parseClock(timeInput.value);
-      if (t === null) {
-        fail('Use mm:ss, h:mm:ss, or seconds.');
-        return;
-      }
-      const clash = marksFor(id).find((m) => m.t === t && m.at !== mark.at);
-      if (clash) {
-        fail(`${clock(t, hours)} is already saved as "${clash.n}". Pick another time.`);
-        return;
-      }
-      const label = nameInput.value.trim().slice(0, 60) || clock(t, hours);
-      writeMarks(
-        id,
-        marksFor(id).map((m) => (m.at === mark.at ? { ...m, t, n: label } : m))
-      );
-      editMarkAt = null;
-      armedMark = null;
-      panelState.view = 'list';
-      render();
-      notifyChange();
-      drawMenu();
-    };
-
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.textContent = 'Cancel';
-    cancel.addEventListener('click', back);
-
-    const save = document.createElement('button');
-    save.type = 'button';
-    save.textContent = 'Save changes';
-    save.addEventListener('click', apply);
-
-    for (const input of [timeInput, nameInput]) {
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          apply();
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          back();
-        }
-      });
-    }
-
-    panel.append(
-      fieldLabel('Time', 'ytc-edit-time'),
-      timeInput,
-      fieldLabel('Name', 'ytc-edit-name'),
-      nameInput,
-      error,
-      hint,
-      document.createElement('hr'),
-      save,
-      cancel
-    );
-    timeInput.focus();
-    timeInput.select();
-  }
-
   const marksExport = () =>
-    JSON.stringify({ script: 'youtube-custom-collection', feature: 'bookmarks', format: 1, marks: markMap() }, null, 2);
+    JSON.stringify({ script: 'youtube-custom-collection', feature: 'bookmarks', format: 1, marks: markMap(), meta: markMetaMap() }, null, 2);
 
   const markCount = () =>
     Object.values(markMap()).reduce((total, list) => total + (Array.isArray(list) ? list.length : 0), 0);
@@ -7633,7 +8283,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         bucket.push({ t: mark.t, n: mark.n, at: mark.at });
       }
     }
-    return { incoming, skipped };
+    const incomingMeta = {};
+    if (data.meta && typeof data.meta === 'object' && !Array.isArray(data.meta)) {
+      for (const [id, entry] of Object.entries(data.meta)) {
+        if (VIDEO_ID.test(id) && isMarkMetaEntry(entry)) incomingMeta[id] = entry;
+      }
+    }
+    return { incoming, incomingMeta, skipped };
   }
 
   function mergePreview(parsed) {
@@ -7658,6 +8314,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   }
 
   function mergeMarks(parsed) {
+    const meta = { ...markMetaMap() };
+    let metaChanged = false;
     for (const [id, list] of Object.entries(parsed.incoming)) {
       const current = marksFor(id).slice().sort((a, b) => a.t - b.t);
       for (const mark of list) {
@@ -7666,7 +8324,12 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         current.push(mark);
       }
       writeMarks(id, current);
+      if (parsed.incomingMeta && parsed.incomingMeta[id] && !meta[id]) {
+        meta[id] = parsed.incomingMeta[id];
+        metaChanged = true;
+      }
     }
+    if (metaChanged) put('bookmarkMeta', meta);
   }
 
   function statusLine(panel) {
@@ -8045,7 +8708,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       const badge = document.createElement('span');
       badge.className = 'ytc-play-badge';
       list.append(badge);
-      list.addEventListener('click', () => openPanel('playback', 'list'));
+      list.addEventListener('click', () => openPanel('playback', 'list', { openedFrom: 'player' }));
     }
     if (add.parentElement !== controls || list.parentElement !== controls) controls.prepend(add, list);
 
@@ -8086,10 +8749,11 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     if (document.getElementById('ytc-dialog')) closeMarkDialog();
     armedMark = null;
     editMarkAt = null;
+    backfillCurrentMeta();
     // The control bar is rebuilt once metadata arrives, so check again shortly after
     syncPlayButtons();
     drawMenu();
-    setTimeout(syncPlayButtons, 1000);
+    setTimeout(() => { syncPlayButtons(); backfillCurrentMeta(); }, 1000);
   });
 
   document.addEventListener('ytc-change', () => {
@@ -8900,7 +9564,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
     const id = GM_registerMenuCommand('Settings', () => openPanel('hub'));
     if (id !== undefined && id !== null) menuIds.push(id);
-    const marks = GM_registerMenuCommand('Video Bookmark', () => openPanel('playback', 'list'));
+    const marks = GM_registerMenuCommand('Video Bookmark', () => openPanel('playback', 'list', { openedFrom: 'menu' }));
     if (marks !== undefined && marks !== null) menuIds.push(marks);
     const playlist = playlistMenuEntry();
     if (playlist) {
@@ -8914,7 +9578,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
   drawMenu();
   syncPlayButtons();
+  backfillCurrentMeta();
   vfRefreshAll();
   // The player sometimes builds its control bar after the first paint
-  setTimeout(() => { syncPlayButtons(); vfRefreshAll(); }, 1500);
+  setTimeout(() => { syncPlayButtons(); backfillCurrentMeta(); vfRefreshAll(); }, 1500);
 })();
