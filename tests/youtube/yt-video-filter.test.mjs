@@ -122,17 +122,22 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
       document.getElementById('ytvf-val-brightness').textContent === '100%'
     ));
 
-  // Adjust Gamma -> lazy SVG injected and referenced
+  // Adjust Gamma -> lazy SVG injected and chains ONLY gamma filter (never sharpness convolution)
   await page.evaluate(() => {
     const sl = document.getElementById('ytvf-sl-gamma');
     sl.value = '1.4';
     sl.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  check('standalone: non-neutral gamma injects SVG filter and chains url(#ytvf-svg-filter)',
-    await page.evaluate(() =>
-      !!document.getElementById('ytvf-svg-filter') &&
-      document.getElementById('v').style.filter.includes('ytvf-svg-filter')
-    ));
+  check('standalone: non-neutral gamma chains only url(#ytvf-svg-gamma) with tight 0%/100% bounds',
+    await page.evaluate(() => {
+      const gf = document.getElementById('ytvf-svg-gamma');
+      const f = document.getElementById('v').style.filter;
+      return !!gf &&
+        gf.getAttribute('x') === '0%' &&
+        gf.getAttribute('width') === '100%' &&
+        f.includes('ytvf-svg-gamma') &&
+        !f.includes('ytvf-svg-sharp');
+    }));
 
   // Reset gamma back to 1.0 -> url() removed
   await page.evaluate(() => {
@@ -140,18 +145,38 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
     sl.value = '1';
     sl.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  check('standalone: neutral gamma/sharpness removes url(#ytvf-svg-filter)',
-    await page.evaluate(() => !document.getElementById('v').style.filter.includes('ytvf-svg-filter')));
+  await page.waitForTimeout(40);
+  check('standalone: neutral gamma/sharpness removes SVG url() filters',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      return !f.includes('ytvf-svg-gamma') && !f.includes('ytvf-svg-sharp');
+    }));
 
-  // Mode select updates preview without mutating storage
+  // Adjust Sharpness only -> chains ONLY url(#ytvf-svg-sharp)
+  await page.evaluate(() => {
+    const sl = document.getElementById('ytvf-sl-sharpness');
+    sl.value = '30';
+    sl.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForTimeout(40);
+  check('standalone: non-neutral sharpness chains only url(#ytvf-svg-sharp)',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      return f.includes('ytvf-svg-sharp') && !f.includes('ytvf-svg-gamma');
+    }));
+  await page.click('#ytvf-rst-sharpness');
+  await page.waitForTimeout(40);
+
+  // Mode select updates preview with pure CSS (no SVG url()) without mutating storage
   await page.selectOption('#ytvf-mode', 'vivid');
-  check('standalone: mode select updates live preview without mutating storage',
-    await page.evaluate(() =>
-      document.getElementById('v').style.filter.includes('contrast(112%)') &&
-      document.getElementById('v').style.filter.includes('ytvf-svg-filter') &&
-      !('ytvf.global' in window.__store) &&
-      !('ytvf.videos' in window.__store)
-    ));
+  check('standalone: mode select updates live preview with pure CSS filters without mutating storage',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      return f.includes('contrast(112%)') &&
+        !f.includes('ytvf-svg-') &&
+        !('ytvf.global' in window.__store) &&
+        !('ytvf.videos' in window.__store);
+    }));
 
   // Save for this video -> auto-selects dedicated Saved for video mode, no Use global button
   await page.locator('#ytvf-popover button', { hasText: 'Save for this video' }).click();
@@ -337,11 +362,26 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await page.click('#ytc-vf-btn');
   await page.selectOption('#ytc-vf-mode', 'cinema');
   await page.locator('#ytc-vf-popover button', { hasText: 'Save for this video' }).click();
-  check('collection: Save for this video persists under ytc.vfVideos and applies SVG gamma',
-    await page.evaluate(() =>
-      window.__store['ytc.vfVideos']?.vidAAA11111?.gamma === 1.1 &&
-      document.getElementById('v').style.filter.includes('ytc-vf-svg-filter')
-    ));
+  check('collection: Save for this video persists under ytc.vfVideos with pure CSS cinema preset',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      return window.__store['ytc.vfVideos']?.vidAAA11111?.contrast === 115 &&
+        f.includes('contrast(115%)') &&
+        !f.includes('ytc-vf-svg-');
+    }));
+
+  // Adjusting gamma in collection chains only url(#ytc-vf-svg-gamma)
+  await page.evaluate(() => {
+    const sl = document.getElementById('ytc-vf-sl-gamma');
+    sl.value = '1.2';
+    sl.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForTimeout(40);
+  check('collection: non-neutral gamma chains only url(#ytc-vf-svg-gamma)',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      return f.includes('ytc-vf-svg-gamma') && !f.includes('ytc-vf-svg-sharp');
+    }));
 
   // Option 3 in collection
   await page.evaluate(() => {
