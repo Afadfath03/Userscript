@@ -323,6 +323,16 @@ for (const [name, script, ids] of [
   await tab.waitForTimeout(450);
   check(`${name}: DOM fallback removes row via menu when InnerTube API fails`,
     (await tab.locator('#ll-row-2').count()) === 0);
+
+  if (name === 'standalone') {
+    await tab.evaluate(() => {
+      window.__store['ytpt.likedOn'] = false;
+      document.dispatchEvent(new CustomEvent('ytpt-change'));
+    });
+    await tab.waitForTimeout(80);
+    check(`${name}: disabling ytpt.likedOn unmounts Liked Videos Tools live`,
+      (await tab.locator(`${ids.btn}, ${ids.dur}, ${ids.filter}`).count()) === 0);
+  }
   await ctx.close();
 
   // 6. Zero Liked Videos Tools UI on regular playlists (/playlist?list=WL)

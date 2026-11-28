@@ -263,6 +263,35 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   const filteredTitles = await page.locator('#ytvf-vlist .ytvf-vtitle').allTextContents();
   check('standalone: Saved Videos searches by filter/title/ID',
     JSON.stringify(filteredTitles) === JSON.stringify(['Alpha Cinema Reel']));
+
+  // Inline number edit Escape in Global Default panel cancels without saving or leaving view
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForTimeout(40);
+  await page.locator('#ytvf-panel button', { hasText: 'Global Default' }).click();
+  await page.waitForTimeout(40);
+  const beforeGlobalBright = await page.evaluate(() => window.__store['ytvf.global']?.brightness ?? 100);
+  await page.locator('#ytvf-panel .ytvf-sval').first().click();
+  await page.locator('#ytvf-panel .ytvf-snum').fill('177');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+  check('standalone: Escape on Global Default inline number cancels without saving or exiting',
+    (await page.locator('#ytvf-panel h2').textContent()) === 'Global Default' &&
+    (await page.evaluate(() => window.__store['ytvf.global']?.brightness ?? 100)) === beforeGlobalBright);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+
+  // Inline number edit Escape in player popover cancels without closing popover or updating filter
+  await page.click('#ytvf-btn');
+  await page.waitForTimeout(40);
+  const beforePopVal = await page.locator('#ytvf-popover .ytvf-val').first().textContent();
+  await page.locator('#ytvf-popover .ytvf-val').first().click();
+  await page.locator('#ytvf-popover .ytvf-num').fill('188');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+  check('standalone: Escape on popover inline number cancels without closing popover',
+    (await page.locator('#ytvf-popover').count()) === 1 &&
+    (await page.locator('#ytvf-popover .ytvf-val').first().textContent()) === beforePopVal);
   await ctx.close();
 }
 
@@ -375,6 +404,36 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await page.waitForTimeout(60);
   const status = await page.locator('#ytc-panel .ytc-status').textContent();
   check('collection: JSON import skips out-of-range vfGlobal', status.includes('skipped 1') && status.includes('vfGlobal'));
+
+  // Inline number edit Escape in collection Global Default panel & popover
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForTimeout(40);
+  await page.locator('#ytc-panel').getByRole('button', { name: /^Video Filter/ }).click();
+  await page.waitForTimeout(40);
+  await page.getByRole('button', { name: /^Global Default/ }).click();
+  await page.waitForTimeout(40);
+  const beforeColGlobal = await page.evaluate(() => window.__store['ytc.vfGlobal']?.brightness ?? 100);
+  await page.locator('#ytc-panel .ytc-vf-sval').first().click();
+  await page.locator('#ytc-panel .ytc-vf-snum').fill('166');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+  check('collection: Escape on Global Default inline number cancels without saving or exiting',
+    (await page.locator('#ytc-panel h2').textContent()) === 'Global Default' &&
+    (await page.evaluate(() => window.__store['ytc.vfGlobal']?.brightness ?? 100)) === beforeColGlobal);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+
+  await page.click('#ytc-vf-btn');
+  await page.waitForTimeout(40);
+  const beforeColPop = await page.locator('#ytc-vf-popover .ytc-vf-val').first().textContent();
+  await page.locator('#ytc-vf-popover .ytc-vf-val').first().click();
+  await page.locator('#ytc-vf-popover .ytc-vf-num').fill('155');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(40);
+  check('collection: Escape on popover inline number cancels without closing popover',
+    (await page.locator('#ytc-vf-popover').count()) === 1 &&
+    (await page.locator('#ytc-vf-popover .ytc-vf-val').first().textContent()) === beforeColPop);
 
   await ctx.close();
 }

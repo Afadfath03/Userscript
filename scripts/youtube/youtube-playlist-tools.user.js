@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.1
+// @version      2.2
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -3981,8 +3981,10 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     }, 150);
   }
 
+  const likedEnabled = () => GM_getValue('ytpt.on', true) !== false && GM_getValue('ytpt.likedOn', true) !== false;
+
   function syncPage() {
-    if (!onLikedPage()) {
+    if (!likedEnabled() || !onLikedPage()) {
       unmountAll();
       return;
     }
@@ -4010,9 +4012,9 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 
   document.addEventListener('yt-navigate-finish', () => {
     filterState = { query: '', chip: 'all', target: 'both' };
-    document.addEventListener('ytpt-change', syncPage);
-  syncPage();
+    syncPage();
   });
+  document.addEventListener('ytpt-change', syncPage);
   window.addEventListener('popstate', syncPage);
   syncPage();
 })();

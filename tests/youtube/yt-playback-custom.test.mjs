@@ -58,6 +58,26 @@ async function setup(script, store = {}) {
   check('standalone: has 4 split sub-sections (Video & Audio, Autoplay, Watch Page, Video Bookmarks)',
     JSON.stringify(subs) === JSON.stringify(['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks']));
 
+  await page.getByRole('button', { name: /^Video Bookmarks/ }).click();
+  await page.waitForTimeout(60);
+  await page.getByRole('button', { name: /^Show video bookmarks/ }).click();
+  await page.waitForTimeout(60);
+  check('standalone: bookmark list shows Bookmarks header and breadcrumb',
+    (await page.locator('#ytpc-panel h2').textContent()) === 'Bookmarks' &&
+    (await page.locator('#ytpc-panel .ytp-crumb').textContent()) === 'Playback Custom \u203a Video Bookmarks');
+  await page.getByRole('button', { name: /^Add video bookmark/ }).click();
+  await page.waitForTimeout(60);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(60);
+  check('standalone: Escape from Add bookmark returns to Bookmarks list',
+    (await page.locator('#ytpc-panel h2').textContent()) === 'Bookmarks');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForTimeout(60);
+  check('standalone: back from bookmark list returns to Video Bookmarks',
+    (await page.locator('#ytpc-panel h2').textContent()) === 'Video Bookmarks');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForTimeout(60);
+
   await page.getByRole('button', { name: /Enabled/ }).click();
   await page.waitForTimeout(60);
   check('standalone: disabling greys out sub-sections and keeps Reset clickable',
@@ -81,6 +101,17 @@ async function setup(script, store = {}) {
   const subs = await page.locator('#ytc-panel .ytc-group button span:first-child').allTextContents();
   check('collection: Playback Custom has 4 split sub-sections',
     JSON.stringify(subs) === JSON.stringify(['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks']));
+  await page.getByRole('button', { name: /^Video Bookmarks/ }).click();
+  await page.waitForTimeout(60);
+  await page.getByRole('button', { name: /^Show video bookmarks/ }).click();
+  await page.waitForTimeout(60);
+  check('collection: bookmark list shows Bookmarks header and breadcrumb',
+    (await page.locator('#ytc-panel h2').textContent()) === 'Bookmarks' &&
+    (await page.locator('#ytc-panel .ytc-crumb').textContent()) === 'Playback Custom \u203a Video Bookmarks');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForTimeout(60);
+  check('collection: back from bookmark list returns to Video Bookmarks',
+    (await page.locator('#ytc-panel h2').textContent()) === 'Video Bookmarks');
   await ctx.close();
 }
 
