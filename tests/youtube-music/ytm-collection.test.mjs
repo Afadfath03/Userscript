@@ -115,18 +115,17 @@ await page.waitForTimeout(150);
 check('the promo switch restores the banner', (await display('#mealbar')) !== 'none');
 check('and leaves the Shorts shelf hidden', (await display('#shorts')) === 'none');
 
-// Backup: the button says what will happen before the second press
+// Backup: Export/Import sub-sections with live preview and 1-click Apply
 await panel.getByRole('button', { name: 'Back' }).click();
 await page.waitForTimeout(100);
 await panel.getByRole('button', { name: 'Backup' }).click();
 await page.waitForTimeout(100);
+await panel.getByRole('button', { name: /^Import/ }).click();
+await page.waitForTimeout(100);
 await panel.locator('#ytmc-backup').fill(JSON.stringify({ script: 'youtube-music-custom-collection', format: 1, settings: { shorts: false, nonsense: true } }));
 await page.waitForTimeout(100);
 const importButton = panel.locator('#ytmc-import');
-check('the import button counts the valid keys', (await importButton.innerText()).includes('Replace with 1 setting'));
-await importButton.click();
-await page.waitForTimeout(100);
-check('the first press only arms it', (await importButton.innerText()).includes('Press again'));
+check('the import button counts the valid keys', (await importButton.innerText()).includes('Apply 1 checked setting'));
 await importButton.click();
 await page.waitForTimeout(150);
 check('the import reports what it did', (await panel.innerText()).includes('Imported 1, skipped 1'));
@@ -134,6 +133,7 @@ check('the imported value reaches the page', (await display('#shorts')) !== 'non
 check('the stored key is the bundle prefix', (await page.evaluate(() => window.__store['ytmc.shorts'])) === false);
 
 // Diagnostics reads the same state the panel shows
+await panel.getByRole('button', { name: 'Back' }).click();
 await panel.getByRole('button', { name: 'Back' }).click();
 await page.waitForTimeout(100);
 await panel.getByRole('button', { name: 'Diagnostics' }).click();
