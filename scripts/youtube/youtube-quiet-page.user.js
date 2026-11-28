@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.2
+// @version      2.3
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -382,6 +382,13 @@
 #ytqp-panel .ytp-check{margin-left:auto;font-weight:700;color:var(--yt-spec-call-to-action,#3ea6ff)}
 #ytqp-panel .ytp-reset{color:var(--yt-spec-text-secondary,#606060);font-size:13px}
 #ytqp-panel .ytp-reset.is-armed{color:#e05a52;font-weight:500}
+#ytqp-panel .ytp-label{display:block;margin:8px 16px 4px;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
+#ytqp-panel .ytp-textarea{display:block;width:calc(100% - 32px);min-height:110px;margin:0 16px 8px;padding:8px 10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));border-radius:8px;background:transparent;color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;box-sizing:border-box}
+#ytqp-panel .ytp-textarea:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
+#ytqp-panel .ytp-import{display:block;width:calc(100% - 32px);margin:4px 16px 6px;padding:9px 14px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:center;cursor:pointer}
+#ytqp-panel .ytp-import:hover:not(:disabled){background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1))}
+#ytqp-panel .ytp-import:disabled{opacity:.45;cursor:not-allowed}
+#ytqp-panel .ytp-status{margin:4px 16px 10px;min-height:16px;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 `;
 
   const state = { view: 'home', sub: null, rowKey: null, resetArmed: false };
@@ -397,15 +404,20 @@
     if (e.key === 'Escape') {
       e.stopPropagation();
       state.resetArmed = false;
+      const active = document.activeElement;
+      if (active && active.id === 'ytqp-backup' && active.value.trim()) {
+        document.querySelector('#ytqp-panel [aria-label="Close"]')?.focus();
+        return;
+      }
       if (state.view === 'options') { state.view = 'sub'; render(); }
-      else if (state.view === 'sub') { state.view = 'home'; render(); }
+      else if (state.view === 'sub' || state.view === 'backup') { state.view = 'home'; render(); }
       else closePanel();
       return;
     }
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytqp-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not(:disabled)')];
+    const items = [...panel.querySelectorAll('button:not(:disabled), textarea')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -529,6 +541,10 @@
         }, { chevron: true, disabled: !on }));
       }
       body.append(group, document.createElement('hr'));
+      body.append(rowBtn('Backup', undefined, () => {
+        state.view = 'backup';
+        render();
+      }, { chevron: true }));
 
       const reset = rowBtn(
         state.resetArmed ? 'Click again to reset Quiet Page' : 'Reset Quiet Page',
@@ -556,6 +572,176 @@
       reset.className = state.resetArmed ? 'ytp-reset is-armed' : 'ytp-reset';
       body.append(reset);
       body.scrollTop = scrollTop;
+      return;
+    }
+
+    if (state.view === 'backup') {
+      const ALL_KEYS = ['on', ...ALL_ROWS.map((r) => r.key)];
+      const VALID_ROWS = new Map(ALL_ROWS.map((r) => [r.key, r]));
+      const fromColKey = (rk) => {
+        if (rk === 'quietOn') return 'on';
+        if (rk === 'answer') return 'answer';
+        if (rk.startsWith('quiet') && rk.length > 5) return rk[5].toLowerCase() + rk.slice(6);
+        return '';
+      };
+      const validVal = (k, v) => {
+        if (k === 'on') return typeof v === 'boolean';
+        const r = VALID_ROWS.get(k);
+        if (!r) return false;
+        if (r.type === 'toggle') return typeof v === 'boolean';
+        if (r.type === 'choice') return r.options.some(([opt]) => opt === v);
+        return false;
+      };
+      const exportJson = () => {
+        const settings = {};
+        for (const k of ALL_KEYS) {
+          const v = GM_getValue(`ytqp.${k}`);
+          if (v !== undefined) settings[k] = v;
+        }
+        return JSON.stringify({ script: 'youtube-quiet-page', version: '2.3', format: 1, exportedAt: new Date().toISOString(), settings }, null, 2);
+      };
+      const parseBackup = (text) => {
+        let data;
+        try { data = JSON.parse(text); } catch { return { error: 'That is not valid JSON.' }; }
+        const settings = data && data.settings;
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return { error: 'That JSON has no settings object.' };
+        const src = typeof data.script === 'string' ? data.script.trim() : '';
+        const fromCol = src === 'youtube-custom-collection';
+        if (src && src !== 'youtube-quiet-page' && !fromCol) return { error: `This export belongs to "${src}".` };
+        const valid = [];
+        const skipped = [];
+        for (const [rk, v] of Object.entries(settings)) {
+          const k = fromCol ? fromColKey(rk) : rk;
+          if (k && validVal(k, v)) valid.push([k, v]);
+          else if (!fromCol) skipped.push(rk);
+        }
+        return { valid, skipped };
+      };
+      const countLabel = () => {
+        const n = Object.keys(JSON.parse(exportJson()).settings).length;
+        return n ? `${n} key${n === 1 ? '' : 's'}` : 'Defaults only';
+      };
+
+      panel.append(header('Backup', () => { state.view = 'home'; render(); }, 'Quiet Page'), body);
+      const desc = document.createElement('p');
+      desc.className = 'ytp-desc';
+      desc.textContent = 'Exports stored settings as JSON. Importing replaces all current settings.';
+      body.append(desc, document.createElement('hr'));
+
+      const exTitle = document.createElement('div');
+      exTitle.className = 'ytp-section';
+      exTitle.textContent = 'Export';
+      body.append(exTitle);
+
+      const status = document.createElement('p');
+      status.className = 'ytp-status';
+      status.setAttribute('role', 'status');
+
+      let copyTimer = 0;
+      const copyBtn = rowBtn('Copy settings JSON', countLabel(), async () => {
+        const val = copyBtn.querySelector('.ytp-val');
+        clearTimeout(copyTimer);
+        try {
+          await navigator.clipboard.writeText(exportJson());
+          if (val) val.textContent = 'Copied';
+          status.textContent = '';
+          copyTimer = setTimeout(() => { if (val && val.isConnected) val.textContent = countLabel(); }, 1500);
+        } catch {
+          box.value = exportJson();
+          box.select();
+          if (val) val.textContent = 'Selected';
+          status.textContent = 'Clipboard blocked, the JSON is selected in the box below.';
+        }
+      });
+
+      let dlTimer = 0;
+      const dlBtn = rowBtn('Download JSON file', '.json', () => {
+        const val = dlBtn.querySelector('.ytp-val');
+        clearTimeout(dlTimer);
+        const blob = new Blob([exportJson()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `youtube-quiet-page-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (val) val.textContent = 'Downloaded';
+        dlTimer = setTimeout(() => { if (val && val.isConnected) val.textContent = '.json'; }, 1500);
+      });
+      body.append(copyBtn, dlBtn, document.createElement('hr'));
+
+      const imTitle = document.createElement('div');
+      imTitle.className = 'ytp-section';
+      imTitle.textContent = 'Import';
+      const warn = document.createElement('p');
+      warn.className = 'ytp-desc';
+      warn.textContent = 'Importing replaces all current settings. Also accepts YouTube: Custom Collection backups.';
+      const fileIn = document.createElement('input');
+      fileIn.id = 'ytqp-backup-file';
+      fileIn.type = 'file';
+      fileIn.accept = '.json,application/json';
+      fileIn.hidden = true;
+      const loadFile = rowBtn('Load JSON file', '.json', () => fileIn.click());
+      const lab = document.createElement('label');
+      lab.className = 'ytp-label';
+      lab.htmlFor = 'ytqp-backup';
+      lab.textContent = 'Settings JSON';
+      const box = document.createElement('textarea');
+      box.id = 'ytqp-backup';
+      box.className = 'ytp-textarea';
+      box.spellcheck = false;
+      box.placeholder = 'Paste an export here';
+      const imp = document.createElement('button');
+      imp.id = 'ytqp-import';
+      imp.type = 'button';
+      imp.className = 'ytp-import';
+      imp.textContent = 'Import settings';
+      imp.disabled = true;
+      body.append(imTitle, warn, loadFile, fileIn, lab, box, imp, status);
+
+      let armed = false;
+      const labelFor = (p) => (p.error || !p.valid.length ? 'Nothing to import' : `Replace with ${p.valid.length} setting${p.valid.length === 1 ? '' : 's'}`);
+      const preview = () => {
+        armed = false;
+        const text = box.value.trim();
+        if (!text) { imp.disabled = true; imp.textContent = 'Import settings'; status.textContent = ''; return; }
+        const p = parseBackup(box.value);
+        imp.textContent = labelFor(p);
+        if (p.error) { imp.disabled = true; status.textContent = p.error; return; }
+        imp.disabled = p.valid.length === 0;
+        status.textContent = p.skipped.length ? `${p.skipped.length} key${p.skipped.length === 1 ? '' : 's'} will be skipped.` : '';
+      };
+      fileIn.addEventListener('change', async () => {
+        const f = fileIn.files && fileIn.files[0];
+        fileIn.value = '';
+        if (!f) return;
+        if (f.size > 2 * 1024 * 1024) { status.textContent = 'File is too large (max 2 MB).'; return; }
+        try { box.value = await f.text(); preview(); } catch { status.textContent = 'Could not read that file.'; }
+      });
+      box.addEventListener('input', preview);
+      imp.addEventListener('click', () => {
+        const p = parseBackup(box.value);
+        if (p.error || !p.valid.length) return;
+        if (!armed) {
+          armed = true;
+          imp.textContent = `Press again to replace all settings (${p.valid.length})`;
+          return;
+        }
+        armed = false;
+        if (typeof GM_deleteValue === 'function') for (const k of ALL_KEYS) GM_deleteValue(`ytqp.${k}`);
+        for (const [k, v] of p.valid) put(k, v);
+        apply();
+        drawMenu();
+        const val = copyBtn.querySelector('.ytp-val');
+        if (val) val.textContent = countLabel();
+        imp.textContent = labelFor(p);
+        status.textContent = p.skipped.length
+          ? `Imported ${p.valid.length}, skipped ${p.skipped.length} unknown or invalid: ${p.skipped.slice(0, 5).join(', ')}${p.skipped.length > 5 ? ` and ${p.skipped.length - 5} more` : ''}.`
+          : `Imported ${p.valid.length} setting${p.valid.length === 1 ? '' : 's'}.`;
+      });
+      copyBtn.focus();
       return;
     }
 

@@ -33,6 +33,7 @@ await page.addInitScript(() => {
   window.__menu = [];
   window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
   window.GM_setValue = (k, v) => { window.__store[k] = v; };
+  window.GM_deleteValue = (k) => { delete window.__store[k]; };
   window.GM_registerMenuCommand = (name, cb) => { window.__menu.push({ name, cb }); return window.__menu.length; };
   window.GM_unregisterMenuCommand = () => {};
   window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
@@ -43,7 +44,7 @@ await page.addScriptTag({ content: SCRIPT });
 await page.waitForTimeout(150);
 
 const menuNames = await page.evaluate(() => window.__menu.map((m) => m.name));
-check('menu has the hub entry, bookmark shortcut, share command, playlist tools and liked videos tools', menuNames.length === 5);
+check('menu has Settings, Video Bookmark, and Playlist Tools', menuNames.length === 3);
 
 await page.evaluate(() => window.__menu[0].cb());
 await page.waitForTimeout(100);
@@ -68,7 +69,7 @@ check('copy leaves the status line empty', (await page.locator('#ytc-panel .ytc-
 await page.waitForTimeout(1700);
 check('the copy confirmation reverts to the key count', (await page.getByRole('button', { name: /^Copy settings JSON/ }).textContent()).includes('keys'));
 
-await page.evaluate(() => { window.__store = {}; });
+await page.evaluate(() => { window.__store = { 'ytc.theater': 'theater' }; });
 await page.locator('#ytc-panel textarea').fill(
   JSON.stringify({
     script: 'youtube-custom-collection',
@@ -77,16 +78,16 @@ await page.locator('#ytc-panel textarea').fill(
   })
 );
 check('the panel is split into export and import sections', (await page.locator('#ytc-panel .ytc-section').allTextContents()).join(',') === 'Export,Import');
-check('the import button previews what it will apply', (await page.locator('#ytc-import').textContent()) === 'Import 2 settings');
+check('the import button previews replace count', (await page.locator('#ytc-import').textContent()) === 'Replace with 2 settings');
 check('the preview warns about skipped keys', (await page.locator('#ytc-panel .ytc-status').textContent()) === '3 keys will be skipped.');
-await page.getByRole('button', { name: /^Import|^Nothing to import/ }).click();
+await page.locator('#ytc-import').click();
 await page.waitForTimeout(80);
-check('the first click asks for confirmation', (await page.locator('#ytc-import').textContent()) === 'Press again to import 2 settings');
-check('nothing imported yet', (await page.evaluate(() => Object.keys(window.__store).length)) === 0);
-await page.getByRole('button', { name: /Press again to import/ }).click();
+check('the first click asks for replace confirmation', (await page.locator('#ytc-import').textContent()) === 'Press again to replace all settings (2)');
+check('nothing imported yet', (await page.evaluate(() => window.__store['ytc.speed'])) === undefined);
+await page.locator('#ytc-import').click();
 await page.waitForTimeout(100);
 const store = await page.evaluate(() => window.__store);
-check('import applies valid keys', store['ytc.speed'] === 2 && store['ytc.quietOn'] === true);
+check('import applies valid keys and replaces old keys', store['ytc.speed'] === 2 && store['ytc.quietOn'] === true && store['ytc.theater'] === undefined);
 check('import skips invalid values', store['ytc.quality'] === undefined);
 check('import skips unknown keys', store['ytc.bogus'] === undefined && store['ytc.jumpOn'] === undefined);
 check('the export count refreshes after import', (await page.getByRole('button', { name: /^Copy settings JSON/ }).textContent()).includes('2 keys'));
@@ -96,16 +97,47 @@ check(
     'Imported 2, skipped 3 unknown or invalid: quality, bogus, jumpOn.'
 );
 
+// Cross-import standalone Video Filter backup into Collection replaces only Video Filter keys
+await page.locator('#ytc-panel textarea').fill(
+  JSON.stringify({
+    script: 'youtube-video-filter',
+    format: 1,
+    settings: { on: true, global: { brightness: 115 } },
+  })
+);
+check('cross-import previews module-scoped replace', (await page.locator('#ytc-import').textContent()) === 'Replace Video Filter (2 settings)');
+await page.locator('#ytc-import').click();
+await page.locator('#ytc-import').click();
+await page.waitForTimeout(80);
+const afterCross = await page.evaluate(() => window.__store);
+check('cross-import maps Video Filter keys and keeps other modules intact',
+  afterCross['ytc.videoFilterOn'] === true &&
+  afterCross['ytc.vfGlobal']?.brightness === 115 &&
+  afterCross['ytc.speed'] === 2);
+
+// Load JSON file populates textarea
+await page.setInputFiles('#ytc-backup-file', {
+  name: 'backup.json',
+  mimeType: 'application/json',
+  buffer: Buffer.from(JSON.stringify({ script: 'youtube-custom-collection', format: 1, settings: { speed: 1.25 } })),
+});
+await page.waitForTimeout(80);
+check('load JSON file populates textarea and enables import', (await page.locator('#ytc-import').textContent()) === 'Replace with 1 setting');
+
+// Wrong script is rejected and button stays disabled
+await page.locator('#ytc-panel textarea').fill('{"script":"other-script","settings":{"speed":1.5}}');
+check('wrong script is reported and disables import',
+  (await page.locator('#ytc-panel .ytc-status').textContent()) === 'This export belongs to "other-script".' &&
+  (await page.locator('#ytc-import').isDisabled()));
+
 await page.locator('#ytc-panel textarea').fill('{ not json');
-await page.getByRole('button', { name: /^Import|^Nothing to import/ }).click();
-await page.waitForTimeout(50);
 check('broken JSON is reported', (await page.locator('#ytc-panel .ytc-status').textContent()) === 'That is not valid JSON.');
 
-await page.locator('#ytc-panel textarea').fill('{"script":"x"}');
-await page.getByRole('button', { name: /^Import|^Nothing to import/ }).click();
-await page.waitForTimeout(50);
+await page.locator('#ytc-panel textarea').fill('{"script":"youtube-custom-collection"}');
 check('missing settings object is reported', (await page.locator('#ytc-panel .ytc-status').textContent()) === 'That JSON has no settings object.');
 
+// Fill valid JSON so import button is enabled for Tab test
+await page.locator('#ytc-panel textarea').fill('{"script":"youtube-custom-collection","settings":{"speed":1.5}}');
 await page.locator('#ytc-panel textarea').focus();
 await page.keyboard.press('Tab');
 check('Tab moves from the textarea to the import button', await page.evaluate(() => document.activeElement.id === 'ytc-import'));

@@ -123,7 +123,7 @@ await page.waitForTimeout(100);
 await panel.locator('#ytmc-backup').fill(JSON.stringify({ script: 'youtube-music-custom-collection', format: 1, settings: { shorts: false, nonsense: true } }));
 await page.waitForTimeout(100);
 const importButton = panel.locator('#ytmc-import');
-check('the import button counts the valid keys', (await importButton.innerText()).includes('Import 1 setting'));
+check('the import button counts the valid keys', (await importButton.innerText()).includes('Replace with 1 setting'));
 await importButton.click();
 await page.waitForTimeout(100);
 check('the first press only arms it', (await importButton.innerText()).includes('Press again'));

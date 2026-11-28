@@ -108,7 +108,7 @@ await page.locator('#ytmc-import').click();
 await page.locator('#ytmc-import').click();
 check('backup rejects a malformed list', (await page.locator('#ytmc-panel .ytmc-status').textContent()).includes('skipped 1'));
 check('backup still applies the valid key', (await page.evaluate(() => window.__store['ytmc.skipArtist'])) === true);
-check('the malformed list is not stored', JSON.stringify(await page.evaluate(() => window.__store['ytmc.skipWords'])) === '["live","remix"]');
+check('the malformed list is not stored and replace cleared previous list', (await page.evaluate(() => window.__store['ytmc.skipWords'])) === undefined);
 
 await browser.close();
 server.close();

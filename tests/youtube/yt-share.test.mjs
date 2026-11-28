@@ -102,7 +102,7 @@ await page.locator('#ytc-panel .ytc-back').click();
 await page.locator('#ytc-panel .ytc-back').click();
 await page.getByRole('button', { name: /^Backup/ }).click();
 await page.locator('#ytc-panel textarea').fill('{"settings":{"shareAddress":false}}');
-await page.getByRole('button', { name: /^Import/ }).click();
+await page.locator('#ytc-import').click();
 await page.getByRole('button', { name: /^Press again/ }).click();
 check('backup accepts shareAddress', (await page.locator('#ytc-panel .ytc-status').textContent()).startsWith('Imported 1'));
 await page.keyboard.press('Escape');

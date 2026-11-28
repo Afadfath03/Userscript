@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.3
+// @version      2.4
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -4123,6 +4123,13 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 #ytpt-cfg-panel .ytp-check{margin-left:auto;font-weight:700;color:var(--yt-spec-call-to-action,#3ea6ff)}
 #ytpt-cfg-panel .ytp-reset{color:var(--yt-spec-text-secondary,#606060);font-size:13px}
 #ytpt-cfg-panel .ytp-reset.is-armed{color:#e05a52;font-weight:500}
+#ytpt-cfg-panel .ytp-label{display:block;margin:8px 16px 4px;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
+#ytpt-cfg-panel .ytp-textarea{display:block;width:calc(100% - 32px);min-height:110px;margin:0 16px 8px;padding:8px 10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));border-radius:8px;background:transparent;color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;box-sizing:border-box}
+#ytpt-cfg-panel .ytp-textarea:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
+#ytpt-cfg-panel .ytp-import{display:block;width:calc(100% - 32px);margin:4px 16px 6px;padding:9px 14px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:center;cursor:pointer}
+#ytpt-cfg-panel .ytp-import:hover:not(:disabled){background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1))}
+#ytpt-cfg-panel .ytp-import:disabled{opacity:.45;cursor:not-allowed}
+#ytpt-cfg-panel .ytp-status{margin:4px 16px 10px;min-height:16px;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 `;
 
   const st = { view: 'home', sub: null, rowKey: null, resetArmed: false };
@@ -4136,8 +4143,13 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     if (e.key === 'Escape') {
       e.stopPropagation();
       st.resetArmed = false;
+      const active = document.activeElement;
+      if (active && active.id === 'ytpt-backup' && active.value.trim()) {
+        document.querySelector('#ytpt-cfg-panel [aria-label="Close"]')?.focus();
+        return;
+      }
       if (st.view === 'options') { st.view = 'sub'; render(); }
-      else if (st.view === 'sub') { st.view = 'home'; render(); }
+      else if (st.view === 'sub' || st.view === 'backup') { st.view = 'home'; render(); }
       else closeCfg();
     }
   }
@@ -4180,6 +4192,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       const s = document.createElement('div'); s.className = 'ytp-section'; s.textContent = 'Sub-sections'; g.append(s);
       for (const sub of SUBSECTIONS) g.append(btnRow(sub.title, sub.summary(), () => { st.view = 'sub'; st.sub = sub.id; render(); }, { chevron: true, disabled: !on }));
       body.append(g, document.createElement('hr'));
+      body.append(btnRow('Backup', undefined, () => { st.view = 'backup'; render(); }, { chevron: true }));
       const r = btnRow(st.resetArmed ? 'Click again to reset Playlist Tools' : 'Reset Playlist Tools', undefined, () => {
         if (!st.resetArmed) { st.resetArmed = true; render(); return; }
         st.resetArmed = false;
@@ -4192,6 +4205,191 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       }, { keepArmed: true });
       r.className = st.resetArmed ? 'ytp-reset is-armed' : 'ytp-reset';
       body.append(r); return;
+    }
+    if (st.view === 'backup') {
+      const ALL_ROWS = SUBSECTIONS.flatMap((s) => s.rows);
+      const ALL_KEYS = ['ytpt.on', ...ALL_ROWS.map((r) => r.key)];
+      const VALID_ROWS = new Map(ALL_ROWS.map((r) => [r.key, r]));
+      const FROM_COL = {
+        playlistToolsOn: 'ytpt.on',
+        wlOn: 'ytpt.wlOn',
+        normalOn: 'ytpt.normalOn',
+        likedOn: 'ytpt.likedOn',
+        playlistLength: 'ytpt.playlistLength',
+        playlistClearMode: 'ytpt.clearMode',
+        playlistWatchedThreshold: 'ytpt.watchedThreshold',
+        playlistShowFilterBar: 'ytpt.showFilterBar',
+        playlistShowDuration: 'ytpt.showDuration',
+        playlistExportScope: 'ytpt.exportScope',
+        playlistExportFormat: 'ytpt.exportFormat',
+        playlistResolveTitles: 'ytpt.resolveTitles',
+        playlistImportSkipExisting: 'ytpt.importSkipExisting',
+        likedClearMode: 'ytlt.clearMode',
+        likedWatchedThreshold: 'ytlt.watchedThreshold',
+        likedExportFormat: 'ytlt.exportFormat',
+        likedResolveTitles: 'ytlt.resolveTitles',
+        likedShowDuration: 'ytlt.showDuration',
+        likedShowFilterBar: 'ytlt.showFilterBar',
+      };
+      const validVal = (k, v) => {
+        if (k === 'ytpt.on') return typeof v === 'boolean';
+        const r = VALID_ROWS.get(k);
+        if (!r) return false;
+        if (r.type === 'toggle') return typeof v === 'boolean';
+        if (r.type === 'choice') return r.options.some(([opt]) => opt === v);
+        return false;
+      };
+      const exportJson = () => {
+        const settings = {};
+        for (const k of ALL_KEYS) {
+          const v = GM_getValue(k);
+          if (v !== undefined) settings[k] = v;
+        }
+        return JSON.stringify({ script: 'youtube-playlist-tools', version: '2.4', format: 1, exportedAt: new Date().toISOString(), settings }, null, 2);
+      };
+      const parseBackup = (text) => {
+        let data;
+        try { data = JSON.parse(text); } catch { return { error: 'That is not valid JSON.' }; }
+        const settings = data && data.settings;
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return { error: 'That JSON has no settings object.' };
+        const src = typeof data.script === 'string' ? data.script.trim() : '';
+        const fromCol = src === 'youtube-custom-collection';
+        if (src && src !== 'youtube-playlist-tools' && !fromCol) return { error: `This export belongs to "${src}".` };
+        const valid = [];
+        const skipped = [];
+        for (const [rk, v] of Object.entries(settings)) {
+          const k = fromCol ? (FROM_COL[rk] || '') : rk;
+          if (k && validVal(k, v)) valid.push([k, v]);
+          else if (!fromCol) skipped.push(rk);
+        }
+        return { valid, skipped };
+      };
+      const countLabel = () => {
+        const n = Object.keys(JSON.parse(exportJson()).settings).length;
+        return n ? `${n} key${n === 1 ? '' : 's'}` : 'Defaults only';
+      };
+
+      panel.append(hdr('Backup', () => { st.view = 'home'; render(); }, 'Playlist Tools'), body);
+      const desc = document.createElement('p');
+      desc.className = 'ytp-desc';
+      desc.textContent = 'Exports stored settings as JSON. Importing replaces all current settings.';
+      body.append(desc, document.createElement('hr'));
+
+      const exTitle = document.createElement('div');
+      exTitle.className = 'ytp-section';
+      exTitle.textContent = 'Export';
+      body.append(exTitle);
+
+      const status = document.createElement('p');
+      status.className = 'ytp-status';
+      status.setAttribute('role', 'status');
+
+      let copyTimer = 0;
+      const copyBtn = btnRow('Copy settings JSON', countLabel(), async () => {
+        const val = copyBtn.querySelector('.ytp-val');
+        clearTimeout(copyTimer);
+        try {
+          await navigator.clipboard.writeText(exportJson());
+          if (val) val.textContent = 'Copied';
+          status.textContent = '';
+          copyTimer = setTimeout(() => { if (val && val.isConnected) val.textContent = countLabel(); }, 1500);
+        } catch {
+          box.value = exportJson();
+          box.select();
+          if (val) val.textContent = 'Selected';
+          status.textContent = 'Clipboard blocked, the JSON is selected in the box below.';
+        }
+      });
+
+      let dlTimer = 0;
+      const dlBtn = btnRow('Download JSON file', '.json', () => {
+        const val = dlBtn.querySelector('.ytp-val');
+        clearTimeout(dlTimer);
+        const blob = new Blob([exportJson()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `youtube-playlist-tools-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (val) val.textContent = 'Downloaded';
+        dlTimer = setTimeout(() => { if (val && val.isConnected) val.textContent = '.json'; }, 1500);
+      });
+      body.append(copyBtn, dlBtn, document.createElement('hr'));
+
+      const imTitle = document.createElement('div');
+      imTitle.className = 'ytp-section';
+      imTitle.textContent = 'Import';
+      const warn = document.createElement('p');
+      warn.className = 'ytp-desc';
+      warn.textContent = 'Importing replaces all current settings. Also accepts YouTube: Custom Collection backups.';
+      const fileIn = document.createElement('input');
+      fileIn.id = 'ytpt-backup-file';
+      fileIn.type = 'file';
+      fileIn.accept = '.json,application/json';
+      fileIn.hidden = true;
+      const loadFile = btnRow('Load JSON file', '.json', () => fileIn.click());
+      const lab = document.createElement('label');
+      lab.className = 'ytp-label';
+      lab.htmlFor = 'ytpt-backup';
+      lab.textContent = 'Settings JSON';
+      const box = document.createElement('textarea');
+      box.id = 'ytpt-backup';
+      box.className = 'ytp-textarea';
+      box.spellcheck = false;
+      box.placeholder = 'Paste an export here';
+      const imp = document.createElement('button');
+      imp.id = 'ytpt-import';
+      imp.type = 'button';
+      imp.className = 'ytp-import';
+      imp.textContent = 'Import settings';
+      imp.disabled = true;
+      body.append(imTitle, warn, loadFile, fileIn, lab, box, imp, status);
+
+      let armed = false;
+      const labelFor = (p) => (p.error || !p.valid.length ? 'Nothing to import' : `Replace with ${p.valid.length} setting${p.valid.length === 1 ? '' : 's'}`);
+      const preview = () => {
+        armed = false;
+        const text = box.value.trim();
+        if (!text) { imp.disabled = true; imp.textContent = 'Import settings'; status.textContent = ''; return; }
+        const p = parseBackup(box.value);
+        imp.textContent = labelFor(p);
+        if (p.error) { imp.disabled = true; status.textContent = p.error; return; }
+        imp.disabled = p.valid.length === 0;
+        status.textContent = p.skipped.length ? `${p.skipped.length} key${p.skipped.length === 1 ? '' : 's'} will be skipped.` : '';
+      };
+      fileIn.addEventListener('change', async () => {
+        const f = fileIn.files && fileIn.files[0];
+        fileIn.value = '';
+        if (!f) return;
+        if (f.size > 2 * 1024 * 1024) { status.textContent = 'File is too large (max 2 MB).'; return; }
+        try { box.value = await f.text(); preview(); } catch { status.textContent = 'Could not read that file.'; }
+      });
+      box.addEventListener('input', preview);
+      imp.addEventListener('click', () => {
+        const p = parseBackup(box.value);
+        if (p.error || !p.valid.length) return;
+        if (!armed) {
+          armed = true;
+          imp.textContent = `Press again to replace all settings (${p.valid.length})`;
+          return;
+        }
+        armed = false;
+        if (typeof GM_deleteValue === 'function') for (const k of ALL_KEYS) GM_deleteValue(k);
+        for (const [k, v] of p.valid) GM_setValue(k, v);
+        document.dispatchEvent(new CustomEvent('ytpt-change'));
+        drawMenu();
+        const val = copyBtn.querySelector('.ytp-val');
+        if (val) val.textContent = countLabel();
+        imp.textContent = labelFor(p);
+        status.textContent = p.skipped.length
+          ? `Imported ${p.valid.length}, skipped ${p.skipped.length} unknown or invalid: ${p.skipped.slice(0, 5).join(', ')}${p.skipped.length > 5 ? ` and ${p.skipped.length - 5} more` : ''}.`
+          : `Imported ${p.valid.length} setting${p.valid.length === 1 ? '' : 's'}.`;
+      });
+      copyBtn.focus();
+      return;
     }
     const sub = SUBSECTIONS.find((x) => x.id === st.sub);
     if (!sub) { st.view = 'home'; render(); return; }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.8
+// @version      5.9
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -2502,17 +2502,109 @@
     return row.options.some(([v]) => v === value);
   }
 
+  const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
+  const STANDALONE_IMPORTS = {
+    'youtube-general-custom': {
+      moduleId: 'general',
+      label: 'General Custom',
+      mapKey: (k) => (k === 'on' ? 'generalOn' : k === 'cleanAddress' ? 'shareAddress' : k),
+    },
+    'youtube-playback-custom': {
+      moduleId: 'playback',
+      label: 'Playback Custom',
+      mapKey: (k) => (k === 'on' ? 'playbackOn' : k),
+    },
+    'youtube-playlist-tools': {
+      moduleId: 'playlistTools',
+      label: 'Playlist Tools',
+      mapKey: (k) => {
+        const table = {
+          'ytpt.on': 'playlistToolsOn',
+          'ytpt.wlOn': 'wlOn',
+          'ytpt.normalOn': 'normalOn',
+          'ytpt.likedOn': 'likedOn',
+          'ytpt.playlistLength': 'playlistLength',
+          'ytpt.clearMode': 'playlistClearMode',
+          'ytpt.watchedThreshold': 'playlistWatchedThreshold',
+          'ytpt.showFilterBar': 'playlistShowFilterBar',
+          'ytpt.showDuration': 'playlistShowDuration',
+          'ytpt.exportScope': 'playlistExportScope',
+          'ytpt.exportFormat': 'playlistExportFormat',
+          'ytpt.resolveTitles': 'playlistResolveTitles',
+          'ytpt.importSkipExisting': 'playlistImportSkipExisting',
+          'ytlt.clearMode': 'likedClearMode',
+          'ytlt.watchedThreshold': 'likedWatchedThreshold',
+          'ytlt.exportFormat': 'likedExportFormat',
+          'ytlt.resolveTitles': 'likedResolveTitles',
+          'ytlt.showDuration': 'likedShowDuration',
+          'ytlt.showFilterBar': 'likedShowFilterBar',
+        };
+        return table[k] || k;
+      },
+    },
+    'youtube-quiet-page': {
+      moduleId: 'quiet',
+      label: 'Quiet Page',
+      mapKey: (k) => {
+        if (k === 'on') return 'quietOn';
+        if (k === 'answer') return 'answer';
+        return k ? `quiet${k[0].toUpperCase()}${k.slice(1)}` : k;
+      },
+    },
+    'youtube-video-filter': {
+      moduleId: 'videoFilter',
+      label: 'Video Filter',
+      mapKey: (k) => (k === 'on' ? 'videoFilterOn' : k === 'global' ? 'vfGlobal' : k === 'videos' ? 'vfVideos' : k),
+    },
+  };
+
+  function moduleKeysFor(moduleId) {
+    const keys = new Set([`${moduleId}On`]);
+    const feature = featureById(moduleId);
+    if (feature) {
+      for (const row of feature.rows) keys.add(row.key);
+    }
+    if (moduleId === 'videoFilter') {
+      keys.add('vfGlobal');
+      keys.add('vfVideos');
+    }
+    return keys;
+  }
+
+  function downloadJsonFile(filename, content) {
+    const blob = new Blob([content], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function exportSettings() {
     const settings = {};
+    const known = settingKeys();
     const keys =
       typeof GM_listValues === 'function'
-        ? GM_listValues().filter((full) => full.startsWith('ytc.'))
-        : [...settingKeys()].map((key) => `ytc.${key}`);
+        ? GM_listValues().filter((full) => full.startsWith('ytc.') && known.has(full.slice(4)))
+        : [...known].map((key) => `ytc.${key}`);
     for (const full of keys) {
       const value = GM_getValue(full);
       if (value !== undefined) settings[full.slice(4)] = value;
     }
-    return JSON.stringify({ script: 'youtube-custom-collection', format: 1, settings }, null, 2);
+    return JSON.stringify(
+      {
+        script: 'youtube-custom-collection',
+        version: version(),
+        format: 1,
+        exportedAt: new Date().toISOString(),
+        settings,
+      },
+      null,
+      2
+    );
   }
 
   // The preview and the import read the same parse, so they cannot disagree
@@ -2527,26 +2619,35 @@
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
       return { error: 'That JSON has no settings object.' };
     }
+    const src = typeof data.script === 'string' ? data.script.trim() : '';
+    let cross = null;
+    if (src && src !== 'youtube-custom-collection') {
+      cross = STANDALONE_IMPORTS[src] || null;
+      if (!cross) return { error: `This export belongs to "${src}".` };
+    }
+    const allowedKeys = cross ? moduleKeysFor(cross.moduleId) : null;
     const valid = [];
     const skipped = [];
-    for (const [key, value] of Object.entries(settings)) {
+    for (const [rawKey, value] of Object.entries(settings)) {
+      const key = cross ? cross.mapKey(rawKey) : rawKey;
       // Keys and values outside the current features are ignored, not trusted
-      if (validValue(key, value)) valid.push([key, value]);
-      else skipped.push(key);
+      if ((!allowedKeys || allowedKeys.has(key)) && validValue(key, value)) valid.push([key, value]);
+      else skipped.push(rawKey);
     }
-    return { valid, skipped };
+    return { valid, skipped, cross, replaceKeys: allowedKeys || settingKeys() };
   }
 
   function importSettings(text) {
     const parsed = parseExport(text);
     if (parsed.error) return parsed.error;
+    if (typeof GM_deleteValue === 'function') {
+      for (const key of parsed.replaceKeys) GM_deleteValue(`ytc.${key}`);
+    }
     for (const [key, value] of parsed.valid) put(key, value);
     const applied = parsed.valid.length;
     const skipped = parsed.skipped;
-    if (applied) {
-      notifyChange();
-      drawMenu();
-    }
+    notifyChange();
+    drawMenu();
     if (!skipped.length) return `Imported ${applied} setting${applied === 1 ? '' : 's'}.`;
     const shown = skipped.slice(0, 5).join(', ');
     const rest = skipped.length > 5 ? ` and ${skipped.length - 5} more` : '';
@@ -2559,7 +2660,7 @@
     const bar = panelHeader('Backup', backToHub, 'Custom Collection');
     const desc = document.createElement('p');
     desc.className = 'ytc-desc';
-    desc.textContent = 'Exports every stored setting as JSON. Importing applies the keys it recognises and skips the rest.';
+    desc.textContent = 'Exports stored settings as JSON. Importing replaces all current settings.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'Backup');
 
@@ -2596,7 +2697,19 @@
         status.textContent = 'Clipboard blocked, the JSON is selected in the box below.';
       }
     });
-    panel.append(copy);
+
+    let dlRevert = 0;
+    const download = settingRow('Download JSON file', '.json', () => {
+      const value = download.querySelector('.ytc-value');
+      clearTimeout(dlRevert);
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadJsonFile(`youtube-custom-collection-${stamp}.json`, exportSettings());
+      if (value) value.textContent = 'Downloaded';
+      dlRevert = setTimeout(() => {
+        if (value && value.isConnected) value.textContent = '.json';
+      }, 1500);
+    });
+    panel.append(copy, download);
 
     panel.append(document.createElement('hr'));
 
@@ -2604,6 +2717,21 @@
     importTitle.className = 'ytc-section';
     importTitle.textContent = 'Import';
     panel.append(importTitle);
+
+    const warn = document.createElement('p');
+    warn.className = 'ytc-desc';
+    warn.textContent = 'Importing replaces all current settings. Standalone module backups replace only that module.';
+    panel.append(warn);
+
+    const fileInput = document.createElement('input');
+    fileInput.id = 'ytc-backup-file';
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    fileInput.style.display = 'none';
+
+    const loadFile = settingRow('Load JSON file', '.json', () => fileInput.click());
+    panel.append(loadFile, fileInput);
 
     const boxLabel = document.createElement('label');
     boxLabel.className = 'ytc-label';
@@ -2626,17 +2754,19 @@
 
     let armed = false;
 
-    const labelFor = (parsed) =>
-      parsed.error
-        ? 'Nothing to import'
-        : `Import ${parsed.valid.length} setting${parsed.valid.length === 1 ? '' : 's'}`;
+    const labelFor = (parsed) => {
+      if (parsed.error || !parsed.valid.length) return 'Nothing to import';
+      const n = parsed.valid.length;
+      if (parsed.cross) return `Replace ${parsed.cross.label} (${n} setting${n === 1 ? '' : 's'})`;
+      return `Replace with ${n} setting${n === 1 ? '' : 's'}`;
+    };
 
     // The button states what will happen before it is pressed
     function preview() {
       armed = false;
       const text = box.value.trim();
-      load.disabled = !text;
       if (!text) {
+        load.disabled = true;
         load.textContent = 'Import settings';
         status.textContent = '';
         return;
@@ -2644,13 +2774,34 @@
       const parsed = parseExport(box.value);
       load.textContent = labelFor(parsed);
       if (parsed.error) {
+        load.disabled = true;
         status.textContent = parsed.error;
         return;
       }
-      status.textContent = parsed.skipped.length
-        ? `${parsed.skipped.length} key${parsed.skipped.length === 1 ? '' : 's'} will be skipped.`
-        : '';
+      load.disabled = parsed.valid.length === 0;
+      const parts = [];
+      if (parsed.cross) parts.push(`Replaces ${parsed.cross.label} settings only. Other modules stay untouched.`);
+      if (parsed.skipped.length) {
+        parts.push(`${parsed.skipped.length} key${parsed.skipped.length === 1 ? '' : 's'} will be skipped.`);
+      }
+      status.textContent = parts.join(' ');
     }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      if (file.size > BACKUP_MAX_BYTES) {
+        status.textContent = 'File is too large (max 2 MB).';
+        return;
+      }
+      try {
+        box.value = await file.text();
+        preview();
+      } catch {
+        status.textContent = 'Could not read that file.';
+      }
+    });
 
     box.addEventListener('input', preview);
 
@@ -2662,9 +2813,13 @@
         status.textContent = parsed.error;
         return;
       }
+      if (!parsed.valid.length) return;
       if (!armed) {
         armed = true;
-        load.textContent = `Press again to import ${parsed.valid.length} setting${parsed.valid.length === 1 ? '' : 's'}`;
+        const n = parsed.valid.length;
+        load.textContent = parsed.cross
+          ? `Press again to replace ${parsed.cross.label} (${n})`
+          : `Press again to replace all settings (${n})`;
         return;
       }
       armed = false;
