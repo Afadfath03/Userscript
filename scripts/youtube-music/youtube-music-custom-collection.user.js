@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.1
+// @version      1.2
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -191,6 +191,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     document.getElementById('ytmc-backdrop')?.remove();
     document.getElementById('ytmc-style')?.remove();
     panelState = null;
+    resetArmed = false;
     if (lastFocus && lastFocus.isConnected) lastFocus.focus();
     lastFocus = null;
   }
@@ -318,6 +319,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
   }
 
   function backToHub() {
+    resetArmed = false;
     panelState.view = 'hub';
     render();
   }
@@ -442,6 +444,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     const ordered = [...FEATURES].sort((a, b) => a.short.localeCompare(b.short, 'en', { sensitivity: 'base' }));
     for (const feature of ordered) {
       const button = settingRow(feature.short, isOn(feature) ? featureSummary(feature) : 'Off', () => {
+        resetArmed = false;
         panelState.feature = feature.id;
         panelState.view = 'settings';
         render();
@@ -456,6 +459,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       ['Diagnostics', version(), 'diagnostics'],
     ]) {
       const button = settingRow(label, value, () => {
+        resetArmed = false;
         panelState.view = view;
         render();
       });
@@ -465,9 +469,9 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 
     const reset = document.createElement('button');
     reset.type = 'button';
-    reset.textContent = resetArmed ? 'Press again to delete every setting' : 'Reset all settings';
+    reset.textContent = resetArmed === true ? 'Press again to delete every setting' : 'Reset all settings';
     reset.addEventListener('click', () => {
-      if (!resetArmed) {
+      if (resetArmed !== true) {
         resetArmed = true;
         reset.textContent = 'Press again to delete every setting';
         return;
