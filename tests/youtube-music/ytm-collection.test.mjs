@@ -141,9 +141,17 @@ await page.waitForTimeout(100);
 check('diagnostics lists six rows', (await panel.locator('.ytmc-info').count()) === 6);
 check('diagnostics names the script and version', (await panel.innerText()).includes('youtube-music-custom-collection') && (await panel.innerText()).includes('1.0'));
 
-// Reset is a two-press action, and Escape leaves the panel
+// Reset is a two-press action, and arming a feature reset does not arm the hub reset
 await panel.getByRole('button', { name: 'Back' }).click();
 await page.waitForTimeout(100);
+await panel.getByRole('button', { name: /Prefer Song/ }).click();
+await page.waitForTimeout(80);
+await panel.getByRole('button', { name: 'Reset this feature' }).click();
+await page.waitForTimeout(80);
+await panel.getByRole('button', { name: 'Back' }).click();
+await page.waitForTimeout(80);
+check('arming a feature reset does not arm hub Reset all settings',
+  (await panel.getByRole('button', { name: 'Reset all settings' }).count()) === 1);
 const reset = panel.getByRole('button', { name: 'Reset all settings' });
 await reset.click();
 await page.waitForTimeout(100);
