@@ -39,7 +39,7 @@ The **Install** links point at the raw `.user.js`; most userscript managers (Tam
 
 ## Preview
 
-`preview/` holds an interactive preview page ([preview/index.html](preview/index.html)) that loads all 12 scripts directly from `scripts/`, along with captured UI screenshots in `preview/screenshots/`.
+`preview/` holds an interactive preview page ([preview/index.html](preview/index.html)) that loads all 13 scripts directly from `scripts/`, along with captured UI screenshots in `preview/screenshots/`.
 
 - Open [preview/index.html](preview/index.html) directly in a browser (or over a local HTTP server) to try every script's menu commands, settings panels, dark/light themes, and live stages.
 - Regenerate all screenshots with Playwright:

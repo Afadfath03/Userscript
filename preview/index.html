@@ -562,8 +562,8 @@
   <header>
     <h1>Userscripts Preview</h1>
     <div class="toolbar">
-      <button class="btn active" data-site-filter="all">All (12)</button>
-      <button class="btn" data-site-filter="youtube">YouTube (7)</button>
+      <button class="btn active" data-site-filter="all">All (13)</button>
+      <button class="btn" data-site-filter="youtube">YouTube (8)</button>
       <button class="btn" data-site-filter="youtube-music">YouTube Music (5)</button>
       <button class="btn primary" id="toggle-theme">Theme: Dark</button>
     </div>
@@ -775,6 +775,14 @@
         desc: 'All five YouTube modules in one install with hub panel, JSON backup, and diagnostics.',
       },
       {
+        id: 'yt-dismiss-search',
+        site: 'youtube',
+        kind: 'Menu-only',
+        name: 'YouTube: Dismiss Search Suggestions',
+        file: '../scripts/youtube/youtube-dismiss-search-suggestions.user.js',
+        desc: 'Dismisses stuck search suggestion dropdowns after submitting a search, navigating to results, or clicking outside/pressing Escape.',
+      },
+      {
         id: 'yt-general',
         site: 'youtube',
         kind: 'Standalone',
@@ -857,10 +865,10 @@
       {
         id: 'ytm-skip',
         site: 'youtube-music',
-        kind: 'Menu-only',
+        kind: 'Standalone',
         name: 'YouTube Music: Skip by Keyword',
         file: '../scripts/youtube-music/youtube-music-skip-by-keyword.user.js',
-        desc: 'Skips tracks whose title (and optionally artist) contains a configured keyword.',
+        desc: 'Skips tracks whose title (and optionally artist) contains a configured keyword, with JSON backup.',
       },
     ];
 
@@ -893,6 +901,7 @@
           ['07-yt-general-grid-dark.png', 'General Custom -> Custom Grid'],
           ['08-yt-general-shorts-dark.png', 'General Custom -> Shorts'],
           ['09-yt-general-share-dark.png', 'General Custom -> Share Link'],
+          ['35-yt-general-backup-dark.png', 'General Custom -> Backup'],
         ],
       },
       {
@@ -948,6 +957,7 @@
           ['29-ytm-collection-skip-dark.png', 'Music Collection -> Skip by Keyword'],
           ['30-ytm-collection-backup-dark.png', 'Music Collection -> Backup'],
           ['31-ytm-collection-diagnostics-dark.png', 'Music Collection -> Diagnostics'],
+          ['36-ytm-skip-backup-dark.png', 'Skip by Keyword -> Backup'],
         ],
       },
     ];
@@ -1242,7 +1252,7 @@
     }
 
     document.getElementById('pl-open-settings').addEventListener('click', () => {
-      runScriptMenu('yt-playlist', /Playlist Tools: Settings/);
+      runScriptMenu('yt-playlist', /^Settings$/);
     });
 
     const plModalBackdrop = document.getElementById('pl-modal-backdrop');
