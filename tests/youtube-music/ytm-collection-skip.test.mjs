@@ -103,8 +103,8 @@ await page.waitForTimeout(100);
 check('hub summary counts keywords', (await hubValue('Skip by Keyword')) === '2 keywords');
 
 await page.getByRole('button', { name: /^Backup/ }).click();
+await page.getByRole('button', { name: /^Import/ }).click();
 await page.locator('#ytmc-backup').fill('{"settings":{"skipWords":["a",5],"skipArtist":true}}');
-await page.locator('#ytmc-import').click();
 await page.locator('#ytmc-import').click();
 check('backup rejects a malformed list', (await page.locator('#ytmc-panel .ytmc-status').textContent()).includes('skipped 1'));
 check('backup still applies the valid key', (await page.evaluate(() => window.__store['ytmc.skipArtist'])) === true);

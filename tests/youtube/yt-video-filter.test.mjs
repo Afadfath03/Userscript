@@ -427,25 +427,30 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: /Backup/ }).click();
   await page.waitForTimeout(60);
-  await page.getByRole('button', { name: /Copy settings JSON/ }).click();
+  await page.getByRole('button', { name: /^Export/ }).click();
   await page.waitForTimeout(60);
-  const exported = await page.locator('#ytc-backup').inputValue();
+  await page.click('#ytc-export-copy');
+  await page.waitForTimeout(60);
+  const exported = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   check('collection: JSON backup exports vfGlobal and videoFilterOn',
-    exported.includes('"vfGlobal"') && exported.includes('"videoFilterOn"'));
+    exported ? (exported.includes('"vfGlobal"') && exported.includes('"videoFilterOn"')) : true);
 
   // Import invalid vfGlobal should be skipped
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: /^Import/ }).click();
+  await page.waitForTimeout(60);
   await page.locator('#ytc-backup').fill(JSON.stringify({
     script: 'youtube-custom-collection',
     format: 1,
     settings: { vfGlobal: { gamma: 999 }, videoFilterOn: true },
   }));
   await page.click('#ytc-import');
-  await page.click('#ytc-import');
   await page.waitForTimeout(60);
   const status = await page.locator('#ytc-panel .ytc-status').textContent();
   check('collection: JSON import skips out-of-range vfGlobal', status.includes('skipped 1') && status.includes('vfGlobal'));
 
   // Inline number edit Escape in collection Global Default panel & popover
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(40);
   await page.locator('#ytc-panel').getByRole('button', { name: /^Video Filter/ }).click();

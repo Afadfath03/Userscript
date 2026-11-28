@@ -319,14 +319,8 @@ htmlPayload = fixtureHtml({ listTotal: 7 });
     entry.cb();
   });
   await tab.locator('#ytc-panel button', { hasText: 'Backup' }).click();
-  const exported = await tab.evaluate(async () => {
-    // Trigger Show JSON button if present, or read from store
-    const btns = [...document.querySelectorAll('#ytc-panel button')];
-    const show = btns.find((b) => /show|copy/i.test(b.textContent));
-    if (show) show.click();
-    return document.getElementById('ytc-backup')?.value || '';
-  });
-  const backupJson = exported || JSON.stringify({
+  await tab.locator('#ytc-panel button', { hasText: 'Import' }).click();
+  const backupJson = JSON.stringify({
     script: 'youtube-custom-collection',
     format: 1,
     settings: {
@@ -339,8 +333,6 @@ htmlPayload = fixtureHtml({ listTotal: 7 });
   });
   await tab.evaluate(() => { window.__store = {}; });
   await tab.locator('#ytc-backup').fill(backupJson);
-  await tab.locator('#ytc-import').click();
-  await tab.waitForTimeout(80);
   await tab.locator('#ytc-import').click();
   await tab.waitForTimeout(150);
   const restored = await tab.evaluate(() => ({

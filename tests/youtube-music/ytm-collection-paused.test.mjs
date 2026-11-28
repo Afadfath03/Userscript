@@ -82,10 +82,11 @@ await page.waitForTimeout(100);
 check('hub summary reads On', (await hubValue('Dismiss Paused Prompt')) === 'On');
 
 await page.getByRole('button', { name: /^Backup/ }).click();
+await page.getByRole('button', { name: /^Import/ }).click();
 await page.locator('#ytmc-backup').fill('{"settings":{"pausedOn":true}}');
 await page.locator('#ytmc-import').click();
-await page.locator('#ytmc-import').click();
 check('backup accepts pausedOn', (await page.locator('#ytmc-panel .ytmc-status').textContent()).startsWith('Imported 1'));
+await page.keyboard.press('Escape');
 await page.keyboard.press('Escape');
 await page.keyboard.press('Escape');
 

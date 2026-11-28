@@ -49,102 +49,116 @@ check('menu has Settings, Video Bookmark, and Playlist Tools', menuNames.length 
 await page.evaluate(() => window.__menu[0].cb());
 await page.waitForTimeout(100);
 await page.getByRole('button', { name: 'Backup' }).click();
-await page.waitForTimeout(100);
-check('panel opens on the backup view', (await page.locator('#ytc-panel h2').textContent()) === 'Backup');
-check('panel has a textarea', (await page.locator('#ytc-panel textarea').count()) === 1);
-check('the box starts empty', (await page.locator('#ytc-backup').inputValue()) === '');
-check('the import button starts disabled', await page.locator('#ytc-import').isDisabled());
+await page.waitForTimeout(80);
+check('panel opens on Backup home with Export and Import sub-sections',
+  (await page.locator('#ytc-panel h2').textContent()) === 'Backup' &&
+  (await page.getByRole('button', { name: /^Export/ }).count()) === 1 &&
+  (await page.getByRole('button', { name: /^Import/ }).count()) === 1);
 
-await page.getByRole('button', { name: /^Copy settings JSON/ }).click();
-await page.waitForTimeout(100);
+// Export sub-section: format selector, checkboxes, expandable details, Copy
+await page.getByRole('button', { name: /^Export/ }).click();
+await page.waitForTimeout(80);
+check('Export view has format selector (JSON, Compact, TXT)',
+  (await page.locator('#ytc-export-format option').count()) === 3);
+
+await page.click('#ytc-export-copy');
+await page.waitForTimeout(80);
 const exported = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-check('copy leaves the import box empty', (await page.locator('#ytc-backup').inputValue()) === '');
-check('export wraps settings', exported.script === 'youtube-custom-collection' && exported.format === 1);
+check('export wraps settings with script and format', exported.script === 'youtube-custom-collection' && exported.format === 1);
 check('export includes known keys', exported.settings.speed === 1.5 && exported.settings.quality === 'hd1080' && exported.settings.quietOn === false);
 check('export drops unknown keys', !('bogus' in exported.settings));
-const clip = await page.evaluate(() => navigator.clipboard.readText());
-check('clipboard holds the JSON', clip === JSON.stringify(exported, null, 2));
-check('copy button reports the copy', (await page.getByRole('button', { name: /^Copy settings JSON/ }).textContent()).includes('Copied'));
-check('copy leaves the status line empty', (await page.locator('#ytc-panel .ytc-status').textContent()) === '');
-await page.waitForTimeout(1700);
-check('the copy confirmation reverts to the key count', (await page.getByRole('button', { name: /^Copy settings JSON/ }).textContent()).includes('keys'));
 
-await page.evaluate(() => { window.__store = { 'ytc.theater': 'theater' }; });
-await page.locator('#ytc-panel textarea').fill(
+// Uncheck Quiet Page -> excluded from export
+await page.uncheck('#ytc-exp-quiet');
+await page.click('#ytc-export-copy');
+await page.waitForTimeout(80);
+const partial = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+check('unchecking a module excludes it from export', partial.settings.speed === 1.5 && partial.settings.quietOn === undefined);
+
+// Plain text summary (.txt) format
+await page.selectOption('#ytc-export-format', 'txt');
+check('download button label updates to .txt', (await page.locator('#ytc-export-download').textContent()) === 'Download .txt');
+await page.click('#ytc-export-copy');
+await page.waitForTimeout(80);
+const txtOut = await page.evaluate(() => navigator.clipboard.readText());
+check('txt format outputs readable summary', txtOut.includes('[Playback Custom]') && txtOut.includes('speed: 1.5'));
+
+// Navigate back to Backup home -> Import sub-section
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: /^Import/ }).click();
+await page.waitForTimeout(80);
+check('Import view shows top replace warning before inputs',
+  (await page.locator('#ytc-panel .ytc-bk-warn').textContent()).includes('replace the settings you check'));
+
+// Paste JSON -> disables file button, renders preview (not applied yet), selective checkbox replace
+await page.evaluate(() => { window.__store = { 'ytc.theater': 'theater', 'ytc.quietComments': true }; });
+await page.locator('#ytc-backup').fill(
   JSON.stringify({
     script: 'youtube-custom-collection',
     format: 1,
     settings: { speed: 2, quietOn: true, quality: 'ultra', bogus: 5, jumpOn: 'yes' },
   })
 );
-check('the panel is split into export and import sections', (await page.locator('#ytc-panel .ytc-section').allTextContents()).join(',') === 'Export,Import');
-check('the import button previews replace count', (await page.locator('#ytc-import').textContent()) === 'Replace with 2 settings');
-check('the preview warns about skipped keys', (await page.locator('#ytc-panel .ytc-status').textContent()) === '3 keys will be skipped.');
+check('pasting JSON disables Select .json file button', await page.locator('#ytc-backup-file-btn').isDisabled());
+check('import preview appears before apply without mutating storage',
+  (await page.locator('#ytc-import-preview').count()) === 1 &&
+  (await page.evaluate(() => window.__store['ytc.speed'])) === undefined);
+check('apply button counts checked settings', (await page.locator('#ytc-import').textContent()) === 'Apply 2 checked settings');
+
+// Uncheck Quiet Page in preview -> only Playback Custom replaced; Quiet Page untouched
+await page.uncheck('#ytc-imp-quiet');
+check('unchecking section updates apply count', (await page.locator('#ytc-import').textContent()) === 'Apply 1 checked setting');
 await page.locator('#ytc-import').click();
 await page.waitForTimeout(80);
-check('the first click asks for replace confirmation', (await page.locator('#ytc-import').textContent()) === 'Press again to replace all settings (2)');
-check('nothing imported yet', (await page.evaluate(() => window.__store['ytc.speed'])) === undefined);
-await page.locator('#ytc-import').click();
-await page.waitForTimeout(100);
 const store = await page.evaluate(() => window.__store);
-check('import applies valid keys and replaces old keys', store['ytc.speed'] === 2 && store['ytc.quietOn'] === true && store['ytc.theater'] === undefined);
-check('import skips invalid values', store['ytc.quality'] === undefined);
-check('import skips unknown keys', store['ytc.bogus'] === undefined && store['ytc.jumpOn'] === undefined);
-check('the export count refreshes after import', (await page.getByRole('button', { name: /^Copy settings JSON/ }).textContent()).includes('2 keys'));
-check(
-  'status names the applied count and the skipped keys',
-  (await page.locator('#ytc-panel .ytc-status').textContent()) ===
-    'Imported 2, skipped 3 unknown or invalid: quality, bogus, jumpOn.'
-);
+check('1-click apply replaces checked module and keeps unchecked module untouched',
+  store['ytc.speed'] === 2 && store['ytc.theater'] === undefined && store['ytc.quietComments'] === true);
+check('import skips invalid values and unknown keys',
+  store['ytc.quality'] === undefined && store['ytc.bogus'] === undefined);
 
-// Cross-import standalone Video Filter backup into Collection replaces only Video Filter keys
-await page.locator('#ytc-panel textarea').fill(
-  JSON.stringify({
+// Clear paste -> re-enables Select .json file button
+await page.click('#ytc-backup-paste-clear');
+check('clearing paste re-enables file button', !(await page.locator('#ytc-backup-file-btn').isDisabled()));
+
+// Select .json file (cross-import from standalone Video Filter) -> disables paste textarea
+await page.setInputFiles('#ytc-backup-file', {
+  name: 'vf-backup.json',
+  mimeType: 'application/json',
+  buffer: Buffer.from(JSON.stringify({
     script: 'youtube-video-filter',
     format: 1,
     settings: { on: true, global: { brightness: 115 } },
-  })
-);
-check('cross-import previews module-scoped replace', (await page.locator('#ytc-import').textContent()) === 'Replace Video Filter (2 settings)');
-await page.locator('#ytc-import').click();
+  })),
+});
+await page.waitForTimeout(80);
+check('loading a file disables paste textarea', await page.locator('#ytc-backup').isDisabled());
+check('file load renders cross-import preview', (await page.locator('#ytc-import').textContent()) === 'Apply 2 checked settings');
 await page.locator('#ytc-import').click();
 await page.waitForTimeout(80);
 const afterCross = await page.evaluate(() => window.__store);
-check('cross-import maps Video Filter keys and keeps other modules intact',
-  afterCross['ytc.videoFilterOn'] === true &&
-  afterCross['ytc.vfGlobal']?.brightness === 115 &&
-  afterCross['ytc.speed'] === 2);
+check('cross-import applies Video Filter and keeps other modules intact',
+  afterCross['ytc.videoFilterOn'] === true && afterCross['ytc.vfGlobal']?.brightness === 115 && afterCross['ytc.speed'] === 2);
 
-// Load JSON file populates textarea
-await page.setInputFiles('#ytc-backup-file', {
-  name: 'backup.json',
-  mimeType: 'application/json',
-  buffer: Buffer.from(JSON.stringify({ script: 'youtube-custom-collection', format: 1, settings: { speed: 1.25 } })),
-});
-await page.waitForTimeout(80);
-check('load JSON file populates textarea and enables import', (await page.locator('#ytc-import').textContent()) === 'Replace with 1 setting');
+// Clear file -> re-enables paste textarea
+await page.click('#ytc-backup-file-clear');
+check('clearing file re-enables paste textarea', !(await page.locator('#ytc-backup').isDisabled()));
 
-// Wrong script is rejected and button stays disabled
-await page.locator('#ytc-panel textarea').fill('{"script":"other-script","settings":{"speed":1.5}}');
-check('wrong script is reported and disables import',
-  (await page.locator('#ytc-panel .ytc-status').textContent()) === 'This export belongs to "other-script".' &&
-  (await page.locator('#ytc-import').isDisabled()));
+// Wrong script and broken JSON show inline errors without apply button
+await page.locator('#ytc-backup').fill('{"script":"other-script","settings":{"speed":1.5}}');
+check('wrong script is reported', (await page.locator('#ytc-panel .ytc-bk-err').textContent()) === 'This export belongs to "other-script".');
 
-await page.locator('#ytc-panel textarea').fill('{ not json');
-check('broken JSON is reported', (await page.locator('#ytc-panel .ytc-status').textContent()) === 'That is not valid JSON.');
+await page.locator('#ytc-backup').fill('{ not json');
+check('broken JSON is reported', (await page.locator('#ytc-panel .ytc-bk-err').textContent()) === 'That is not valid JSON.');
 
-await page.locator('#ytc-panel textarea').fill('{"script":"youtube-custom-collection"}');
-check('missing settings object is reported', (await page.locator('#ytc-panel .ytc-status').textContent()) === 'That JSON has no settings object.');
-
-// Fill valid JSON so import button is enabled for Tab test
-await page.locator('#ytc-panel textarea').fill('{"script":"youtube-custom-collection","settings":{"speed":1.5}}');
-await page.locator('#ytc-panel textarea').focus();
-await page.keyboard.press('Tab');
-check('Tab moves from the textarea to the import button', await page.evaluate(() => document.activeElement.id === 'ytc-import'));
-
+// Escape from non-empty textarea moves focus to Close, second Escape returns to Backup home, third closes
+await page.locator('#ytc-backup').focus();
 await page.keyboard.press('Escape');
-await page.waitForTimeout(50);
-check('Escape closes the panel', (await page.locator('#ytc-panel').count()) === 0);
+check('first Escape from non-empty textarea moves focus to Close', await page.evaluate(() => document.activeElement.classList.contains('ytc-close')));
+await page.keyboard.press('Escape');
+check('second Escape returns to Backup home', (await page.locator('#ytc-panel h2').textContent()) === 'Backup');
+await page.keyboard.press('Escape');
+check('third Escape closes the panel', (await page.locator('#ytc-panel').count()) === 0);
 
 await browser.close();
 server.close();
