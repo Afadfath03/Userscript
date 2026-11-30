@@ -44,7 +44,7 @@ await page.addScriptTag({ content: SCRIPT });
 await page.waitForTimeout(150);
 
 const menuNames = await page.evaluate(() => window.__menu.map((m) => m.name));
-check('menu has Settings, Video Bookmark, and Playlist Tools', menuNames.length === 3);
+check('menu has Settings, Video Bookmark, Playlist Tools, Reapply Settings, and Reapply Now', menuNames.length === 5);
 
 await page.evaluate(() => window.__menu[0].cb());
 await page.waitForTimeout(100);

@@ -77,7 +77,7 @@ check('People Mentioned shelf hidden by default', (await display('#people-shelf'
 check('Dismiss paused prompt clicks Yes by default', await page.evaluate(() => window.__yesClicked === true));
 
 // Open sub-section panel
-await page.evaluate(() => window.__menu[window.__menu.length - 1].cb());
+await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
 await page.waitForTimeout(60);
 const subs = await page.locator('#ytqp-panel .ytp-group button span:first-child').allTextContents();
 check('panel has 4 sub-sections (Playback, Feed & Cards, Watch & Channel, Sidebar)',

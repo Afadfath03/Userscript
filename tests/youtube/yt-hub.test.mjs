@@ -51,14 +51,14 @@ const openHub = () => page.evaluate(() => window.__menu[0].cb());
 const back = () => page.getByRole('button', { name: 'Back', exact: true }).click();
 
 const menu = await page.evaluate(() => window.__menu.map((m) => m.name));
-check('menu has Settings, Video Bookmark, and dynamic Playlist Tools',
-  menu.length === 3 && menu[0] === 'Settings' && menu[1] === 'Video Bookmark' && menu[2] === 'Playlist Tools');
+check('menu has Settings, Video Bookmark, Playlist Tools, Reapply Settings, and Reapply Now',
+  menu.length === 5 && menu[0] === 'Settings' && menu[1] === 'Video Bookmark' && menu[2] === 'Playlist Tools' && menu[3] === 'Reapply Settings' && menu[4] === 'Reapply Now');
 
 await openHub();
 await page.waitForTimeout(80);
 check('hub opens from its entry', (await title()) === 'YouTube: Custom Collection');
-check('hub lists 5 consolidated modules plus backup, diagnostics, reset and close', (await page.locator('#ytc-panel button').count()) === 9);
-check('hub rows carry chevrons', (await page.locator('#ytc-panel .ytc-chevron').count()) === 7);
+check('hub lists 5 consolidated modules plus backup, diagnostics, reapply, reset and close', (await page.locator('#ytc-panel button').count()) === 10);
+check('hub rows carry chevrons', (await page.locator('#ytc-panel .ytc-chevron').count()) === 8);
 
 await page.getByRole('button', { name: /Playback Custom/ }).click();
 await page.waitForTimeout(80);
