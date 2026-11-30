@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.4
+// @version      2.5
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -417,9 +417,64 @@
 #ytqp-panel .ytp-bk-ta:disabled{opacity:.45;cursor:not-allowed}
 #ytqp-panel .ytp-bk-hint{margin:0;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytqp-panel .ytp-bk-err{margin:0;font-size:12px;color:#e05a52}
+#ytqp-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
+#ytqp-panel .ytp-ra-banner{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.22));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
+#ytqp-panel .ytp-ra-banner.is-applied{border-color:rgba(43,166,64,.35);background:rgba(43,166,64,.12)}
+#ytqp-panel .ytp-ra-banner.is-disabled{border-color:rgba(62,166,255,.3);background:rgba(62,166,255,.1)}
+#ytqp-panel .ytp-ra-icon{width:18px;height:18px;margin-top:2px;flex:0 0 auto;color:var(--yt-spec-call-to-action,#3ea6ff)}
+#ytqp-panel .ytp-ra-banner.is-applied .ytp-ra-icon{color:#2ba640}
+html:not([dark]) #ytqp-panel .ytp-ra-banner.is-applied .ytp-ra-icon{color:#137333}
+#ytqp-panel .ytp-ra-btitle{margin:0;font-size:13.5px;font-weight:600;line-height:1.35}
+#ytqp-panel .ytp-ra-bmeta{margin:2px 0 0;font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums}
+#ytqp-panel .ytp-ra-sec{display:flex;flex-direction:column;gap:6px}
+#ytqp-panel .ytp-ra-label{margin:0;font-size:12.5px;font-weight:600;color:var(--yt-spec-text-secondary,#606060)}
+#ytqp-panel .ytp-ra-copy{margin:0;font-size:13px;line-height:1.5}
+#ytqp-panel .ytp-ra-card{border-radius:10px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2));overflow:hidden}
+#ytqp-panel .ytp-ra-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;font-size:13px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
+#ytqp-panel .ytp-ra-row:last-child{border-bottom:0}
+#ytqp-panel .ytp-ra-name{font-weight:500}
+#ytqp-panel .ytp-ra-val{font-size:12.5px;color:var(--yt-spec-text-secondary,#606060);text-align:right;font-variant-numeric:tabular-nums}
+#ytqp-panel .ytp-ra-empty{margin:0;padding:11px 12px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
+#ytqp-panel .ytp-ra-how{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+#ytqp-panel .ytp-ra-how li{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;line-height:1.48;color:var(--yt-spec-text-secondary,#606060)}
+#ytqp-panel .ytp-ra-how strong{color:var(--yt-spec-text-primary,inherit);font-weight:600}
+#ytqp-panel .ytp-ra-hicon{width:15px;height:15px;margin-top:2px;flex:0 0 auto;color:var(--yt-spec-text-secondary,#606060)}
+#ytqp-panel .ytp-ra-foot{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
+#ytqp-panel .ytp-ra-btn{width:auto;min-height:44px;padding:0 18px;border-radius:999px;font-size:13.5px;font-weight:600;justify-content:center;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.28));background:transparent;color:inherit}
+#ytqp-panel .ytp-ra-btn:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
+#ytqp-panel .ytp-ra-btn:active{background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.22))}
+#ytqp-panel .ytp-ra-btn.is-primary{min-width:120px;border:0;background:var(--yt-spec-call-to-action,#3ea6ff);color:var(--yt-spec-text-primary-inverse,#0f0f0f)}
+#ytqp-panel .ytp-ra-btn.is-primary:hover{opacity:.92}
+#ytqp-panel .ytp-ra-btn.is-primary:active{opacity:.82}
 `;
 
-  const state = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null };
+  const RA_FLOAT_CSS = `
+#ytqp-ra-float,#ytqp-ra-float *{box-sizing:border-box}
+#ytqp-ra-float{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:min(320px,calc(100vw - 24px));border-radius:12px;background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));box-shadow:0 12px 30px rgba(0,0,0,.44);font-family:Roboto,Arial,sans-serif;overflow:hidden;animation:ytqpRaPop 150ms cubic-bezier(.2,.8,.2,1)}
+@media (max-width:520px){#ytqp-ra-float{left:12px;right:12px;bottom:12px;width:auto}}
+@keyframes ytqpRaPop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#ytqp-ra-float{animation:none}}
+#ytqp-ra-float .ytp-raf-head{display:flex;align-items:center;gap:9px;padding:10px 10px 9px 12px;background:rgba(43,166,64,.12);border-bottom:1px solid rgba(43,166,64,.28)}
+#ytqp-ra-float .ytp-raf-head.is-disabled{background:rgba(62,166,255,.1);border-bottom-color:rgba(62,166,255,.28)}
+#ytqp-ra-float .ytp-raf-icon{width:16px;height:16px;flex:0 0 auto;color:#2ba640}
+html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
+#ytqp-ra-float .ytp-raf-head.is-disabled .ytp-raf-icon{color:var(--yt-spec-call-to-action,#3ea6ff)}
+#ytqp-ra-float .ytp-raf-text{flex:1 1 auto;min-width:0}
+#ytqp-ra-float .ytp-raf-title{margin:0;font-size:13px;font-weight:600;line-height:1.3}
+#ytqp-ra-float .ytp-raf-meta{margin:1px 0 0;font-size:11px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums}
+#ytqp-ra-float .ytp-raf-close{width:44px;height:44px;margin:-7px -6px -7px 0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+#ytqp-ra-float .ytp-raf-close:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14))}
+#ytqp-ra-float .ytp-raf-close:active{background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.24))}
+#ytqp-ra-float .ytp-raf-close:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#3ea6ff);outline-offset:-2px}
+#ytqp-ra-float .ytp-raf-list{padding:6px 12px 8px;display:flex;flex-direction:column}
+#ytqp-ra-float .ytp-raf-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
+#ytqp-ra-float .ytp-raf-row:last-child{border-bottom:0}
+#ytqp-ra-float .ytp-raf-name{font-weight:500}
+#ytqp-ra-float .ytp-raf-val{color:var(--yt-spec-text-secondary,#aaa);text-align:right;font-variant-numeric:tabular-nums}
+#ytqp-ra-float .ytp-raf-off{padding:5px 0 2px;font-size:11px;color:var(--yt-spec-text-secondary,#aaa)}
+`;
+
+  const state = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null, openedFrom: 'settings', reapplied: false, reappliedAt: '' };
 
   function closePanel() {
     state.resetArmed = false;
@@ -438,6 +493,7 @@
         return;
       }
       if (state.view === 'options') { state.view = 'sub'; render(); }
+      else if (state.view === 'reapply') { if (state.openedFrom === 'settings') { state.view = 'home'; render(); } else closePanel(); }
       else if (state.view === 'backup' && state.backupSub) { state.backupSub = null; render(); }
       else if (state.view === 'sub' || state.view === 'backup') { state.view = 'home'; state.backupSub = null; render(); }
       else closePanel();
@@ -574,6 +630,13 @@
         state.view = 'backup';
         render();
       }, { chevron: true }));
+      body.append(rowBtn('Reapply Settings', 'Checkpoint', () => {
+        state.view = 'reapply';
+        state.openedFrom = 'settings';
+        state.reapplied = false;
+        state.reappliedAt = '';
+        render();
+      }, { chevron: true }));
 
       const reset = rowBtn(
         state.resetArmed ? 'Click again to reset Quiet Page' : 'Reset Quiet Page',
@@ -601,6 +664,39 @@
       reset.className = state.resetArmed ? 'ytp-reset is-armed' : 'ytp-reset';
       body.append(reset);
       body.scrollTop = scrollTop;
+      return;
+    }
+
+    if (state.view === 'reapply') {
+      closeReapplyFloat();
+      const fromSettings = state.openedFrom === 'settings';
+      const applied = state.reapplied === true;
+      const snap = reapplySnapshot();
+      panel.append(header('Reapply Settings', fromSettings ? () => { state.view = 'home'; render(); } : null, fromSettings ? 'Quiet Page' : ''));
+      const rBody = document.createElement('div');
+      rBody.className = 'ytp-ra-body';
+      rBody.append(...buildReapplySections(snap, applied, state.reappliedAt));
+      const foot = document.createElement('div');
+      foot.className = 'ytp-ra-foot';
+      if (applied) {
+        const cBtn = document.createElement('button');
+        cBtn.type = 'button'; cBtn.className = 'ytp-ra-btn'; cBtn.textContent = 'Close';
+        cBtn.addEventListener('click', closePanel);
+        foot.append(cBtn);
+      }
+      const pBtn = document.createElement('button');
+      pBtn.type = 'button'; pBtn.className = 'ytp-ra-btn is-primary';
+      pBtn.textContent = applied ? 'Reapply again' : 'Reapply';
+      pBtn.addEventListener('click', () => {
+        apply();
+        drawMenu();
+        state.reapplied = true;
+        state.reappliedAt = raNowTime();
+        render();
+      });
+      foot.append(pBtn);
+      panel.append(rBody, foot);
+      pBtn.focus();
       return;
     }
 
@@ -856,12 +952,163 @@
     }
   }
 
-  function openPanel() {
-    if (document.getElementById('ytqp-backdrop')) return;
-    state.view = 'home';
+  const RA_SVG_NS = 'http://www.w3.org/2000/svg';
+  const RA_PATHS = {
+    sync: [
+      ['path', { d: 'M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round' }],
+      ['path', { d: 'M17.5 3.8v3.1h-3.1M6.5 20.2v-3.1h3.1', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+    ],
+    check: [
+      ['circle', { cx: '12', cy: '12', r: '9.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9' }],
+      ['path', { d: 'M8.2 12.3l2.5 2.5 5.1-5.4', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+    ],
+    info: [
+      ['circle', { cx: '12', cy: '12', r: '9.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9' }],
+      ['path', { d: 'M12 10.5v5.2M12 7.6h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }],
+    ],
+    shield: [
+      ['path', { d: 'M12 3.5l6.5 2.6v5.2c0 4.3-2.8 7.8-6.5 9.2-3.7-1.4-6.5-4.9-6.5-9.2V6.1L12 3.5z', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linejoin': 'round' }],
+    ],
+    reload: [
+      ['path', { d: 'M19 8a7.5 7.5 0 1 0 1.4 6.2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round' }],
+      ['path', { d: 'M19 4v4h-4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+    ],
+  };
+
+  function raSvg(kind, cls) {
+    const svg = document.createElementNS(RA_SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    if (cls) svg.setAttribute('class', cls);
+    for (const [tag, attrs] of RA_PATHS[kind] || []) {
+      const node = document.createElementNS(RA_SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      svg.append(node);
+    }
+    return svg;
+  }
+
+  function raNowTime() { return new Date().toTimeString().slice(0, 8); }
+
+  function reapplySnapshot() {
+    if (!enabled()) return { active: false, items: [] };
+    return { active: true, items: SUBSECTIONS.map((s) => [s.title, subSummary(s)]) };
+  }
+
+  function buildReapplySections(snap, applied, at) {
+    const banner = document.createElement('div');
+    banner.className = `ytp-ra-banner${!snap.active ? ' is-disabled' : (applied ? ' is-applied' : '')}`;
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+    const bText = document.createElement('div');
+    const bTitle = document.createElement('p');
+    bTitle.className = 'ytp-ra-btitle';
+    bTitle.textContent = !snap.active ? (applied ? 'Script is disabled' : 'Script is currently disabled') : (applied ? 'Settings applied on this tab' : 'Ready to reapply settings');
+    const bMeta = document.createElement('p');
+    bMeta.className = 'ytp-ra-bmeta';
+    bMeta.textContent = applied ? `Page: ${location.pathname} \u00b7 ${at}` : `Page: ${location.pathname} \u00b7 Click Reapply below to sync without reloading`;
+    bText.append(bTitle, bMeta);
+    banner.append(raSvg(!snap.active ? 'info' : (applied ? 'check' : 'sync'), 'ytp-ra-icon'), bText);
+
+    const secWhat = document.createElement('div'); secWhat.className = 'ytp-ra-sec';
+    const lWhat = document.createElement('h3'); lWhat.className = 'ytp-ra-label'; lWhat.textContent = 'Active on this page';
+    const card = document.createElement('div'); card.className = 'ytp-ra-card';
+    if (snap.active) {
+      for (const [name, val] of snap.items) {
+        const row = document.createElement('div'); row.className = 'ytp-ra-row';
+        const n = document.createElement('span'); n.className = 'ytp-ra-name'; n.textContent = name;
+        const v = document.createElement('span'); v.className = 'ytp-ra-val'; v.textContent = val;
+        row.append(n, v); card.append(row);
+      }
+    } else {
+      const empty = document.createElement('p'); empty.className = 'ytp-ra-empty'; empty.textContent = 'No active rules are enabled.';
+      card.append(empty);
+    }
+    secWhat.append(lWhat, card);
+
+    const secWhy = document.createElement('div'); secWhy.className = 'ytp-ra-sec';
+    const lWhy = document.createElement('h3'); lWhy.className = 'ytp-ra-label'; lWhy.textContent = 'Why settings can drift';
+    const pWhy = document.createElement('p'); pWhy.className = 'ytp-ra-copy';
+    pWhy.textContent = 'YouTube updates its page and video player dynamically without a full reload. Late player initialization, adaptive quality (ABR), or background-tab throttling can overwrite active script settings.';
+    secWhy.append(lWhy, pWhy);
+
+    const secHow = document.createElement('div'); secHow.className = 'ytp-ra-sec';
+    const lHow = document.createElement('h3'); lHow.className = 'ytp-ra-label'; lHow.textContent = 'How Reapply works';
+    const howList = document.createElement('ul'); howList.className = 'ytp-ra-how';
+    for (const [icon, lead, rest] of [
+      ['sync', 'Re-syncs in place: ', 'Re-runs active hooks, watchers, and one-shot guards without reloading the tab or interrupting video playback.'],
+      ['shield', 'Non-destructive: ', 'Never changes saved settings, bookmarks, video filter presets, or session counters.'],
+      ['reload', 'When to reload instead: ', 'If the script was never injected on this tab (its menu entry was missing), reload the tab once.'],
+    ]) {
+      const li = document.createElement('li');
+      const sp = document.createElement('span');
+      const st = document.createElement('strong'); st.textContent = lead;
+      sp.append(st, document.createTextNode(rest));
+      li.append(raSvg(icon, 'ytp-ra-hicon'), sp);
+      howList.append(li);
+    }
+    secHow.append(lHow, howList);
+    return [banner, secWhat, secWhy, secHow];
+  }
+
+  let raFloatTimer = 0;
+  function closeReapplyFloat() {
+    clearTimeout(raFloatTimer); raFloatTimer = 0;
+    document.removeEventListener('keydown', raFloatKey, true);
+    document.getElementById('ytqp-ra-float')?.remove();
+    document.getElementById('ytqp-ra-float-style')?.remove();
+  }
+  function raFloatKey(e) {
+    if (e.key !== 'Escape' || document.getElementById('ytqp-backdrop')) return;
+    closeReapplyFloat();
+  }
+  function openReapplyFloat() {
+    if (document.getElementById('ytqp-backdrop')) closePanel();
+    apply();
+    drawMenu();
+    closeReapplyFloat();
+    const style = document.createElement('style'); style.id = 'ytqp-ra-float-style'; style.textContent = RA_FLOAT_CSS; document.head.append(style);
+    const snap = reapplySnapshot();
+    const box = document.createElement('aside'); box.id = 'ytqp-ra-float'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite');
+    const head = document.createElement('div'); head.className = `ytp-raf-head${snap.active ? '' : ' is-disabled'}`;
+    const tw = document.createElement('div'); tw.className = 'ytp-raf-text';
+    const ti = document.createElement('p'); ti.className = 'ytp-raf-title'; ti.textContent = snap.active ? 'Settings applied' : 'Script is disabled';
+    const mt = document.createElement('p'); mt.className = 'ytp-raf-meta'; mt.textContent = `Page: ${location.pathname} \u00b7 ${raNowTime()}`;
+    tw.append(ti, mt);
+    const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'ytp-raf-close'; cb.setAttribute('aria-label', 'Close'); cb.textContent = '\u00d7';
+    cb.addEventListener('click', closeReapplyFloat);
+    head.append(raSvg(snap.active ? 'check' : 'info', 'ytp-raf-icon'), tw, cb);
+    const list = document.createElement('div'); list.className = 'ytp-raf-list';
+    if (snap.active) {
+      for (const [name, val] of snap.items) {
+        const row = document.createElement('div'); row.className = 'ytp-raf-row';
+        const n = document.createElement('span'); n.className = 'ytp-raf-name'; n.textContent = name;
+        const v = document.createElement('span'); v.className = 'ytp-raf-val'; v.textContent = val;
+        row.append(n, v); list.append(row);
+      }
+    } else {
+      const off = document.createElement('div'); off.className = 'ytp-raf-off'; off.textContent = 'No active rules were applied because this script is turned off.';
+      list.append(off);
+    }
+    const startDismiss = () => { clearTimeout(raFloatTimer); raFloatTimer = setTimeout(closeReapplyFloat, 4000); };
+    box.addEventListener('mouseenter', () => clearTimeout(raFloatTimer));
+    box.addEventListener('mouseleave', startDismiss);
+    box.append(head, list);
+    document.body.append(box);
+    document.addEventListener('keydown', raFloatKey, true);
+    startDismiss();
+  }
+
+  function openPanel(initialView = 'home', openedFrom = 'settings') {
+    if (document.getElementById('ytqp-backdrop')) closePanel();
+    closeReapplyFloat();
+    state.view = initialView;
     state.sub = null;
     state.rowKey = null;
     state.resetArmed = false;
+    state.openedFrom = openedFrom;
+    state.reapplied = false;
+    state.reappliedAt = '';
     const style = document.createElement('style');
     style.id = 'ytqp-style';
     style.textContent = PANEL_CSS;
@@ -883,15 +1130,20 @@
     document.body.append(backdrop);
     document.addEventListener('keydown', onKey, true);
     render();
-    panel.querySelector('.ytp-body button:not(:disabled)')?.focus();
+    panel.querySelector('.ytp-body button:not(:disabled), .ytp-ra-btn.is-primary')?.focus();
   }
 
-  let menuId = null;
+  let menuIds = [];
   function drawMenu() {
     if (typeof GM_registerMenuCommand !== 'function') return;
-    if (menuId !== null && typeof GM_unregisterMenuCommand === 'function') GM_unregisterMenuCommand(menuId);
-    const active = ALL_ROWS.filter(isRowActive).length;
-    menuId = GM_registerMenuCommand('Settings', openPanel);
+    if (typeof GM_unregisterMenuCommand === 'function') {
+      for (const id of menuIds) GM_unregisterMenuCommand(id);
+    }
+    menuIds = [
+      GM_registerMenuCommand('Settings', () => openPanel('home', 'settings')),
+      GM_registerMenuCommand('Reapply Settings', () => openPanel('reapply', 'menu')),
+      GM_registerMenuCommand('Reapply Now', () => openReapplyFloat()),
+    ];
   }
 
   apply();

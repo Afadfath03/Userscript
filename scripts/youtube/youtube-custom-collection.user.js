@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.11
+// @version      5.12
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -884,7 +884,65 @@
 #ytc-panel .ytc-bm-fbtns{display:flex;gap:8px;margin-top:4px}
 #ytc-panel .ytc-bm-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:19px;font-size:13px;font-weight:500;justify-content:center;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
 #ytc-panel .ytc-bm-btn.is-primary{background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f}
+#ytc-panel.ytc-ra-mode{display:flex;flex-direction:column;height:min(82dvh,620px);overflow:hidden;padding:0}
+#ytc-panel.ytc-ra-mode .ytc-head{flex:0 0 auto;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
+#ytc-panel .ytc-ra-body{flex:1 1 auto;overflow-y:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
+#ytc-panel .ytc-ra-banner{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.22));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
+#ytc-panel .ytc-ra-banner.is-applied{border-color:rgba(43,166,64,.35);background:rgba(43,166,64,.12)}
+#ytc-panel .ytc-ra-banner.is-disabled{border-color:rgba(62,166,255,.3);background:rgba(62,166,255,.1)}
+#ytc-panel .ytc-ra-icon{width:18px;height:18px;margin-top:2px;flex:0 0 auto;color:var(--yt-spec-call-to-action,#3ea6ff)}
+#ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#2ba640}
+html:not([dark]) #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#137333}
+#ytc-panel .ytc-ra-btitle{margin:0;font-size:13.5px;font-weight:600;line-height:1.35}
+#ytc-panel .ytc-ra-bmeta{margin:2px 0 0;font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums}
+#ytc-panel .ytc-ra-sec{display:flex;flex-direction:column;gap:6px}
+#ytc-panel .ytc-ra-label{margin:0;font-size:12.5px;font-weight:600;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-ra-copy{margin:0;font-size:13px;line-height:1.5}
+#ytc-panel .ytc-ra-card{border-radius:10px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2));overflow:hidden}
+#ytc-panel .ytc-ra-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;font-size:13px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
+#ytc-panel .ytc-ra-row:last-child{border-bottom:0}
+#ytc-panel .ytc-ra-name{font-weight:500}
+#ytc-panel .ytc-ra-val{font-size:12.5px;color:var(--yt-spec-text-secondary,#606060);text-align:right;font-variant-numeric:tabular-nums}
+#ytc-panel .ytc-ra-off{padding:7px 12px;font-size:12px;color:var(--yt-spec-text-secondary,#606060);background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
+#ytc-panel .ytc-ra-empty{margin:0;padding:11px 12px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-ra-how{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+#ytc-panel .ytc-ra-how li{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;line-height:1.48;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-ra-how strong{color:var(--yt-spec-text-primary,inherit);font-weight:600}
+#ytc-panel .ytc-ra-hicon{width:15px;height:15px;margin-top:2px;flex:0 0 auto;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-ra-foot{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
+#ytc-panel .ytc-ra-btn{width:auto;min-height:44px;padding:0 18px;border-radius:999px;font-size:13.5px;font-weight:600;justify-content:center;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.28));background:transparent;color:inherit}
+#ytc-panel .ytc-ra-btn:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
+#ytc-panel .ytc-ra-btn:active{background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.22))}
+#ytc-panel .ytc-ra-btn.is-primary{min-width:120px;border:0;background:var(--yt-spec-call-to-action,#3ea6ff);color:var(--yt-spec-text-primary-inverse,#0f0f0f)}
+#ytc-panel .ytc-ra-btn.is-primary:hover{opacity:.92}
+#ytc-panel .ytc-ra-btn.is-primary:active{opacity:.82}
 @media (prefers-reduced-motion:reduce){#ytc-panel .ytc-switch,#ytc-panel .ytc-switch::after{transition:none}}
+`;
+
+  const REAPPLY_FLOAT_CSS = `
+#ytc-ra-float,#ytc-ra-float *{box-sizing:border-box}
+#ytc-ra-float{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:min(320px,calc(100vw - 24px));border-radius:12px;background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));box-shadow:0 12px 30px rgba(0,0,0,.44);font-family:Roboto,Arial,sans-serif;overflow:hidden;animation:ytcRaPop 150ms cubic-bezier(.2,.8,.2,1)}
+@media (max-width:520px){#ytc-ra-float{left:12px;right:12px;bottom:12px;width:auto}}
+@keyframes ytcRaPop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#ytc-ra-float{animation:none}}
+#ytc-ra-float .ytc-raf-head{display:flex;align-items:center;gap:9px;padding:10px 10px 9px 12px;background:rgba(43,166,64,.12);border-bottom:1px solid rgba(43,166,64,.28)}
+#ytc-ra-float .ytc-raf-head.is-disabled{background:rgba(62,166,255,.1);border-bottom-color:rgba(62,166,255,.28)}
+#ytc-ra-float .ytc-raf-icon{width:16px;height:16px;flex:0 0 auto;color:#2ba640}
+html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
+#ytc-ra-float .ytc-raf-head.is-disabled .ytc-raf-icon{color:var(--yt-spec-call-to-action,#3ea6ff)}
+#ytc-ra-float .ytc-raf-text{flex:1 1 auto;min-width:0}
+#ytc-ra-float .ytc-raf-title{margin:0;font-size:13px;font-weight:600;line-height:1.3}
+#ytc-ra-float .ytc-raf-meta{margin:1px 0 0;font-size:11px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums}
+#ytc-ra-float .ytc-raf-close{width:44px;height:44px;margin:-7px -6px -7px 0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+#ytc-ra-float .ytc-raf-close:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14))}
+#ytc-ra-float .ytc-raf-close:active{background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.24))}
+#ytc-ra-float .ytc-raf-close:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#3ea6ff);outline-offset:-2px}
+#ytc-ra-float .ytc-raf-list{padding:6px 12px 8px;display:flex;flex-direction:column}
+#ytc-ra-float .ytc-raf-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
+#ytc-ra-float .ytc-raf-row:last-child{border-bottom:0}
+#ytc-ra-float .ytc-raf-name{font-weight:500}
+#ytc-ra-float .ytc-raf-val{color:var(--yt-spec-text-secondary,#aaa);text-align:right;font-variant-numeric:tabular-nums}
+#ytc-ra-float .ytc-raf-off{padding:5px 0 2px;font-size:11px;color:var(--yt-spec-text-secondary,#aaa)}
 `;
 
   let panelState = null;
@@ -951,6 +1009,14 @@
       if (panelState && panelState.view === 'backup' && panelState.sub) {
         panelState.sub = null;
         render();
+        return;
+      }
+      if (panelState && panelState.view === 'reapply') {
+        if (panelState.openedFrom === 'settings') {
+          backToHub();
+          return;
+        }
+        closePanel();
         return;
       }
       if (panelState && panelState.view === 'sub') {
@@ -1079,8 +1145,13 @@
     const panel = document.getElementById('ytc-panel');
     if (!panel || !panelState) return;
     panel.classList.toggle('ytc-bm-mode', panelState.view === 'list');
+    panel.classList.toggle('ytc-ra-mode', panelState.view === 'reapply');
     if (panelState.view === 'hub') {
       renderHub(panel);
+      return;
+    }
+    if (panelState.view === 'reapply') {
+      renderReapply(panel);
       return;
     }
     if (panelState.view === 'diagnostics') {
@@ -2277,7 +2348,10 @@
       hookVideo();
       startSync();
     });
-    document.addEventListener('ytc-change', startSync);
+    document.addEventListener('ytc-change', () => {
+      hookVideo();
+      startSync();
+    });
     hookVideo();
     startSync();
   }
@@ -9367,6 +9441,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
   document.addEventListener('ytc-change', () => {
     if (!isTop) return;
+    vfObservedPlayer = null;
     vfLive.dirty = false;
     vfLoadCurrent();
     vfRefreshAll();
@@ -9446,9 +9521,15 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     for (const [label, value, view] of [
       ['Backup', 'JSON', 'backup'],
       ['Diagnostics', version(), 'diagnostics'],
+      ['Reapply Settings', 'Checkpoint', 'reapply'],
     ]) {
       const button = settingRow(label, value, () => {
         panelState.view = view;
+        if (view === 'reapply') {
+          panelState.openedFrom = 'settings';
+          panelState.reapplied = false;
+          panelState.reappliedAt = '';
+        }
         render();
       });
       button.append(chevron());
@@ -9538,6 +9619,285 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     copy.focus();
   }
 
+  // ---------- reapply settings ----------
+
+  const RA_SVG_NS = 'http://www.w3.org/2000/svg';
+  const RA_PATHS = {
+    sync: [
+      ['path', { d: 'M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round' }],
+      ['path', { d: 'M17.5 3.8v3.1h-3.1M6.5 20.2v-3.1h3.1', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+    ],
+    check: [
+      ['circle', { cx: '12', cy: '12', r: '9.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9' }],
+      ['path', { d: 'M8.2 12.3l2.5 2.5 5.1-5.4', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+    ],
+    info: [
+      ['circle', { cx: '12', cy: '12', r: '9.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9' }],
+      ['path', { d: 'M12 10.5v5.2M12 7.6h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }],
+    ],
+    shield: [
+      ['path', { d: 'M12 3.5l6.5 2.6v5.2c0 4.3-2.8 7.8-6.5 9.2-3.7-1.4-6.5-4.9-6.5-9.2V6.1L12 3.5z', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linejoin': 'round' }],
+    ],
+    reload: [
+      ['path', { d: 'M19 8a7.5 7.5 0 1 0 1.4 6.2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round' }],
+      ['path', { d: 'M19 4v4h-4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+    ],
+  };
+
+  function raSvg(kind, cls) {
+    const svg = document.createElementNS(RA_SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    if (cls) svg.setAttribute('class', cls);
+    for (const [tag, attrs] of RA_PATHS[kind] || []) {
+      const node = document.createElementNS(RA_SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      svg.append(node);
+    }
+    return svg;
+  }
+
+  function raNowTime() {
+    return new Date().toTimeString().slice(0, 8);
+  }
+
+  function reapplySnapshot() {
+    const ordered = [...FEATURES].sort((a, b) => a.short.localeCompare(b.short, 'en', { sensitivity: 'base' }));
+    const active = [];
+    const off = [];
+    for (const feature of ordered) {
+      if (isOn(feature)) active.push([feature.short, featureSummary(feature)]);
+      else off.push(feature.short);
+    }
+    const offNote = off.length
+      ? `${off.length} module${off.length === 1 ? '' : 's'} off (${off.join(', ')})`
+      : '';
+    return { active: active.length > 0, items: active, offNote };
+  }
+
+  function reapplyAll() {
+    notifyChange();
+    syncPlayButtons();
+    backfillCurrentMeta();
+  }
+
+  let raFloatTimer = 0;
+
+  function closeReapplyFloat() {
+    clearTimeout(raFloatTimer);
+    raFloatTimer = 0;
+    document.removeEventListener('keydown', raFloatKey, true);
+    document.getElementById('ytc-ra-float')?.remove();
+    document.getElementById('ytc-ra-float-style')?.remove();
+  }
+
+  function raFloatKey(e) {
+    if (e.key !== 'Escape' || document.getElementById('ytc-backdrop') || document.getElementById('ytc-dialog')) return;
+    closeReapplyFloat();
+  }
+
+  function openReapplyFloat() {
+    if (document.getElementById('ytc-backdrop')) closePanel();
+    reapplyAll();
+    closeReapplyFloat();
+
+    const style = document.createElement('style');
+    style.id = 'ytc-ra-float-style';
+    style.textContent = REAPPLY_FLOAT_CSS;
+    document.head.append(style);
+
+    const snap = reapplySnapshot();
+    const box = document.createElement('aside');
+    box.id = 'ytc-ra-float';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+
+    const head = document.createElement('div');
+    head.className = `ytc-raf-head${snap.active ? '' : ' is-disabled'}`;
+    const textWrap = document.createElement('div');
+    textWrap.className = 'ytc-raf-text';
+    const title = document.createElement('p');
+    title.className = 'ytc-raf-title';
+    title.textContent = snap.active ? 'Settings applied' : 'Script is disabled';
+    const meta = document.createElement('p');
+    meta.className = 'ytc-raf-meta';
+    meta.textContent = `Page: ${location.pathname} \u00b7 ${raNowTime()}`;
+    textWrap.append(title, meta);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'ytc-raf-close';
+    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.textContent = '\u00d7';
+    closeBtn.addEventListener('click', closeReapplyFloat);
+    head.append(raSvg(snap.active ? 'check' : 'info', 'ytc-raf-icon'), textWrap, closeBtn);
+
+    const list = document.createElement('div');
+    list.className = 'ytc-raf-list';
+    if (snap.active) {
+      for (const [name, val] of snap.items) {
+        const row = document.createElement('div');
+        row.className = 'ytc-raf-row';
+        const n = document.createElement('span');
+        n.className = 'ytc-raf-name';
+        n.textContent = name;
+        const v = document.createElement('span');
+        v.className = 'ytc-raf-val';
+        v.textContent = val;
+        row.append(n, v);
+        list.append(row);
+      }
+      if (snap.offNote) {
+        const off = document.createElement('div');
+        off.className = 'ytc-raf-off';
+        off.textContent = snap.offNote;
+        list.append(off);
+      }
+    } else {
+      const off = document.createElement('div');
+      off.className = 'ytc-raf-off';
+      off.textContent = 'No active rules were applied because all modules are turned off.';
+      list.append(off);
+    }
+
+    const startDismiss = () => {
+      clearTimeout(raFloatTimer);
+      raFloatTimer = setTimeout(closeReapplyFloat, 4000);
+    };
+    box.addEventListener('mouseenter', () => clearTimeout(raFloatTimer));
+    box.addEventListener('mouseleave', startDismiss);
+
+    box.append(head, list);
+    document.body.append(box);
+    document.addEventListener('keydown', raFloatKey, true);
+    startDismiss();
+  }
+
+  function renderReapply(panel) {
+    closeReapplyFloat();
+    panel.textContent = '';
+    const fromSettings = panelState.openedFrom === 'settings';
+    const applied = panelState.reapplied === true;
+    const snap = reapplySnapshot();
+
+    const bar = panelHeader('Reapply Settings', fromSettings ? backToHub : null, fromSettings ? 'Custom Collection' : '');
+    panel.setAttribute('aria-label', 'Reapply Settings');
+
+    const body = document.createElement('div');
+    body.className = 'ytc-ra-body';
+
+    const banner = document.createElement('div');
+    banner.className = `ytc-ra-banner${!snap.active ? ' is-disabled' : (applied ? ' is-applied' : '')}`;
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+    const bText = document.createElement('div');
+    const bTitle = document.createElement('p');
+    bTitle.className = 'ytc-ra-btitle';
+    bTitle.textContent = !snap.active
+      ? (applied ? 'Script is disabled' : 'Script is currently disabled')
+      : (applied ? 'Settings applied on this tab' : 'Ready to reapply settings');
+    const bMeta = document.createElement('p');
+    bMeta.className = 'ytc-ra-bmeta';
+    bMeta.textContent = applied
+      ? `Page: ${location.pathname} \u00b7 ${panelState.reappliedAt}`
+      : `Page: ${location.pathname} \u00b7 Click Reapply below to sync without reloading`;
+    bText.append(bTitle, bMeta);
+    banner.append(raSvg(!snap.active ? 'info' : (applied ? 'check' : 'sync'), 'ytc-ra-icon'), bText);
+
+    const secWhat = document.createElement('div');
+    secWhat.className = 'ytc-ra-sec';
+    const lWhat = document.createElement('h3');
+    lWhat.className = 'ytc-ra-label';
+    lWhat.textContent = 'Active on this page';
+    const card = document.createElement('div');
+    card.className = 'ytc-ra-card';
+    if (snap.active) {
+      for (const [name, val] of snap.items) {
+        const row = document.createElement('div');
+        row.className = 'ytc-ra-row';
+        const n = document.createElement('span');
+        n.className = 'ytc-ra-name';
+        n.textContent = name;
+        const v = document.createElement('span');
+        v.className = 'ytc-ra-val';
+        v.textContent = val;
+        row.append(n, v);
+        card.append(row);
+      }
+      if (snap.offNote) {
+        const off = document.createElement('div');
+        off.className = 'ytc-ra-off';
+        off.textContent = snap.offNote;
+        card.append(off);
+      }
+    } else {
+      const empty = document.createElement('p');
+      empty.className = 'ytc-ra-empty';
+      empty.textContent = 'No active rules are enabled.';
+      card.append(empty);
+    }
+    secWhat.append(lWhat, card);
+
+    const secWhy = document.createElement('div');
+    secWhy.className = 'ytc-ra-sec';
+    const lWhy = document.createElement('h3');
+    lWhy.className = 'ytc-ra-label';
+    lWhy.textContent = 'Why settings can drift';
+    const pWhy = document.createElement('p');
+    pWhy.className = 'ytc-ra-copy';
+    pWhy.textContent = 'YouTube updates its page and video player dynamically without a full reload. Late player initialization, adaptive quality (ABR), or background-tab throttling can overwrite active script settings.';
+    secWhy.append(lWhy, pWhy);
+
+    const secHow = document.createElement('div');
+    secHow.className = 'ytc-ra-sec';
+    const lHow = document.createElement('h3');
+    lHow.className = 'ytc-ra-label';
+    lHow.textContent = 'How Reapply works';
+    const howList = document.createElement('ul');
+    howList.className = 'ytc-ra-how';
+    for (const [icon, lead, rest] of [
+      ['sync', 'Re-syncs in place: ', 'Re-runs active hooks, watchers, and one-shot guards without reloading the tab or interrupting video playback.'],
+      ['shield', 'Non-destructive: ', 'Never changes saved settings, bookmarks, video filter presets, or session counters.'],
+      ['reload', 'When to reload instead: ', 'If the script was never injected on this tab (its menu entry was missing), reload the tab once.'],
+    ]) {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = lead;
+      span.append(strong, document.createTextNode(rest));
+      li.append(raSvg(icon, 'ytc-ra-hicon'), span);
+      howList.append(li);
+    }
+    secHow.append(lHow, howList);
+
+    body.append(banner, secWhat, secWhy, secHow);
+
+    const foot = document.createElement('div');
+    foot.className = 'ytc-ra-foot';
+    if (applied) {
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'ytc-ra-btn';
+      closeBtn.textContent = 'Close';
+      closeBtn.addEventListener('click', closePanel);
+      foot.append(closeBtn);
+    }
+    const primary = document.createElement('button');
+    primary.type = 'button';
+    primary.className = 'ytc-ra-btn is-primary';
+    primary.textContent = applied ? 'Reapply again' : 'Reapply';
+    primary.addEventListener('click', () => {
+      reapplyAll();
+      panelState.reapplied = true;
+      panelState.reappliedAt = raNowTime();
+      render();
+    });
+    foot.append(primary);
+
+    panel.append(bar, body, foot);
+    primary.focus();
+  }
+
   // ---------- menu ----------
 
   const menuIds = [];
@@ -9571,6 +9931,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       const plTools = GM_registerMenuCommand(playlist.label, playlist.action);
       if (plTools !== undefined && plTools !== null) menuIds.push(plTools);
     }
+    const raSettings = GM_registerMenuCommand('Reapply Settings', () => openPanel('hub', 'reapply', { openedFrom: 'menu' }));
+    if (raSettings !== undefined && raSettings !== null) menuIds.push(raSettings);
+    const raNow = GM_registerMenuCommand('Reapply Now', () => openReapplyFloat());
+    if (raNow !== undefined && raNow !== null) menuIds.push(raNow);
   }
 
   document.addEventListener('ytc-change', drawMenu);
