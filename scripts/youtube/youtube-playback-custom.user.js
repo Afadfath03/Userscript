@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.6
-// @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, and video bookmarks in one YouTube script
+// @version      2.7
+// @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
 // @supportURL   https://github.com/Afadfath03/Userscript/issues
@@ -50,6 +50,7 @@
   ];
   const DELAYS = [[0, '0s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s']];
   const LIMITS = [[0, 'Off'], [3, '3'], [5, '5'], [10, '10'], [20, '20']];
+  const STALL_TIMEOUTS = [[3, '3s'], [5, '5s'], [8, '8s'], [10, '10s'], [15, '15s'], [20, '20s']];
 
   const get = (key, fallback) => {
     const v = GM_getValue(`ytpc.${key}`, fallback);
@@ -562,6 +563,311 @@
     true
   );
 
+  // ---------- buffer & recovery ----------
+
+  const BUF_CSS = `
+#ytpc-buf-refresh{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}
+#ytpc-buf-refresh:hover{opacity:1}
+#ytpc-buf-refresh:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-3px;opacity:1}
+#ytpc-buf-refresh svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytpc-buf-refresh.is-spinning svg{animation:ytpcBufSpin 520ms ease-in-out}
+@keyframes ytpcBufSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+#ytpc-buf-float{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:min(320px,calc(100vw - 24px));border-radius:12px;background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));box-shadow:0 12px 30px rgba(0,0,0,.44);font-family:Roboto,Arial,sans-serif;overflow:hidden;animation:ytpcBufPop 150ms cubic-bezier(.2,.8,.2,1)}
+@media (max-width:520px){#ytpc-buf-float{left:12px;right:12px;bottom:12px;width:auto}}
+@keyframes ytpcBufPop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#ytpc-buf-refresh.is-spinning svg,#ytpc-buf-float{animation:none}}
+#ytpc-buf-float .ytp-bf-head{display:flex;align-items:center;gap:9px;padding:10px 10px 10px 12px;background:rgba(43,166,64,.12);border-bottom:1px solid rgba(43,166,64,.28)}
+#ytpc-buf-float.is-warn .ytp-bf-head{background:rgba(250,204,21,.12);border-bottom-color:rgba(250,204,21,.28)}
+#ytpc-buf-float .ytp-bf-icon{width:16px;height:16px;flex:0 0 auto;color:#2ba640}
+html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
+#ytpc-buf-float.is-warn .ytp-bf-icon{color:#eab308}
+#ytpc-buf-float .ytp-bf-text{flex:1 1 auto;min-width:0}
+#ytpc-buf-float .ytp-bf-title{margin:0;font-size:13px;font-weight:600;line-height:1.3}
+#ytpc-buf-float .ytp-bf-meta{margin:2px 0 0;font-size:11.5px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytpc-buf-float .ytp-bf-close{width:44px;height:44px;margin:-7px -6px -7px 0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+#ytpc-buf-float .ytp-bf-close:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14))}
+#ytpc-buf-float .ytp-bf-close:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#3ea6ff);outline-offset:-2px}`;
+
+  let bufCooldownUntil = 0;
+  let bufRetries = 0;
+  let bufStallTimer = 0;
+  let bufNetTimer = 0;
+  let bufLastTime = -1;
+  let bufStableBase = -1;
+  let bufVideoEl = null;
+  let bufFloatTimer = 0;
+
+  function ensureBufStyle() {
+    if (document.getElementById('ytpc-buf-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ytpc-buf-style';
+    style.textContent = BUF_CSS;
+    document.head.append(style);
+  }
+
+  function makeBufSvg(cls) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    if (cls) svg.setAttribute('class', cls);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M21 12a9 9 0 1 1-2.64-6.36');
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('points', '21 3 21 9 15 9');
+    svg.append(path, poly);
+    return svg;
+  }
+
+  function formatBufClock(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+  }
+
+  function isLiveStream(el) {
+    if (!el) return false;
+    try {
+      if (typeof el.getVideoData === 'function' && el.getVideoData()?.isLive === true) return true;
+    } catch {}
+    return Boolean(el.querySelector('.ytp-live'));
+  }
+
+  function closeBufferFloat() {
+    clearTimeout(bufFloatTimer);
+    bufFloatTimer = 0;
+    document.getElementById('ytpc-buf-float')?.remove();
+  }
+
+  function scheduleBufferFloatHide() {
+    clearTimeout(bufFloatTimer);
+    bufFloatTimer = setTimeout(closeBufferFloat, 4000);
+  }
+
+  function showBufferFloat(title, meta, warn = false) {
+    ensureBufStyle();
+    let card = document.getElementById('ytpc-buf-float');
+    if (!card) {
+      card = document.createElement('div');
+      card.id = 'ytpc-buf-float';
+      card.setAttribute('role', 'region');
+      card.setAttribute('aria-label', 'Video Buffer Recovery');
+      card.addEventListener('mouseenter', () => { clearTimeout(bufFloatTimer); bufFloatTimer = 0; });
+      card.addEventListener('mouseleave', () => { if (card.isConnected) scheduleBufferFloatHide(); });
+      document.body.append(card);
+    }
+    card.classList.toggle('is-warn', Boolean(warn));
+    card.textContent = '';
+
+    const head = document.createElement('div');
+    head.className = 'ytp-bf-head';
+    head.setAttribute('role', 'status');
+    head.setAttribute('aria-live', 'polite');
+
+    const icon = makeBufSvg('ytp-bf-icon');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2.2');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+
+    const text = document.createElement('div');
+    text.className = 'ytp-bf-text';
+    const h = document.createElement('p');
+    h.className = 'ytp-bf-title';
+    h.textContent = title;
+    const m = document.createElement('p');
+    m.className = 'ytp-bf-meta';
+    m.textContent = meta;
+    text.append(h, m);
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'ytp-bf-close';
+    close.setAttribute('aria-label', 'Close notification');
+    close.textContent = '\u00d7';
+    close.addEventListener('click', closeBufferFloat);
+
+    head.append(icon, text, close);
+    card.append(head);
+    scheduleBufferFloatHide();
+  }
+
+  function clearBufferTimers() {
+    clearTimeout(bufStallTimer);
+    bufStallTimer = 0;
+    clearTimeout(bufNetTimer);
+    bufNetTimer = 0;
+  }
+
+  function resetBufferState() {
+    clearBufferTimers();
+    bufRetries = 0;
+    bufLastTime = -1;
+    bufStableBase = -1;
+  }
+
+  function refreshVideoStream(reason) {
+    const isAuto = reason !== 'manual';
+    if (!enabled()) return false;
+    const videoId = videoIdFromUrl();
+    const el = playerEl();
+    const video = currentVideo();
+    if (!videoId || !el || !video) {
+      if (!isAuto) showBufferFloat('Refresh unavailable', 'Open a YouTube watch page first', true);
+      return false;
+    }
+    if (el.classList.contains('ad-showing')) {
+      if (!isAuto) showBufferFloat('Refresh skipped', 'Advertisement is playing', true);
+      return false;
+    }
+    if (isLiveStream(el)) {
+      if (!isAuto) showBufferFloat('Refresh skipped', 'Not available on live streams', true);
+      return false;
+    }
+    if (isAuto) {
+      if (!flag('bufferAuto', false)) return false;
+      if (video.paused || video.ended) return false;
+      if (navigator.onLine === false) return false;
+      const now = Date.now();
+      if (now < bufCooldownUntil) return false;
+      if (bufRetries >= 3) return false;
+      bufRetries += 1;
+      bufCooldownUntil = now + 15000;
+    } else {
+      bufRetries = 0;
+    }
+
+    clearTimeout(bufStallTimer);
+    bufStallTimer = 0;
+    const rawTime = Number.isFinite(video.currentTime) && video.currentTime > 0
+      ? video.currentTime
+      : (typeof el.getCurrentTime === 'function' ? el.getCurrentTime() : 0);
+    const time = Math.max(0, Math.floor(rawTime || 0));
+    const wasPaused = Boolean(video.paused);
+
+    if (!wasPaused && typeof el.loadVideoById === 'function') {
+      el.loadVideoById({ videoId, startSeconds: time });
+    } else if (wasPaused && typeof el.cueVideoById === 'function') {
+      el.cueVideoById({ videoId, startSeconds: time });
+    } else {
+      try { video.currentTime = time; } catch {}
+      if (!wasPaused) video.play?.().catch?.(() => {});
+    }
+
+    const btn = document.getElementById('ytpc-buf-refresh');
+    if (btn) {
+      btn.classList.remove('is-spinning');
+      void btn.offsetWidth;
+      btn.classList.add('is-spinning');
+    }
+
+    startQualityWatchdog();
+    startPlaybackSync();
+
+    const ts = formatBufClock(time);
+    showBufferFloat('Stream refreshed', `${ts} \u00b7 ${reason}`);
+    return true;
+  }
+
+  function startStallTimer() {
+    if (!flag('bufferAuto', false) || !videoIdFromUrl()) return;
+    const video = currentVideo();
+    if (!video || video.paused || video.ended) return;
+    if (bufStallTimer) return;
+    const sec = choice('bufferStallSec', STALL_TIMEOUTS, 5);
+    bufStallTimer = setTimeout(() => {
+      bufStallTimer = 0;
+      refreshVideoStream('stall');
+    }, sec * 1000);
+  }
+
+  function cancelStallTimer() {
+    clearTimeout(bufStallTimer);
+    bufStallTimer = 0;
+  }
+
+  function onBufTimeUpdate() {
+    const video = currentVideo();
+    if (!video) return;
+    const t = video.currentTime || 0;
+    if (bufLastTime >= 0 && t - bufLastTime >= 0.25) {
+      cancelStallTimer();
+      if (bufStableBase < 0) bufStableBase = t;
+      else if (t - bufStableBase >= 5) {
+        bufRetries = 0;
+        bufStableBase = t;
+      }
+    } else if (bufLastTime < 0 || t < bufLastTime) {
+      bufStableBase = t;
+    }
+    bufLastTime = t;
+  }
+
+  function hookBufferVideo() {
+    const video = currentVideo();
+    if (!video || video === bufVideoEl) return;
+    if (bufVideoEl) {
+      bufVideoEl.removeEventListener('waiting', startStallTimer);
+      bufVideoEl.removeEventListener('stalled', startStallTimer);
+      bufVideoEl.removeEventListener('playing', cancelStallTimer);
+      bufVideoEl.removeEventListener('canplay', cancelStallTimer);
+      bufVideoEl.removeEventListener('pause', cancelStallTimer);
+      bufVideoEl.removeEventListener('ended', cancelStallTimer);
+      bufVideoEl.removeEventListener('timeupdate', onBufTimeUpdate);
+    }
+    bufVideoEl = video;
+    video.addEventListener('waiting', startStallTimer);
+    video.addEventListener('stalled', startStallTimer);
+    video.addEventListener('playing', cancelStallTimer);
+    video.addEventListener('canplay', cancelStallTimer);
+    video.addEventListener('pause', cancelStallTimer);
+    video.addEventListener('ended', cancelStallTimer);
+    video.addEventListener('timeupdate', onBufTimeUpdate);
+  }
+
+  function onNetChange() {
+    if (!flag('bufferAuto', false) || !videoIdFromUrl()) return;
+    clearTimeout(bufNetTimer);
+    bufNetTimer = setTimeout(() => {
+      bufNetTimer = 0;
+      refreshVideoStream('network');
+    }, 1200);
+  }
+
+  window.addEventListener('online', onNetChange);
+  try { navigator.connection?.addEventListener?.('change', onNetChange); } catch {}
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.getElementById('ytpc-panel') && document.getElementById('ytpc-buf-float')) {
+      closeBufferFloat();
+    }
+  });
+
+  function syncBufferButton() {
+    const wanted = enabled() && get('bufferButton', true) === true && Boolean(videoIdFromUrl());
+    if (!wanted) {
+      document.getElementById('ytpc-buf-refresh')?.remove();
+      return;
+    }
+    const controls = document.querySelector('#movie_player .ytp-right-controls');
+    if (!controls) return;
+    ensureBufStyle();
+    let btn = document.getElementById('ytpc-buf-refresh');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'ytpc-buf-refresh';
+      btn.className = 'ytp-button';
+      btn.setAttribute('aria-label', 'Refresh video buffer');
+      btn.title = 'Refresh video buffer';
+      btn.append(makeBufSvg());
+      btn.addEventListener('click', () => refreshVideoStream('manual'));
+    }
+    if (btn.parentElement !== controls) controls.prepend(btn);
+  }
+
   // ---------- panel ----------
 
   const SUBSECTIONS = [
@@ -619,6 +925,21 @@
       summary: () => {
         const n = marksFor(videoIdFromUrl()).length;
         return get('bookmarksOn', false) ? (n ? `On (${n})` : 'On') : 'Off';
+      },
+    },
+    {
+      id: 'buffer',
+      title: 'Buffer & Recovery',
+      desc: 'Refresh video stream state at the current timestamp when the connection changes or buffering stalls.',
+      rows: [
+        { key: 'bufferAuto', label: 'Auto-recover on network change or stall', type: 'toggle', def: false },
+        { key: 'bufferStallSec', label: 'Stall timeout', type: 'choice', def: 5, options: STALL_TIMEOUTS },
+        { key: 'bufferButton', label: 'Show refresh button on player', type: 'toggle', def: true },
+        { key: 'refreshBuffer', label: 'Refresh video stream now', type: 'action' },
+      ],
+      summary: () => {
+        if (get('bufferAuto', false) === true) return `Auto (${choice('bufferStallSec', STALL_TIMEOUTS, 5)}s)`;
+        return get('bufferButton', true) === true ? 'Manual button' : 'Off';
       },
     },
   ];
@@ -998,6 +1319,8 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
 
   function applyAll() {
     hookVideo();
+    hookBufferVideo();
+    syncBufferButton();
     startQualityWatchdog();
     startPlaybackSync();
     syncAutoplay();
@@ -2024,6 +2347,11 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
           }, { chevron: true }));
         } else if (r.type === 'action') {
           body.append(rowBtn(r.label, undefined, () => {
+            if (r.key === 'refreshBuffer') {
+              closePanel();
+              refreshVideoStream('manual');
+              return;
+            }
             state.openedFrom = 'settings';
             if (r.key === 'addBookmark') {
               state.view = 'addMark';
@@ -2032,7 +2360,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
               state.view = 'marks';
             }
             render();
-          }, { chevron: true }));
+          }, { chevron: r.key !== 'refreshBuffer' }));
         }
       }
       return;
@@ -2251,7 +2579,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     menuIds.push(GM_registerMenuCommand('Reapply Now', () => openReapplyFloat()));
   }
 
-  document.addEventListener('yt-navigate-finish', () => { applyAll(); setTimeout(backfillCurrentMeta, 1000); });
+  document.addEventListener('yt-navigate-finish', () => { resetBufferState(); applyAll(); setTimeout(backfillCurrentMeta, 1000); });
   window.addEventListener('yt-page-data-updated', () => { applyAll(); setTimeout(backfillCurrentMeta, 1000); });
   applyAll();
   setTimeout(backfillCurrentMeta, 1000);

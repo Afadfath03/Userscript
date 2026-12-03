@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.12
+// @version      5.13
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -340,6 +340,7 @@
   ];
   const DELAYS = [[0, '0s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s']];
   const LIMITS = [[0, 'Off'], [3, '3'], [5, '5'], [10, '10'], [20, '20']];
+  const STALL_TIMEOUTS = [[3, '3s'], [5, '5s'], [8, '8s'], [10, '10s'], [15, '15s'], [20, '20s']];
   const SPEEDS = [['leave', 'Leave as-is'], [0.75, '0.75x'], [1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [1.75, '1.75x'], [2, '2x']];
   const VOLUMES = [['leave', 'Leave as-is'], [0, '0%'], [10, '10%'], [20, '20%'], [30, '30%'], [40, '40%'], [50, '50%'], [60, '60%'], [70, '70%'], [80, '80%'], [90, '90%'], [100, '100%']];
   const ONOFF = [['leave', 'Leave as-is'], ['on', 'On'], ['off', 'Off']];
@@ -450,6 +451,24 @@
             const id = videoIdFromUrl();
             const count = id ? marksFor(id).length : 0;
             return count ? `On (${count})` : 'On';
+          },
+        },
+        {
+          id: 'buffer',
+          title: 'Buffer & Recovery',
+          desc: 'Refresh video stream state at the current timestamp when the connection changes or buffering stalls.',
+          rows: [
+            { key: 'bufferAuto', label: 'Auto-recover on network change or stall', type: 'toggle', def: false },
+            { key: 'bufferStallSec', label: 'Stall timeout', type: 'choice', def: 5, options: STALL_TIMEOUTS },
+            { key: 'bufferButton', label: 'Show refresh button on player', type: 'toggle', def: true },
+          ],
+          summary: () => {
+            if (get('bufferAuto', false) === true) {
+              const sec = get('bufferStallSec', 5);
+              const ok = STALL_TIMEOUTS.some(([v]) => v === sec) ? sec : 5;
+              return `Auto (${ok}s)`;
+            }
+            return get('bufferButton', true) === true ? 'Manual button' : 'Off';
           },
         },
       ],
@@ -1552,6 +1571,13 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         backup.append(chevron());
         panel.append(backup);
       }
+      if (sub.id === 'buffer') {
+        const refreshRow = settingRow('Refresh video stream now', '', () => {
+          closePanel();
+          document.dispatchEvent(new CustomEvent('ytc-buffer-refresh'));
+        });
+        panel.append(refreshRow);
+      }
     } else {
       panel.textContent = '';
       const bar = panelHeader(feature.short, backToHub, 'Custom Collection');
@@ -2354,6 +2380,334 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     });
     hookVideo();
     startSync();
+  }
+
+  // ---------- buffer & recovery ----------
+
+  {
+    const BUF_CSS = `
+#ytc-buf-refresh{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}
+#ytc-buf-refresh:hover{opacity:1}
+#ytc-buf-refresh:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-3px;opacity:1}
+#ytc-buf-refresh svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytc-buf-refresh.is-spinning svg{animation:ytcBufSpin 520ms ease-in-out}
+@keyframes ytcBufSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+#ytc-buf-float{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:min(320px,calc(100vw - 24px));border-radius:12px;background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));box-shadow:0 12px 30px rgba(0,0,0,.44);font-family:Roboto,Arial,sans-serif;overflow:hidden;animation:ytcBufPop 150ms cubic-bezier(.2,.8,.2,1)}
+@media (max-width:520px){#ytc-buf-float{left:12px;right:12px;bottom:12px;width:auto}}
+@keyframes ytcBufPop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#ytc-buf-refresh.is-spinning svg,#ytc-buf-float{animation:none}}
+#ytc-buf-float .ytc-bf-head{display:flex;align-items:center;gap:9px;padding:10px 10px 10px 12px;background:rgba(43,166,64,.12);border-bottom:1px solid rgba(43,166,64,.28)}
+#ytc-buf-float.is-warn .ytc-bf-head{background:rgba(250,204,21,.12);border-bottom-color:rgba(250,204,21,.28)}
+#ytc-buf-float .ytc-bf-icon{width:16px;height:16px;flex:0 0 auto;color:#2ba640}
+html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
+#ytc-buf-float.is-warn .ytc-bf-icon{color:#eab308}
+#ytc-buf-float .ytc-bf-text{flex:1 1 auto;min-width:0}
+#ytc-buf-float .ytc-bf-title{margin:0;font-size:13px;font-weight:600;line-height:1.3}
+#ytc-buf-float .ytc-bf-meta{margin:2px 0 0;font-size:11.5px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-buf-float .ytc-bf-close{width:44px;height:44px;margin:-7px -6px -7px 0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+#ytc-buf-float .ytc-bf-close:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14))}
+#ytc-buf-float .ytc-bf-close:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#3ea6ff);outline-offset:-2px}`;
+
+    let bufCooldownUntil = 0;
+    let bufRetries = 0;
+    let bufStallTimer = 0;
+    let bufNetTimer = 0;
+    let bufLastTime = -1;
+    let bufStableBase = -1;
+    let bufVideoEl = null;
+    let bufFloatTimer = 0;
+
+    const bufEnabled = () => featureOn('playback');
+    const bufAutoOn = () => bufEnabled() && get('bufferAuto', false) === true;
+    const bufStallSec = () => {
+      const v = get('bufferStallSec', 5);
+      return STALL_TIMEOUTS.some(([opt]) => opt === v) ? v : 5;
+    };
+    const bufButtonOn = () => bufEnabled() && get('bufferButton', true) === true;
+
+    function ensureBufStyle() {
+      if (document.getElementById('ytc-buf-style')) return;
+      const style = document.createElement('style');
+      style.id = 'ytc-buf-style';
+      style.textContent = BUF_CSS;
+      document.head.append(style);
+    }
+
+    function makeBufSvg(cls) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      if (cls) svg.setAttribute('class', cls);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M21 12a9 9 0 1 1-2.64-6.36');
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      poly.setAttribute('points', '21 3 21 9 15 9');
+      svg.append(path, poly);
+      return svg;
+    }
+
+    function formatBufClock(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+    }
+
+    function isLiveStream(el) {
+      if (!el) return false;
+      try {
+        if (typeof el.getVideoData === 'function' && el.getVideoData()?.isLive === true) return true;
+      } catch {}
+      return Boolean(el.querySelector('.ytp-live'));
+    }
+
+    function closeBufferFloat() {
+      clearTimeout(bufFloatTimer);
+      bufFloatTimer = 0;
+      document.getElementById('ytc-buf-float')?.remove();
+    }
+
+    function scheduleBufferFloatHide() {
+      clearTimeout(bufFloatTimer);
+      bufFloatTimer = setTimeout(closeBufferFloat, 4000);
+    }
+
+    function showBufferFloat(title, meta, warn = false) {
+      ensureBufStyle();
+      let card = document.getElementById('ytc-buf-float');
+      if (!card) {
+        card = document.createElement('div');
+        card.id = 'ytc-buf-float';
+        card.setAttribute('role', 'region');
+        card.setAttribute('aria-label', 'Video Buffer Recovery');
+        card.addEventListener('mouseenter', () => { clearTimeout(bufFloatTimer); bufFloatTimer = 0; });
+        card.addEventListener('mouseleave', () => { if (card.isConnected) scheduleBufferFloatHide(); });
+        document.body.append(card);
+      }
+      card.classList.toggle('is-warn', Boolean(warn));
+      card.textContent = '';
+
+      const head = document.createElement('div');
+      head.className = 'ytc-bf-head';
+      head.setAttribute('role', 'status');
+      head.setAttribute('aria-live', 'polite');
+
+      const icon = makeBufSvg('ytc-bf-icon');
+      icon.setAttribute('fill', 'none');
+      icon.setAttribute('stroke', 'currentColor');
+      icon.setAttribute('stroke-width', '2.2');
+      icon.setAttribute('stroke-linecap', 'round');
+      icon.setAttribute('stroke-linejoin', 'round');
+
+      const text = document.createElement('div');
+      text.className = 'ytc-bf-text';
+      const h = document.createElement('p');
+      h.className = 'ytc-bf-title';
+      h.textContent = title;
+      const m = document.createElement('p');
+      m.className = 'ytc-bf-meta';
+      m.textContent = meta;
+      text.append(h, m);
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'ytc-bf-close';
+      close.setAttribute('aria-label', 'Close notification');
+      close.textContent = '\u00d7';
+      close.addEventListener('click', closeBufferFloat);
+
+      head.append(icon, text, close);
+      card.append(head);
+      scheduleBufferFloatHide();
+    }
+
+    function clearBufferTimers() {
+      clearTimeout(bufStallTimer);
+      bufStallTimer = 0;
+      clearTimeout(bufNetTimer);
+      bufNetTimer = 0;
+    }
+
+    function resetBufferState() {
+      clearBufferTimers();
+      bufRetries = 0;
+      bufLastTime = -1;
+      bufStableBase = -1;
+    }
+
+    function refreshVideoStream(reason) {
+      const isAuto = reason !== 'manual';
+      if (!bufEnabled()) return false;
+      const videoId = videoIdFromUrl();
+      const el = document.getElementById('movie_player');
+      const video = document.querySelector('#movie_player video');
+      if (!videoId || !el || !video) {
+        if (!isAuto) showBufferFloat('Refresh unavailable', 'Open a YouTube watch page first', true);
+        return false;
+      }
+      if (el.classList.contains('ad-showing')) {
+        if (!isAuto) showBufferFloat('Refresh skipped', 'Advertisement is playing', true);
+        return false;
+      }
+      if (isLiveStream(el)) {
+        if (!isAuto) showBufferFloat('Refresh skipped', 'Not available on live streams', true);
+        return false;
+      }
+      if (isAuto) {
+        if (!bufAutoOn()) return false;
+        if (video.paused || video.ended) return false;
+        if (navigator.onLine === false) return false;
+        const now = Date.now();
+        if (now < bufCooldownUntil) return false;
+        if (bufRetries >= 3) return false;
+        bufRetries += 1;
+        bufCooldownUntil = now + 15000;
+      } else {
+        bufRetries = 0;
+      }
+
+      clearTimeout(bufStallTimer);
+      bufStallTimer = 0;
+      const rawTime = Number.isFinite(video.currentTime) && video.currentTime > 0
+        ? video.currentTime
+        : (typeof el.getCurrentTime === 'function' ? el.getCurrentTime() : 0);
+      const time = Math.max(0, Math.floor(rawTime || 0));
+      const wasPaused = Boolean(video.paused);
+
+      if (!wasPaused && typeof el.loadVideoById === 'function') {
+        el.loadVideoById({ videoId, startSeconds: time });
+      } else if (wasPaused && typeof el.cueVideoById === 'function') {
+        el.cueVideoById({ videoId, startSeconds: time });
+      } else {
+        try { video.currentTime = time; } catch {}
+        if (!wasPaused) video.play?.().catch?.(() => {});
+      }
+
+      const btn = document.getElementById('ytc-buf-refresh');
+      if (btn) {
+        btn.classList.remove('is-spinning');
+        void btn.offsetWidth;
+        btn.classList.add('is-spinning');
+      }
+
+      notifyChange();
+
+      const ts = formatBufClock(time);
+      showBufferFloat('Stream refreshed', `${ts} \u00b7 ${reason}`);
+      return true;
+    }
+
+    function startStallTimer() {
+      if (!bufAutoOn() || !videoIdFromUrl()) return;
+      const video = document.querySelector('#movie_player video');
+      if (!video || video.paused || video.ended) return;
+      if (bufStallTimer) return;
+      bufStallTimer = setTimeout(() => {
+        bufStallTimer = 0;
+        refreshVideoStream('stall');
+      }, bufStallSec() * 1000);
+    }
+
+    function cancelStallTimer() {
+      clearTimeout(bufStallTimer);
+      bufStallTimer = 0;
+    }
+
+    function onBufTimeUpdate() {
+      const video = document.querySelector('#movie_player video');
+      if (!video) return;
+      const t = video.currentTime || 0;
+      if (bufLastTime >= 0 && t - bufLastTime >= 0.25) {
+        cancelStallTimer();
+        if (bufStableBase < 0) bufStableBase = t;
+        else if (t - bufStableBase >= 5) {
+          bufRetries = 0;
+          bufStableBase = t;
+        }
+      } else if (bufLastTime < 0 || t < bufLastTime) {
+        bufStableBase = t;
+      }
+      bufLastTime = t;
+    }
+
+    function hookBufferVideo() {
+      const video = document.querySelector('#movie_player video');
+      if (!video || video === bufVideoEl) return;
+      if (bufVideoEl) {
+        bufVideoEl.removeEventListener('waiting', startStallTimer);
+        bufVideoEl.removeEventListener('stalled', startStallTimer);
+        bufVideoEl.removeEventListener('playing', cancelStallTimer);
+        bufVideoEl.removeEventListener('canplay', cancelStallTimer);
+        bufVideoEl.removeEventListener('pause', cancelStallTimer);
+        bufVideoEl.removeEventListener('ended', cancelStallTimer);
+        bufVideoEl.removeEventListener('timeupdate', onBufTimeUpdate);
+      }
+      bufVideoEl = video;
+      video.addEventListener('waiting', startStallTimer);
+      video.addEventListener('stalled', startStallTimer);
+      video.addEventListener('playing', cancelStallTimer);
+      video.addEventListener('canplay', cancelStallTimer);
+      video.addEventListener('pause', cancelStallTimer);
+      video.addEventListener('ended', cancelStallTimer);
+      video.addEventListener('timeupdate', onBufTimeUpdate);
+    }
+
+    function onNetChange() {
+      if (!bufAutoOn() || !videoIdFromUrl()) return;
+      clearTimeout(bufNetTimer);
+      bufNetTimer = setTimeout(() => {
+        bufNetTimer = 0;
+        refreshVideoStream('network');
+      }, 1200);
+    }
+
+    function syncBufferButton() {
+      const wanted = isTop && bufButtonOn() && Boolean(videoIdFromUrl());
+      if (!wanted) {
+        document.getElementById('ytc-buf-refresh')?.remove();
+        return;
+      }
+      const controls = document.querySelector('#movie_player .ytp-right-controls');
+      if (!controls) return;
+      ensureBufStyle();
+      let btn = document.getElementById('ytc-buf-refresh');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'ytc-buf-refresh';
+        btn.className = 'ytp-button';
+        btn.setAttribute('aria-label', 'Refresh video buffer');
+        btn.title = 'Refresh video buffer';
+        btn.append(makeBufSvg());
+        btn.addEventListener('click', () => refreshVideoStream('manual'));
+      }
+      if (btn.parentElement !== controls) controls.prepend(btn);
+    }
+
+    window.addEventListener('online', onNetChange);
+    try { navigator.connection?.addEventListener?.('change', onNetChange); } catch {}
+    document.addEventListener('ytc-buffer-refresh', () => refreshVideoStream('manual'));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !document.getElementById('ytc-panel') && document.getElementById('ytc-buf-float')) {
+        closeBufferFloat();
+      }
+    });
+    document.addEventListener('yt-navigate-finish', () => {
+      resetBufferState();
+      hookBufferVideo();
+      syncBufferButton();
+    });
+    window.addEventListener('yt-page-data-updated', () => {
+      hookBufferVideo();
+      syncBufferButton();
+    });
+    document.addEventListener('ytc-change', () => {
+      hookBufferVideo();
+      syncBufferButton();
+    });
+    hookBufferVideo();
+    syncBufferButton();
   }
 
   // ---------- dismiss paused prompt ----------
