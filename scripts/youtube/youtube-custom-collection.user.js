@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.18
+// @version      5.19
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -210,6 +210,7 @@
     { id: 'vivid', label: 'Vivid', values: { brightness: 103, contrast: 112, saturation: 125 } },
     { id: 'cinema', label: 'Cinema', values: { brightness: 96, contrast: 115, saturation: 92 } },
     { id: 'warm', label: 'Warm / Night', values: { brightness: 88, contrast: 95, saturation: 90, sepia: 25 } },
+    { id: 'cool', label: 'Cool', values: { brightness: 102, contrast: 108, saturation: 94, hue: -10 } },
   ];
   const vfClamp = (num, min, max) => Math.min(max, Math.max(min, num));
   const vfRound = (p, val) => (p.step < 1 ? Math.round(val * 100) / 100 : Math.round(val));
@@ -309,7 +310,7 @@
       const savedVid = id ? vfReadVideos()[id] : null;
       if (savedVid && vfEqual(values, vfNormalize(savedVid))) return 'video';
       const glob = vfReadGlobal();
-      if (vfEqual(values, glob)) return 'normal';
+      if (vfEqual(values, glob)) return 'global';
     }
     for (const preset of VF_PRESETS) {
       if (vfEqual(values, vfNormalize({ ...VF_NEUTRAL, ...preset.values }))) return preset.id;
@@ -9719,7 +9720,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     modeSelect.setAttribute('aria-label', 'Filter mode');
     for (const [val, label] of [
       ...(st.hasOverride ? [['video', 'Saved for video']] : []),
-      ['normal', 'Normal'],
+      ['global', 'Global'],
       ...VF_PRESETS.map((pr) => [pr.id, pr.label]),
       ['custom', 'Custom'],
     ]) {
@@ -9738,7 +9739,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         const savedVid = id ? vfReadVideos()[id] : null;
         if (!savedVid) return;
         vfLive.values = vfNormalize(savedVid);
-      } else if (choice === 'normal') {
+      } else if (choice === 'global') {
         vfLive.values = vfReadGlobal();
       } else {
         const preset = VF_PRESETS.find((pr) => pr.id === choice);

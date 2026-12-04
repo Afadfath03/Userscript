@@ -72,6 +72,21 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   check('standalone: popover opens inside #movie_player',
     await page.evaluate(() => document.getElementById('ytvf-popover')?.parentElement?.id === 'movie_player'));
 
+  // Default mode is always Global (renamed from Normal); Cool preset applies pure CSS filter
+  check('standalone: default mode is Global and Normal option is gone',
+    await page.evaluate(() => {
+      const sel = document.getElementById('ytvf-mode');
+      const vals = [...sel.options].map((o) => o.value);
+      return sel.value === 'global' && vals.includes('global') && !vals.includes('normal') && vals.includes('cool');
+    }));
+  await page.selectOption('#ytvf-mode', 'cool');
+  check('standalone: Cool preset applies pure CSS filter with negative hue-rotate',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      return f.includes('brightness(102%)') && f.includes('contrast(108%)') && f.includes('saturate(94%)') && f.includes('hue-rotate(-10deg)') && !f.includes('url(');
+    }));
+  await page.selectOption('#ytvf-mode', 'global');
+
   // Adjust CSS slider -> live preview without saving
   await page.evaluate(() => {
     const sl = document.getElementById('ytvf-sl-brightness');
@@ -226,8 +241,8 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   const restoredAfterAd = await page.evaluate(() => document.getElementById('v').style.filter.includes('contrast(140%)'));
   check('standalone: ad-showing suspends filter and restores after ad', clearedOnAd && restoredAfterAd);
 
-  // Return to vidAAA11111 -> mode auto-selects Saved for video; selecting Normal (=Global) previews global without deleting;
-  // selecting Neutral clears filter; 2-step Delete saved removes per-video override and reverts to Normal
+  // Return to vidAAA11111 -> mode auto-selects Saved for video; selecting Global previews global without deleting;
+  // selecting Neutral clears filter; 2-step Delete saved removes per-video override and reverts to Global
   await page.evaluate(() => {
     history.pushState({}, '', '/watch?v=vidAAA11111');
     document.dispatchEvent(new Event('yt-navigate-finish'));
@@ -236,8 +251,8 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await page.click('#ytvf-btn');
   check('standalone: video with saved filter auto-selects dedicated Saved for video mode',
     await page.evaluate(() => document.getElementById('ytvf-mode')?.value === 'video'));
-  await page.selectOption('#ytvf-mode', 'normal');
-  check('standalone: selecting Mode Normal (Global) previews global without deleting per-video override',
+  await page.selectOption('#ytvf-mode', 'global');
+  check('standalone: selecting Mode Global previews global without deleting per-video override',
     await page.evaluate(() => !!window.__store['ytvf.videos']?.vidAAA11111));
   await page.selectOption('#ytvf-mode', 'neutral');
   check('standalone: selecting Mode Neutral clears filter live',
@@ -249,10 +264,10 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
       !!window.__store['ytvf.videos']?.vidAAA11111
     ));
   await page.click('#ytvf-del-saved');
-  check('standalone: second click on Delete saved removes per-video override and reverts to Normal',
+  check('standalone: second click on Delete saved removes per-video override and reverts to Global',
     await page.evaluate(() =>
       !window.__store['ytvf.videos']?.vidAAA11111 &&
-      document.getElementById('ytvf-mode')?.value === 'normal' &&
+      document.getElementById('ytvf-mode')?.value === 'global' &&
       document.getElementById('v').style.filter.includes('contrast(140%)')
     ));
 
