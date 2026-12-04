@@ -162,6 +162,10 @@ async function runTimeUpdate({
   store,
   adShowing = false,
   nextButtonHref = '',
+  startTime = 206.8,
+  duration = 207,
+  playerDuration = null,
+  advanceTime = false,
   wait = 3400,
 }) {
   const html = `<!doctype html><html><body>
@@ -202,18 +206,24 @@ async function runTimeUpdate({
   const page = await ctx.newPage();
   page.on('pageerror', (e) => check(`no page error (${e.message})`, false));
   await page.goto(`${base}${url}`);
-  await page.evaluate((seed) => {
+  await page.evaluate(({ seed, startTime, duration, playerDuration, advanceTime }) => {
+    const player = document.getElementById('movie_player');
     const video = document.querySelector('video');
-    window.__time = 206.8;
+    window.__time = startTime;
     window.__paused = false;
     window.__pauseCount = 0;
     window.__playCount = 0;
-    Object.defineProperty(video, 'duration', { get: () => 207, configurable: true });
+    window.__t0 = 0;
+    Object.defineProperty(video, 'duration', { get: () => duration, configurable: true });
     Object.defineProperty(video, 'currentTime', {
-      get: () => window.__time,
+      get: () => (advanceTime && window.__t0 && !window.__paused ? startTime + (performance.now() - window.__t0) / 1000 : window.__time),
       set: (v) => { window.__time = v; },
       configurable: true,
     });
+    if (playerDuration !== null) {
+      player.getDuration = () => playerDuration;
+    }
+    player.pauseVideo = () => { window.__paused = true; window.__pauseCount++; };
     Object.defineProperty(video, 'paused', { get: () => window.__paused, configurable: true });
     Object.defineProperty(video, 'ended', { get: () => false, configurable: true });
     Object.defineProperty(video, 'seeking', { get: () => false, configurable: true });
@@ -241,13 +251,16 @@ async function runTimeUpdate({
     window.GM_listValues = () => Object.keys(window.__store);
     window.GM_registerMenuCommand = (name, cb) => { window.__menu.push({ name, cb }); return window.__menu.length; };
     window.GM_unregisterMenuCommand = () => {};
-    window.GM_info = { script: { version: '5.17' } };
+    window.GM_info = { script: { version: '5.18' } };
     window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
-  }, store);
+  }, { seed: store, startTime, duration, playerDuration, advanceTime });
 
   await page.addScriptTag({ content: scripts[which] });
   await page.waitForTimeout(200);
-  await page.evaluate(() => document.querySelector('#movie_player video').dispatchEvent(new Event('timeupdate')));
+  await page.evaluate(() => {
+    window.__t0 = performance.now();
+    document.querySelector('#movie_player video').dispatchEvent(new Event('timeupdate'));
+  });
   await page.waitForTimeout(200);
   const early = await page.evaluate(() => ({
     paused: window.__paused,
@@ -316,6 +329,17 @@ for (const [which, prefix] of [['collection', 'ytc'], ['standalone', 'ytpc']]) {
     wait: 300,
   });
   check(`${which} does not pause early on standalone videos`, !singleVideo.early.paused && singleVideo.early.pauseCount === 0);
+
+  const sparseTimer = await runTimeUpdate({
+    which,
+    startTime: 198.5,
+    duration: 201,
+    playerDuration: 200,
+    advanceTime: true,
+    store: { [`${prefix}.behavior`]: 'wait', [`${prefix}.delay`]: 3 },
+    wait: 4400,
+  });
+  check(`${which} arms precision pre-end timer when timeupdate is sparse and player duration is shorter`, !sparseTimer.early.paused && sparseTimer.late.paused && sparseTimer.late.clicked.includes('/watch?v=AAA3'));
 }
 
 await browser.close();
