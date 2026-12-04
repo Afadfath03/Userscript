@@ -10,7 +10,10 @@ const FIXTURE = `<!doctype html><html><body>
     <video id="v" muted playsinline></video>
     <div class="ytp-chrome-bottom">
       <div class="ytp-chrome-controls">
-        <div class="ytp-right-controls"></div>
+        <div class="ytp-right-controls">
+          <button class="ytp-subtitles-button ytp-button"></button>
+          <button class="ytp-settings-button ytp-button"></button>
+        </div>
       </div>
     </div>
   </div>
@@ -120,6 +123,14 @@ async function runSuite(label, script, prefix, ids) {
       afterPlayClick.bottom === '18px' &&
       afterPlayClick.role === 'region' &&
       afterPlayClick.text.includes('2:05'));
+
+    check(`${label}: player button mounts right before Video Filter or settings button`,
+      await page.evaluate((id) => {
+        const btn = document.getElementById(id);
+        const next = btn?.nextElementSibling;
+        return Boolean(btn) && Boolean(next) &&
+          (next.id === 'ytc-vf-btn' || next.id === 'ytvf-btn' || next.classList.contains('ytp-settings-button'));
+      }, ids.btn));
 
     // Rapid second manual click within 6s -> hard loadVideoById + URL t= safeguard + drift correction
     await page.evaluate(() => { window.__calls = []; });
