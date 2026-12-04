@@ -163,10 +163,10 @@ async function runSuite(label, script, prefix, ids) {
       await page.getByRole('button', { name: /Playback Custom/ }).click();
       await page.waitForTimeout(60);
     }
-    await page.getByRole('button', { name: /^Buffer & Recovery/ }).click();
+    await page.getByRole('button', { name: /^Buffer Recovery/ }).click();
     await page.waitForTimeout(60);
     const subText = await page.locator(`#${ids.panel}`).textContent();
-    check(`${label}: Buffer & Recovery defaults to Auto Off, Stall 5s, Button On`,
+    check(`${label}: Buffer Recovery defaults to Auto Off, Stall 5s, Button On`,
       subText.includes('5s') && subText.includes('Refresh video stream now'));
 
     await page.getByRole('button', { name: /^Stall timeout/ }).click();
@@ -188,6 +188,22 @@ async function runSuite(label, script, prefix, ids) {
     const actionCalls = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo'));
     check(`${label}: panel action Refresh video stream now triggers soft seekTo`,
       actionCalls.length === 1 && actionCalls[0].arg.t === 125.75);
+
+    // Menu command Refresh Buffer sits right before Reapply Settings and triggers recovery
+    const menuCheck = await page.evaluate(() => {
+      window.__nowOffset += 10000;
+      window.__calls = [];
+      const names = window.__menu.map((m) => m.name);
+      const idx = names.indexOf('Refresh Buffer');
+      const raIdx = names.indexOf('Reapply Settings');
+      if (idx >= 0) window.__menu[idx].cb();
+      return {
+        beforeReapply: idx >= 0 && raIdx === idx + 1,
+        seeks: window.__calls.filter((c) => c.fn === 'seekTo').length,
+      };
+    });
+    check(`${label}: menu Refresh Buffer sits right before Reapply Settings and triggers recovery`,
+      menuCheck.beforeReapply && menuCheck.seeks === 1);
 
     await ctx.close();
   }
