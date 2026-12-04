@@ -65,8 +65,8 @@ async function makePage(initialStore = {}) {
   await page.waitForTimeout(950);
 
   const menu = await page.evaluate(() => window.__menu.map((m) => m.name));
-  check('collection: menu ends with Reapply Settings and Reapply Now',
-    menu[menu.length - 2] === 'Reapply Settings' && menu[menu.length - 1] === 'Reapply Now');
+  check('collection: menu ends with Reapply Settings and Reapply Settings Now',
+    menu[menu.length - 2] === 'Reapply Settings' && menu[menu.length - 1] === 'Reapply Settings Now');
 
   // Simulate YouTube ABR drifting quality back to auto
   await page.evaluate(() => { window.__quality = 'auto'; });
@@ -112,13 +112,13 @@ async function makePage(initialStore = {}) {
     (await page.locator('#ytc-panel h2').textContent()) === 'YouTube: Custom Collection');
   await page.keyboard.press('Escape');
 
-  // Reapply Now -> immediate apply + compact floating overlay (no Why/How, no footer buttons)
+  // Reapply Settings Now -> immediate apply + compact floating overlay (no Why/How, no footer buttons)
   await page.evaluate(() => { window.__quality = 'auto'; });
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Now').cb());
+  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Settings Now').cb());
   await page.waitForTimeout(500);
-  check('collection: Reapply Now immediately restores hd1080',
+  check('collection: Reapply Settings Now immediately restores hd1080',
     (await page.evaluate(() => window.__quality)) === 'hd1080');
-  check('collection: Reapply Now shows compact floating overlay without modal',
+  check('collection: Reapply Settings Now shows compact floating overlay without modal',
     (await page.locator('#ytc-ra-float').count()) === 1 &&
     (await page.locator('#ytc-panel').count()) === 0);
   const floatText = await page.locator('#ytc-ra-float').textContent();
@@ -135,7 +135,7 @@ async function makePage(initialStore = {}) {
     for (const k of ['generalOn', 'playbackOn', 'playlistToolsOn', 'quietOn', 'videoFilterOn']) {
       window.__store[`ytc.${k}`] = false;
     }
-    window.__menu.find((m) => m.name === 'Reapply Now').cb();
+    window.__menu.find((m) => m.name === 'Reapply Settings Now').cb();
   });
   await page.waitForTimeout(100);
   check('collection: disabled state shows Script is disabled in float',
@@ -197,8 +197,8 @@ for (const s of STANDALONES) {
   await page.waitForTimeout(500);
 
   const menu = await page.evaluate(() => window.__menu.map((m) => m.name));
-  check(`${s.file}: menu ends with Reapply Settings and Reapply Now`,
-    menu[menu.length - 2] === 'Reapply Settings' && menu[menu.length - 1] === 'Reapply Now');
+  check(`${s.file}: menu ends with Reapply Settings and Reapply Settings Now`,
+    menu[menu.length - 2] === 'Reapply Settings' && menu[menu.length - 1] === 'Reapply Settings Now');
 
   // Reapply Settings panel flow
   await page.evaluate(s.drift);
@@ -216,11 +216,11 @@ for (const s of STANDALONES) {
     footAfter.length === 2 && footAfter[0] === 'Close' && footAfter[1] === 'Reapply again');
   await page.locator(`#${s.panelId} .ytp-ra-foot button`, { hasText: 'Close' }).click();
 
-  // Reapply Now compact floating overlay flow
+  // Reapply Settings Now compact floating overlay flow
   await page.evaluate(s.drift);
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Now').cb());
+  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Settings Now').cb());
   await page.waitForTimeout(500);
-  check(`${s.file}: Reapply Now restores state and opens compact float with 1 close button`,
+  check(`${s.file}: Reapply Settings Now restores state and opens compact float with 1 close button`,
     (await page.evaluate(s.restored)) &&
     (await page.locator(`#${s.floatId}`).count()) === 1 &&
     (await page.locator(`#${s.floatId} button`).count()) === 1);

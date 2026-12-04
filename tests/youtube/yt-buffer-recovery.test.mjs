@@ -316,11 +316,11 @@ async function runSuite(label, script, prefix, ids) {
   // 5. SPA navigation & replaced <video> + Reapply Settings non-destructive sync
   {
     const { ctx, page } = await setup(script, { [`${prefix}.bufferAuto`]: true, [`${prefix}.bufferStallSec`]: 3 });
-    // Remove button and trigger Reapply Now (last menu command) -> restores button without seekTo/loadVideoById
+    // Remove button and trigger Reapply Settings Now (last menu command) -> restores button without seekTo/loadVideoById
     await page.evaluate((btnId) => {
       document.getElementById(btnId)?.remove();
       window.__calls = [];
-      const reapplyNow = window.__menu.find((m) => m.name === 'Reapply Now');
+      const reapplyNow = window.__menu.find((m) => m.name === 'Reapply Settings Now');
       if (reapplyNow) reapplyNow.cb();
     }, ids.btn);
     await page.waitForTimeout(120);
@@ -328,7 +328,7 @@ async function runSuite(label, script, prefix, ids) {
       hasBtn: Boolean(document.getElementById(btnId)),
       reloads: window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById').length,
     }), ids.btn);
-    check(`${label}: Reapply Now restores removed refresh button without reloading stream`,
+    check(`${label}: Reapply Settings Now restores removed refresh button without reloading stream`,
       afterReapply.hasBtn && afterReapply.reloads === 0);
 
     // Replace <video> on yt-navigate-finish -> stall listener binds to new video
