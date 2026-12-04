@@ -152,6 +152,172 @@ const staleWaitStandalone = await run({
 });
 check('standalone drops a wait the page already overtook', staleWaitStandalone === '');
 
+// --- Mix / Playlist pre-end pause interception (prevents YouTube immediate auto-advance) ---
+
+async function runTimeUpdate({
+  which,
+  url = '/watch?v=AAA2&list=RDtestmix',
+  items = three,
+  selected = 1,
+  store,
+  adShowing = false,
+  nextButtonHref = '',
+  wait = 3400,
+}) {
+  const html = `<!doctype html><html><body>
+    <div id="movie_player"${adShowing ? ' class="ad-showing"' : ''}>
+      <video></video>
+      <div class="ytp-left-controls">${nextButtonHref ? `<a class="ytp-next-button" href="${nextButtonHref}">next</a>` : ''}</div>
+      <div class="ytp-right-controls"></div>
+    </div>
+    <div id="secondary">
+      ${
+        items.length
+          ? `<ytd-playlist-panel-renderer>
+              ${items
+                .map(
+                  (id, index) =>
+                    `<ytd-playlist-panel-video-renderer${index === selected ? ' selected' : ''}>
+                      <a id="link-${index}" href="/watch?v=${id.id}&amp;list=RDtestmix">${id.id}</a>
+                    </ytd-playlist-panel-video-renderer>`
+                )
+                .join('')}
+            </ytd-playlist-panel-renderer>`
+          : ''
+      }
+      <ytd-watch-next-secondary-results-renderer>
+        <ytd-compact-video-renderer><a id="thumbnail" href="/watch?v=RELATED001">related</a></ytd-compact-video-renderer>
+      </ytd-watch-next-secondary-results-renderer>
+    </div>
+  </body></html>`;
+
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(html);
+  });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => check(`no page error (${e.message})`, false));
+  await page.goto(`${base}${url}`);
+  await page.evaluate((seed) => {
+    const video = document.querySelector('video');
+    window.__time = 206.8;
+    window.__paused = false;
+    window.__pauseCount = 0;
+    window.__playCount = 0;
+    Object.defineProperty(video, 'duration', { get: () => 207, configurable: true });
+    Object.defineProperty(video, 'currentTime', {
+      get: () => window.__time,
+      set: (v) => { window.__time = v; },
+      configurable: true,
+    });
+    Object.defineProperty(video, 'paused', { get: () => window.__paused, configurable: true });
+    Object.defineProperty(video, 'ended', { get: () => false, configurable: true });
+    Object.defineProperty(video, 'seeking', { get: () => false, configurable: true });
+    Object.defineProperty(video, 'playbackRate', { get: () => 1, configurable: true });
+    video.pause = () => { window.__paused = true; window.__pauseCount++; };
+    video.play = () => { window.__paused = false; window.__playCount++; return Promise.resolve(); };
+
+    window.__clicked = null;
+    document.addEventListener(
+      'click',
+      (e) => {
+        const link = e.target.closest('a');
+        if (!link) return;
+        e.preventDefault();
+        window.__clicked = link.href;
+      },
+      true
+    );
+
+    window.__store = { ...seed };
+    window.__menu = [];
+    window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+    window.GM_setValue = (k, v) => { window.__store[k] = v; };
+    window.GM_deleteValue = (k) => { delete window.__store[k]; };
+    window.GM_listValues = () => Object.keys(window.__store);
+    window.GM_registerMenuCommand = (name, cb) => { window.__menu.push({ name, cb }); return window.__menu.length; };
+    window.GM_unregisterMenuCommand = () => {};
+    window.GM_info = { script: { version: '5.17' } };
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+  }, store);
+
+  await page.addScriptTag({ content: scripts[which] });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => document.querySelector('#movie_player video').dispatchEvent(new Event('timeupdate')));
+  await page.waitForTimeout(200);
+  const early = await page.evaluate(() => ({
+    paused: window.__paused,
+    pauseCount: window.__pauseCount,
+    playCount: window.__playCount,
+    time: window.__time,
+    clicked: window.__clicked || '',
+  }));
+  await page.waitForTimeout(wait);
+  const late = await page.evaluate(() => ({
+    paused: window.__paused,
+    pauseCount: window.__pauseCount,
+    playCount: window.__playCount,
+    time: window.__time,
+    clicked: window.__clicked || '',
+  }));
+  await ctx.close();
+  server.close();
+  return { early, late };
+}
+
+for (const [which, prefix] of [['collection', 'ytc'], ['standalone', 'ytpc']]) {
+  const mixWait = await runTimeUpdate({
+    which,
+    store: { [`${prefix}.behavior`]: 'wait', [`${prefix}.delay`]: 3 },
+  });
+  check(`${which} Mix wait pauses before ended and holds`, mixWait.early.paused && mixWait.early.clicked === '');
+  check(`${which} Mix wait advances after 3s delay`, mixWait.late.clicked.includes('/watch?v=AAA3'));
+
+  const mixStop = await runTimeUpdate({
+    which,
+    store: { [`${prefix}.behavior`]: 'stop' },
+    wait: 300,
+  });
+  check(`${which} Mix stop pauses before ended and stays stopped`, mixStop.early.paused && mixStop.late.clicked === '');
+
+  const mixLoop = await runTimeUpdate({
+    which,
+    store: { [`${prefix}.behavior`]: 'loop' },
+    wait: 300,
+  });
+  check(`${which} Mix loop rewinds and replays without advancing`, mixLoop.early.time === 0 && mixLoop.early.playCount > 0 && mixLoop.late.clicked === '');
+
+  const mixAd = await runTimeUpdate({
+    which,
+    adShowing: true,
+    store: { [`${prefix}.behavior`]: 'wait', [`${prefix}.delay`]: 3 },
+    wait: 300,
+  });
+  check(`${which} ignores timeupdate while an ad is showing`, !mixAd.early.paused && mixAd.late.clicked === '');
+
+  const collapsedPanel = await runTimeUpdate({
+    which,
+    items: [],
+    nextButtonHref: '/watch?v=MIXNEXT&list=RDtestmix',
+    store: { [`${prefix}.behavior`]: 'next' },
+    wait: 300,
+  });
+  check(`${which} falls back to player next button when playlist panel is collapsed`, collapsedPanel.late.clicked.includes('/watch?v=MIXNEXT'));
+
+  const singleVideo = await runTimeUpdate({
+    which,
+    url: '/watch?v=SINGLE1',
+    items: [],
+    store: { [`${prefix}.behavior`]: 'wait', [`${prefix}.delay`]: 3 },
+    wait: 300,
+  });
+  check(`${which} does not pause early on standalone videos`, !singleVideo.early.paused && singleVideo.early.pauseCount === 0);
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');
 process.exit(failures ? 1 : 0);

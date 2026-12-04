@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.16
+// @version      5.17
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -2024,6 +2024,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     const hiddenPause = () => get('pauseHidden', false) === true;
     const skipShorts = () => get('skipShorts', false) === true;
 
+    const inPlaylist = () => location.pathname === '/watch' && new URLSearchParams(location.search).has('list');
+
     function setAutoplay(on) {
       const el = document.querySelector('.ytp-autonav-toggle-button');
       if (!el) return;
@@ -2033,8 +2035,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     // Inside a playlist the next item wins, so the run stays inside the list
     function nextInPlaylist() {
-      const items = [...document.querySelectorAll('ytd-playlist-panel-video-renderer')];
-      if (!items.length) return null;
+      const all = [...document.querySelectorAll('ytd-playlist-panel-video-renderer')];
+      if (!all.length) return null;
+      const visible = all.filter((item) => !item.closest('[hidden]'));
+      const items = visible.length ? visible : all;
       const selected = items.find(
         (item) => item.hasAttribute('selected') || item.getAttribute('aria-current') === 'true'
       );
@@ -2052,6 +2056,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     function pickNext() {
       const playlist = nextInPlaylist();
       if (playlist) return playlist;
+      if (inPlaylist()) {
+        const nextBtn = document.querySelector('#movie_player .ytp-next-button[href*="/watch?v="]');
+        if (nextBtn && nextBtn.href && !(skipShorts() && nextBtn.href.includes('/shorts/'))) return nextBtn;
+      }
       const cards = document.querySelectorAll('#movie_player .ytp-videowall-still, #movie_player .ytp-ce-video');
       const related = document.querySelectorAll(
         'ytd-watch-next-secondary-results-renderer yt-lockup-view-model a[href*="/watch?v="], ' +
@@ -2084,6 +2092,13 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     }
 
     let endTimer = 0;
+    let playlistEndHandled = false;
+    let playlistEndVideoId = '';
+
+    function resetPlaylistEnd() {
+      playlistEndHandled = false;
+      playlistEndVideoId = videoIdFromUrl();
+    }
 
     // Stops YouTube's own "Up next" countdown; the only lever left when the autoplay toggle is gone
     function cancelCountdown() {
@@ -2092,6 +2107,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     function onEnded() {
       if (!enabled()) return;
+      const player = playerEl();
+      if (player && player.classList.contains('ad-showing')) return;
       const mode = behavior();
       if (mode === 'leave') return;
       cancelCountdown();
@@ -2102,6 +2119,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       if (mode === 'loop') {
         const video = currentVideo();
         if (!video) return;
+        playlistEndHandled = false;
         video.currentTime = 0;
         video.play().catch(() => {});
         return;
@@ -2131,6 +2149,37 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       }, mode === 'next' ? 0 : delay() * 1000);
     }
 
+    // In playlists and Mixes, YouTube hides the autoplay toggle and advances immediately on ended;
+    // pausing just before duration keeps our wait/stop/loop/limit behavior in control.
+    function onTimeUpdate() {
+      if (!enabled() || !inPlaylist()) return;
+      if (behavior() === 'leave') return;
+      const video = currentVideo();
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 1) return;
+      const player = playerEl();
+      if (player && player.classList.contains('ad-showing')) return;
+      const margin = Math.max(0.35, (video.playbackRate || 1) * 0.3);
+      const remaining = video.duration - video.currentTime;
+      const curId = videoIdFromUrl();
+      if (curId !== playlistEndVideoId) {
+        playlistEndHandled = false;
+        playlistEndVideoId = curId;
+      }
+      if (remaining > margin + 1) {
+        if (playlistEndHandled) {
+          clearTimeout(endTimer);
+          endTimer = 0;
+          playlistEndHandled = false;
+        }
+        return;
+      }
+      if (video.paused || video.ended || video.seeking) return;
+      if (remaining > margin || playlistEndHandled) return;
+      playlistEndHandled = true;
+      video.pause();
+      onEnded();
+    }
+
     const hooked = new WeakSet();
 
     function hookVideo() {
@@ -2138,6 +2187,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       if (!video || hooked.has(video)) return;
       hooked.add(video);
       video.addEventListener('ended', onEnded);
+      video.addEventListener('timeupdate', onTimeUpdate);
     }
 
     function sync() {
@@ -2155,9 +2205,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       clearTimeout(syncTimer);
       syncTimer = 0;
       syncTries = 0;
+      resetPlaylistEnd();
       const tick = () => {
         sync();
-        if (document.querySelector('.ytp-autonav-toggle-button') || ++syncTries > 20) return;
+        const ready =
+          Boolean(currentVideo()) && (inPlaylist() || Boolean(document.querySelector('.ytp-autonav-toggle-button')));
+        if (ready || ++syncTries > 20) return;
         syncTimer = setTimeout(tick, 250);
       };
       tick();
