@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.8
+// @version      1.9
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -46,6 +46,7 @@
     { id: 'vivid', label: 'Vivid', values: { brightness: 103, contrast: 112, saturation: 125 } },
     { id: 'cinema', label: 'Cinema', values: { brightness: 96, contrast: 115, saturation: 92 } },
     { id: 'warm', label: 'Warm / Night', values: { brightness: 88, contrast: 95, saturation: 90, sepia: 25 } },
+    { id: 'cool', label: 'Cool', values: { brightness: 102, contrast: 108, saturation: 94, hue: -10 } },
   ];
 
   const get = (key, fallback) => {
@@ -467,7 +468,7 @@
       const savedVid = id ? readVideos()[id] : null;
       if (savedVid && filtersEqual(values, normalizeFilter(savedVid))) return 'video';
       const glob = readGlobal();
-      if (filtersEqual(values, glob)) return 'normal';
+      if (filtersEqual(values, glob)) return 'global';
     }
     for (const preset of PRESETS) {
       if (filtersEqual(values, normalizeFilter({ ...NEUTRAL, ...preset.values }))) return preset.id;
@@ -526,7 +527,7 @@
     modeSelect.setAttribute('aria-label', 'Filter mode');
     const modeOptions = [
       ...(st.hasOverride ? [['video', 'Saved for video']] : []),
-      ['normal', 'Normal'],
+      ['global', 'Global'],
       ...PRESETS.map((pr) => [pr.id, pr.label]),
       ['custom', 'Custom'],
     ];
@@ -546,7 +547,7 @@
         const savedVid = id ? readVideos()[id] : null;
         if (!savedVid) return;
         live.values = normalizeFilter(savedVid);
-      } else if (choice === 'normal') {
+      } else if (choice === 'global') {
         live.values = readGlobal();
       } else {
         const preset = PRESETS.find((pr) => pr.id === choice);
