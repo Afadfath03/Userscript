@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.10
+// @version      2.11
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -213,6 +213,7 @@
 
   const COUNT_KEY = 'ytpc.count';
   const toggleEl = () => document.querySelector('.ytp-autonav-toggle-button');
+  const inPlaylist = () => location.pathname === '/watch' && new URLSearchParams(location.search).has('list');
 
   function setAutoplay(on) {
     const el = toggleEl();
@@ -222,8 +223,10 @@
   }
 
   function nextInPlaylist() {
-    const items = [...document.querySelectorAll('ytd-playlist-panel-video-renderer')];
-    if (!items.length) return null;
+    const all = [...document.querySelectorAll('ytd-playlist-panel-video-renderer')];
+    if (!all.length) return null;
+    const visible = all.filter((item) => !item.closest('[hidden]'));
+    const items = visible.length ? visible : all;
     const selected = items.find(
       (item) => item.hasAttribute('selected') || item.getAttribute('aria-current') === 'true'
     );
@@ -241,6 +244,10 @@
     const playlist = nextInPlaylist();
     if (playlist) return playlist;
     const skip = flag('skipShorts');
+    if (inPlaylist()) {
+      const nextBtn = document.querySelector('#movie_player .ytp-next-button[href*="/watch?v="]');
+      if (nextBtn && nextBtn.href && !(skip && nextBtn.href.includes('/shorts/'))) return nextBtn;
+    }
     const cards = document.querySelectorAll('#movie_player .ytp-videowall-still, #movie_player .ytp-ce-video');
     const related = document.querySelectorAll(
       'ytd-watch-next-secondary-results-renderer yt-lockup-view-model a[href*="/watch?v="], ' +
@@ -264,12 +271,22 @@
   }
 
   let endTimer = 0;
+  let playlistEndHandled = false;
+  let playlistEndVideoId = '';
+
+  function resetPlaylistEnd() {
+    playlistEndHandled = false;
+    playlistEndVideoId = videoIdFromUrl();
+  }
+
   function cancelCountdown() {
     document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button')?.click();
   }
 
   function onEnded() {
     if (!enabled()) return;
+    const player = playerEl();
+    if (player && player.classList.contains('ad-showing')) return;
     const mode = choice('behavior', BEHAVIORS, 'leave');
     if (mode === 'leave') return;
     cancelCountdown();
@@ -280,6 +297,7 @@
     if (mode === 'loop') {
       const video = currentVideo();
       if (!video) return;
+      playlistEndHandled = false;
       video.currentTime = 0;
       video.play().catch(() => {});
       return;
@@ -309,12 +327,44 @@
     }, waitMs);
   }
 
+  // In playlists and Mixes, YouTube hides the autoplay toggle and advances immediately on ended;
+  // pausing just before duration keeps our wait/stop/loop/limit behavior in control.
+  function onTimeUpdate() {
+    if (!enabled() || !inPlaylist()) return;
+    if (choice('behavior', BEHAVIORS, 'leave') === 'leave') return;
+    const video = currentVideo();
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 1) return;
+    const player = playerEl();
+    if (player && player.classList.contains('ad-showing')) return;
+    const margin = Math.max(0.35, (video.playbackRate || 1) * 0.3);
+    const remaining = video.duration - video.currentTime;
+    const curId = videoIdFromUrl();
+    if (curId !== playlistEndVideoId) {
+      playlistEndHandled = false;
+      playlistEndVideoId = curId;
+    }
+    if (remaining > margin + 1) {
+      if (playlistEndHandled) {
+        clearTimeout(endTimer);
+        endTimer = 0;
+        playlistEndHandled = false;
+      }
+      return;
+    }
+    if (video.paused || video.ended || video.seeking) return;
+    if (remaining > margin || playlistEndHandled) return;
+    playlistEndHandled = true;
+    video.pause();
+    onEnded();
+  }
+
   let autoSyncTimer = 0;
   let autoSyncTries = 0;
   function syncAutoplay() {
     clearTimeout(autoSyncTimer);
     autoSyncTimer = 0;
     autoSyncTries = 0;
+    resetPlaylistEnd();
     if (!enabled() || choice('behavior', BEHAVIORS, 'leave') === 'leave') {
       clearTimeout(endTimer);
       return;
@@ -322,7 +372,8 @@
     const tick = () => {
       hookVideo();
       setAutoplay(false);
-      if (toggleEl() || ++autoSyncTries > 20) return;
+      const ready = Boolean(currentVideo()) && (inPlaylist() || Boolean(toggleEl()));
+      if (ready || ++autoSyncTries > 20) return;
       autoSyncTimer = setTimeout(tick, 250);
     };
     tick();
@@ -335,6 +386,7 @@
     hooked.add(video);
     video.addEventListener('loadedmetadata', startPlaybackSync);
     video.addEventListener('ended', onEnded);
+    video.addEventListener('timeupdate', onTimeUpdate);
   }
 
   let pausedByUs = false;
