@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.19
+// @version      5.20
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -2895,9 +2895,17 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         btn.setAttribute('aria-label', 'Refresh video buffer');
         btn.title = 'Refresh video buffer';
         btn.append(makeBufSvg());
-        btn.addEventListener('click', () => refreshVideoStream('manual'));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          refreshVideoStream('manual');
+        });
       }
-      if (btn.parentElement !== controls) controls.prepend(btn);
+      const anchor = controls.querySelector('#ytc-vf-btn, #ytvf-btn, .ytp-settings-button');
+      if (anchor && anchor.parentElement) {
+        if (btn.nextElementSibling !== anchor) anchor.parentElement.insertBefore(btn, anchor);
+      } else if (btn.parentElement !== controls) {
+        controls.prepend(btn);
+      }
     }
 
     window.addEventListener('online', onNetChange);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.12
+// @version      2.13
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1077,9 +1077,17 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
       btn.setAttribute('aria-label', 'Refresh video buffer');
       btn.title = 'Refresh video buffer';
       btn.append(makeBufSvg());
-      btn.addEventListener('click', () => refreshVideoStream('manual'));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        refreshVideoStream('manual');
+      });
     }
-    if (btn.parentElement !== controls) controls.prepend(btn);
+    const anchor = controls.querySelector('#ytc-vf-btn, #ytvf-btn, .ytp-settings-button');
+    if (anchor && anchor.parentElement) {
+      if (btn.nextElementSibling !== anchor) anchor.parentElement.insertBefore(btn, anchor);
+    } else if (btn.parentElement !== controls) {
+      controls.prepend(btn);
+    }
   }
 
   // ---------- panel ----------
