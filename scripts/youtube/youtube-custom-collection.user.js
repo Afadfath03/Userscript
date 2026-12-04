@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.14
+// @version      5.15
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -10380,7 +10380,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
     const raSettings = GM_registerMenuCommand('Reapply Settings', () => openPanel('hub', 'reapply', { openedFrom: 'menu' }));
     if (raSettings !== undefined && raSettings !== null) menuIds.push(raSettings);
-    const raNow = GM_registerMenuCommand('Reapply Now', () => openReapplyFloat());
+    const raNow = GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat());
     if (raNow !== undefined && raNow !== null) menuIds.push(raNow);
   }
 

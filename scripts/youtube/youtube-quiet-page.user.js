@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.5
+// @version      2.6
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1142,7 +1142,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
     menuIds = [
       GM_registerMenuCommand('Settings', () => openPanel('home', 'settings')),
       GM_registerMenuCommand('Reapply Settings', () => openPanel('reapply', 'menu')),
-      GM_registerMenuCommand('Reapply Now', () => openReapplyFloat()),
+      GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat()),
     ];
   }
 

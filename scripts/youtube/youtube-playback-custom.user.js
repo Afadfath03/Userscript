@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.8
+// @version      2.9
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -2670,7 +2670,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
       menuIds.push(GM_registerMenuCommand('Video Bookmark', () => openPanel('marks', 'bookmarks', 'menu')));
     }
     menuIds.push(GM_registerMenuCommand('Reapply Settings', () => openPanel('reapply', null, 'menu')));
-    menuIds.push(GM_registerMenuCommand('Reapply Now', () => openReapplyFloat()));
+    menuIds.push(GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat()));
   }
 
   document.addEventListener('yt-navigate-finish', () => { resetBufferState(); applyAll(); setTimeout(backfillCurrentMeta, 1000); });

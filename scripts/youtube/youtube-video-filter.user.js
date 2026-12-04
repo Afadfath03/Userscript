@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.7
+// @version      1.8
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1837,7 +1837,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
     menuIds = [
       GM_registerMenuCommand('Settings', () => openPanel('home', 'settings')),
       GM_registerMenuCommand('Reapply Settings', () => openPanel('reapply', 'menu')),
-      GM_registerMenuCommand('Reapply Now', () => openReapplyFloat()),
+      GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat()),
     ];
   }
 

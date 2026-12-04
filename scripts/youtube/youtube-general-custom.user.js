@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: General Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.6
+// @version      1.7
 // @description  Custom video grid columns per section, Open Shorts in Watch Page, and Clean Share Link in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1210,7 +1210,7 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
     menuIds = [
       GM_registerMenuCommand('Settings', () => openPanel('home', 'settings')),
       GM_registerMenuCommand('Reapply Settings', () => openPanel('reapply', 'menu')),
-      GM_registerMenuCommand('Reapply Now', () => openReapplyFloat()),
+      GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat()),
     ];
   }
 

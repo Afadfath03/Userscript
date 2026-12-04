@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.6
+// @version      2.7
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -4710,7 +4710,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
 
     const raId = GM_registerMenuCommand('Reapply Settings', () => openCfg('reapply', 'menu'));
     if (raId !== undefined && raId !== null) menuIds.push(raId);
-    const raNowId = GM_registerMenuCommand('Reapply Now', () => openReapplyFloat());
+    const raNowId = GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat());
     if (raNowId !== undefined && raNowId !== null) menuIds.push(raNowId);
   }
   document.addEventListener('yt-navigate-finish', drawMenu);
