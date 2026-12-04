@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.15
+// @version      5.16
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -455,7 +455,7 @@
         },
         {
           id: 'buffer',
-          title: 'Buffer & Recovery',
+          title: 'Buffer Recovery',
           desc: 'Refresh video stream state at the current timestamp when the connection changes or buffering stalls.',
           rows: [
             { key: 'bufferAuto', label: 'Auto-recover on network change or stall', type: 'toggle', def: false },
@@ -2602,7 +2602,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
 
     function refreshVideoStream(reason) {
       const isAuto = reason !== 'manual';
-      if (!bufEnabled()) return false;
+      if (!bufEnabled()) {
+        if (!isAuto) showBufferFloat('Refresh unavailable', 'Enable Playback Custom first', true);
+        return false;
+      }
       const videoId = videoIdFromUrl();
       const el = document.getElementById('movie_player');
       const video = document.querySelector('#movie_player video');
@@ -10378,6 +10381,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       const plTools = GM_registerMenuCommand(playlist.label, playlist.action);
       if (plTools !== undefined && plTools !== null) menuIds.push(plTools);
     }
+    const bufRefresh = GM_registerMenuCommand('Refresh Buffer', () => document.dispatchEvent(new CustomEvent('ytc-buffer-refresh')));
+    if (bufRefresh !== undefined && bufRefresh !== null) menuIds.push(bufRefresh);
     const raSettings = GM_registerMenuCommand('Reapply Settings', () => openPanel('hub', 'reapply', { openedFrom: 'menu' }));
     if (raSettings !== undefined && raSettings !== null) menuIds.push(raSettings);
     const raNow = GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat());

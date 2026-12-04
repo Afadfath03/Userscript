@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.9
+// @version      2.10
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -774,7 +774,10 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
 
   function refreshVideoStream(reason) {
     const isAuto = reason !== 'manual';
-    if (!enabled()) return false;
+    if (!enabled()) {
+      if (!isAuto) showBufferFloat('Refresh unavailable', 'Script is disabled', true);
+      return false;
+    }
     const videoId = videoIdFromUrl();
     const el = playerEl();
     const video = currentVideo();
@@ -1023,7 +1026,7 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
     },
     {
       id: 'buffer',
-      title: 'Buffer & Recovery',
+      title: 'Buffer Recovery',
       desc: 'Refresh video stream state at the current timestamp when the connection changes or buffering stalls.',
       rows: [
         { key: 'bufferAuto', label: 'Auto-recover on network change or stall', type: 'toggle', def: false },
@@ -2669,6 +2672,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     if (flag('bookmarksOn')) {
       menuIds.push(GM_registerMenuCommand('Video Bookmark', () => openPanel('marks', 'bookmarks', 'menu')));
     }
+    menuIds.push(GM_registerMenuCommand('Refresh Buffer', () => refreshVideoStream('manual')));
     menuIds.push(GM_registerMenuCommand('Reapply Settings', () => openPanel('reapply', null, 'menu')));
     menuIds.push(GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat()));
   }

@@ -55,8 +55,8 @@ async function setup(script, store = {}) {
   await page.evaluate(() => window.__menu[0].cb());
   await page.waitForTimeout(60);
   const subs = await page.locator('#ytpc-panel .ytp-group button span:first-child').allTextContents();
-  check('standalone: has 5 split sub-sections (Video & Audio, Autoplay, Watch Page, Video Bookmarks, Buffer & Recovery)',
-    JSON.stringify(subs) === JSON.stringify(['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks', 'Buffer & Recovery']));
+  check('standalone: has 5 split sub-sections (Video & Audio, Autoplay, Watch Page, Video Bookmarks, Buffer Recovery)',
+    JSON.stringify(subs) === JSON.stringify(['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks', 'Buffer Recovery']));
 
   await page.getByRole('button', { name: /^Video Bookmarks/ }).click();
   await page.waitForTimeout(60);
@@ -101,7 +101,7 @@ async function setup(script, store = {}) {
   await page.waitForTimeout(60);
   const subs = await page.locator('#ytc-panel .ytc-group button span:first-child').allTextContents();
   check('collection: Playback Custom has 5 split sub-sections',
-    JSON.stringify(subs) === JSON.stringify(['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks', 'Buffer & Recovery']));
+    JSON.stringify(subs) === JSON.stringify(['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks', 'Buffer Recovery']));
   await page.getByRole('button', { name: /^Video Bookmarks/ }).click();
   await page.waitForTimeout(60);
   await page.getByRole('button', { name: /^Show video bookmarks/ }).click();
