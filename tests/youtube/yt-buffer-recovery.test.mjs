@@ -40,7 +40,7 @@ async function setup(script, store = {}, urlPath = '/watch?v=abc12345') {
     window.__calls = [];
     window.__isLive = false;
     window.__paused = false;
-    window.__currentTime = 125;
+    window.__currentTime = 125.75;
     window.__online = true;
     window.__nowOffset = 0;
     const origNow = Date.now.bind(Date);
@@ -70,6 +70,8 @@ async function setup(script, store = {}, urlPath = '/watch?v=abc12345') {
     };
     window.__patchVideo = patchVideo;
     patchVideo(v);
+    el.seekTo = (t, allow) => { window.__calls.push({ fn: 'seekTo', arg: { t, allow } }); };
+    el.playVideo = () => { window.__calls.push({ fn: 'playVideo' }); };
     el.loadVideoById = (arg) => { window.__calls.push({ fn: 'loadVideoById', arg }); };
     el.cueVideoById = (arg) => { window.__calls.push({ fn: 'cueVideoById', arg }); };
     el.getCurrentTime = () => window.__currentTime;
@@ -97,7 +99,7 @@ async function runSuite(label, script, prefix, ids) {
       const f = document.getElementById(floatId);
       const cs = f ? getComputedStyle(f) : null;
       return {
-        calls: window.__calls.filter((c) => c.fn === 'loadVideoById' || c.fn === 'cueVideoById'),
+        calls: window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById' || c.fn === 'cueVideoById'),
         hasFloat: Boolean(f),
         pos: cs?.position,
         right: cs?.right,
@@ -106,11 +108,11 @@ async function runSuite(label, script, prefix, ids) {
         text: f?.textContent || '',
       };
     }, ids.float);
-    check(`${label}: manual click calls loadVideoById at exact timestamp`,
+    check(`${label}: first manual click uses soft seekTo with fractional precision`,
       afterPlayClick.calls.length === 1 &&
-      afterPlayClick.calls[0].fn === 'loadVideoById' &&
-      afterPlayClick.calls[0].arg.videoId === 'abc12345' &&
-      afterPlayClick.calls[0].arg.startSeconds === 125);
+      afterPlayClick.calls[0].fn === 'seekTo' &&
+      afterPlayClick.calls[0].arg.t === 125.75 &&
+      afterPlayClick.calls[0].arg.allow === true);
     check(`${label}: bottom-right fixed floating notification appears`,
       afterPlayClick.hasFloat &&
       afterPlayClick.pos === 'fixed' &&
@@ -119,13 +121,40 @@ async function runSuite(label, script, prefix, ids) {
       afterPlayClick.role === 'region' &&
       afterPlayClick.text.includes('2:05'));
 
-    // Paused -> cueVideoById
-    await page.evaluate(() => { window.__paused = true; window.__calls = []; });
+    // Rapid second manual click within 6s -> hard loadVideoById + URL t= safeguard + drift correction
+    await page.evaluate(() => { window.__calls = []; });
+    await page.locator(`#${ids.btn}`).click();
+    await page.waitForTimeout(80);
+    const afterHardClick = await page.evaluate(() => {
+      const loadCalls = window.__calls.filter((c) => c.fn === 'loadVideoById');
+      // Simulate keyframe snap backward to 121.0s then playing event
+      window.__currentTime = 121.0;
+      document.getElementById('v').dispatchEvent(new Event('playing'));
+      const driftSeeks = window.__calls.filter((c) => c.fn === 'seekTo');
+      return {
+        loadCalls,
+        driftSeeks,
+        urlT: new URLSearchParams(location.search).get('t'),
+      };
+    });
+    check(`${label}: second click within 6s escalates to loadVideoById and preserves URL t=`,
+      afterHardClick.loadCalls.length === 1 &&
+      afterHardClick.loadCalls[0].arg.videoId === 'abc12345' &&
+      afterHardClick.loadCalls[0].arg.startSeconds === 125.75 &&
+      afterHardClick.urlT === '125s');
+    check(`${label}: post-reload drift > 1.5s triggers seekTo correction back to target`,
+      afterHardClick.driftSeeks.length === 1 &&
+      afterHardClick.driftSeeks[0].arg.t === 125.75);
+
+    // Paused -> 1st click soft seekTo, 2nd click within 6s calls cueVideoById
+    await page.evaluate(() => { window.__currentTime = 125.75; window.__paused = true; window.__calls = []; });
+    await page.locator(`#${ids.btn}`).click();
+    await page.waitForTimeout(60);
     await page.locator(`#${ids.btn}`).click();
     await page.waitForTimeout(80);
     const pausedCalls = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'cueVideoById'));
-    check(`${label}: manual click while paused calls cueVideoById`,
-      pausedCalls.length === 1 && pausedCalls[0].arg.startSeconds === 125);
+    check(`${label}: second manual click while paused calls cueVideoById`,
+      pausedCalls.length === 1 && pausedCalls[0].arg.startSeconds === 125.75);
 
     // Settings panel subsection, options [3,5,8,10,15,20], default 5s, toggle button off, panel action
     await page.evaluate(() => { window.__paused = false; window.__calls = []; window.__menu[0].cb(); });
@@ -156,10 +185,44 @@ async function runSuite(label, script, prefix, ids) {
 
     await page.getByRole('button', { name: /Refresh video stream now/ }).click();
     await page.waitForTimeout(80);
-    const actionCalls = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById'));
-    check(`${label}: panel action Refresh video stream now triggers loadVideoById`,
-      actionCalls.length === 1 && actionCalls[0].arg.startSeconds === 125);
+    const actionCalls = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo'));
+    check(`${label}: panel action Refresh video stream now triggers soft seekTo`,
+      actionCalls.length === 1 && actionCalls[0].arg.t === 125.75);
 
+    await ctx.close();
+  }
+
+  // 1b. Soft seekTo auto-escalation to loadVideoById when stalled vs cancel when playing
+  {
+    const { ctx, page } = await setup(script);
+    await page.locator(`#${ids.btn}`).click();
+    // Simulate playback advancing -> escalation should cancel
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const v = document.getElementById('v');
+      window.__currentTime = 126.0;
+      v.dispatchEvent(new Event('timeupdate'));
+      window.__currentTime = 126.6;
+      v.dispatchEvent(new Event('timeupdate'));
+    });
+    await page.waitForTimeout(2400);
+    check(`${label}: soft recovery does not escalate to loadVideoById when playback advances`,
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 0);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await setup(script);
+    await page.locator(`#${ids.btn}`).click();
+    // Leave currentTime stuck -> after 2.5s should escalate to loadVideoById + URL t=
+    await page.waitForTimeout(2800);
+    const escalated = await page.evaluate(() => ({
+      loads: window.__calls.filter((c) => c.fn === 'loadVideoById'),
+      urlT: new URLSearchParams(location.search).get('t'),
+    }));
+    check(`${label}: soft recovery escalates to loadVideoById after 2.5s if playback stays stuck`,
+      escalated.loads.length === 1 &&
+      escalated.loads[0].arg.startSeconds === 125.75 &&
+      escalated.urlT === '125s');
     await ctx.close();
   }
 
@@ -169,15 +232,15 @@ async function runSuite(label, script, prefix, ids) {
     await page.evaluate(() => { window.dispatchEvent(new Event('online')); });
     await page.waitForTimeout(1400);
     check(`${label}: online event ignored when bufferAuto is off`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 0);
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById').length)) === 0);
     await ctx.close();
   }
   {
     const { ctx, page } = await setup(script, { [`${prefix}.bufferAuto`]: true });
     await page.evaluate(() => { window.dispatchEvent(new Event('online')); });
     await page.waitForTimeout(1400);
-    check(`${label}: online event triggers loadVideoById after debounce when bufferAuto is on`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 1);
+    check(`${label}: online event triggers soft seekTo after debounce when bufferAuto is on`,
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo').length)) === 1);
     await ctx.close();
   }
 
@@ -189,12 +252,12 @@ async function runSuite(label, script, prefix, ids) {
     await page.evaluate(() => { document.getElementById('v').dispatchEvent(new Event('playing')); });
     await page.waitForTimeout(2600);
     check(`${label}: stall timer cancels cleanly when playing fires before timeout`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 0);
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById').length)) === 0);
 
     await page.evaluate(() => { document.getElementById('v').dispatchEvent(new Event('waiting')); });
     await page.waitForTimeout(3300);
-    check(`${label}: prolonged waiting triggers loadVideoById after bufferStallSec`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 1);
+    check(`${label}: prolonged waiting triggers soft seekTo after bufferStallSec`,
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo').length)) === 1);
     await ctx.close();
   }
 
@@ -208,7 +271,7 @@ async function runSuite(label, script, prefix, ids) {
     });
     await page.waitForTimeout(1350);
     check(`${label}: skips auto-refresh during ad-showing`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 0);
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById').length)) === 0);
 
     // Live guard
     await page.evaluate(() => {
@@ -218,7 +281,7 @@ async function runSuite(label, script, prefix, ids) {
     });
     await page.waitForTimeout(1350);
     check(`${label}: skips auto-refresh on live stream`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 0);
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById').length)) === 0);
 
     // Offline guard
     await page.evaluate(() => {
@@ -228,7 +291,7 @@ async function runSuite(label, script, prefix, ids) {
     });
     await page.waitForTimeout(1350);
     check(`${label}: skips auto-refresh while offline`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 0);
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById').length)) === 0);
 
     // Cooldown + 3 retry cap
     await page.evaluate(() => { window.__online = true; window.dispatchEvent(new Event('online')); });
@@ -236,7 +299,7 @@ async function runSuite(label, script, prefix, ids) {
     // Immediate 2nd event within 15s cooldown should be blocked
     await page.evaluate(() => { window.dispatchEvent(new Event('online')); });
     await page.waitForTimeout(1350);
-    const afterCooldown = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length);
+    const afterCooldown = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo').length);
     check(`${label}: 15s cooldown blocks back-to-back auto-refresh`, afterCooldown === 1);
 
     // Advance past cooldown for retry 2, 3, and blocked 4th
@@ -244,7 +307,7 @@ async function runSuite(label, script, prefix, ids) {
       await page.evaluate(() => { window.__nowOffset += 16000; window.dispatchEvent(new Event('online')); });
       await page.waitForTimeout(1350);
     }
-    const afterCap = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length);
+    const afterCap = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo').length);
     check(`${label}: consecutive auto-retry cap stops at 3`, afterCap === 3);
 
     await ctx.close();
@@ -253,7 +316,7 @@ async function runSuite(label, script, prefix, ids) {
   // 5. SPA navigation & replaced <video> + Reapply Settings non-destructive sync
   {
     const { ctx, page } = await setup(script, { [`${prefix}.bufferAuto`]: true, [`${prefix}.bufferStallSec`]: 3 });
-    // Remove button and trigger Reapply Now (last menu command) -> restores button without loadVideoById
+    // Remove button and trigger Reapply Now (last menu command) -> restores button without seekTo/loadVideoById
     await page.evaluate((btnId) => {
       document.getElementById(btnId)?.remove();
       window.__calls = [];
@@ -263,7 +326,7 @@ async function runSuite(label, script, prefix, ids) {
     await page.waitForTimeout(120);
     const afterReapply = await page.evaluate((btnId) => ({
       hasBtn: Boolean(document.getElementById(btnId)),
-      reloads: window.__calls.filter((c) => c.fn === 'loadVideoById').length,
+      reloads: window.__calls.filter((c) => c.fn === 'seekTo' || c.fn === 'loadVideoById').length,
     }), ids.btn);
     check(`${label}: Reapply Now restores removed refresh button without reloading stream`,
       afterReapply.hasBtn && afterReapply.reloads === 0);
@@ -283,7 +346,7 @@ async function runSuite(label, script, prefix, ids) {
     await page.evaluate(() => { document.getElementById('v').dispatchEvent(new Event('waiting')); });
     await page.waitForTimeout(3300);
     check(`${label}: replaced video after yt-navigate-finish still triggers stall recovery`,
-      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'loadVideoById').length)) === 1);
+      (await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo').length)) === 1);
 
     await ctx.close();
   }

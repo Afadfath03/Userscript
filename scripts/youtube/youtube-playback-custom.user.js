@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.7
+// @version      2.8
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -592,6 +592,9 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
   let bufRetries = 0;
   let bufStallTimer = 0;
   let bufNetTimer = 0;
+  let bufEscalateTimer = 0;
+  let bufLastManualAt = 0;
+  let bufDriftCleanup = null;
   let bufLastTime = -1;
   let bufStableBase = -1;
   let bufVideoEl = null;
@@ -699,6 +702,12 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
     bufStallTimer = 0;
     clearTimeout(bufNetTimer);
     bufNetTimer = 0;
+    clearTimeout(bufEscalateTimer);
+    bufEscalateTimer = 0;
+    if (bufDriftCleanup) {
+      bufDriftCleanup();
+      bufDriftCleanup = null;
+    }
   }
 
   function resetBufferState() {
@@ -706,6 +715,61 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
     bufRetries = 0;
     bufLastTime = -1;
     bufStableBase = -1;
+    bufLastManualAt = 0;
+  }
+
+  function syncUrlTime(sec) {
+    if (location.pathname !== '/watch') return;
+    const s = Math.floor(sec || 0);
+    if (s < 1) return;
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('t', `${s}s`);
+      history.replaceState(history.state, '', url.toString());
+    } catch {}
+  }
+
+  function attachDriftCorrection(el, video, targetTime) {
+    if (bufDriftCleanup) {
+      bufDriftCleanup();
+      bufDriftCleanup = null;
+    }
+    if (targetTime < 2) return;
+    let timer = 0;
+    const cleanup = () => {
+      clearTimeout(timer);
+      video.removeEventListener('playing', onReady);
+      video.removeEventListener('canplay', onReady);
+      if (bufDriftCleanup === cleanup) bufDriftCleanup = null;
+    };
+    const onReady = () => {
+      const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      if (targetTime - cur > 1.5) {
+        if (typeof el.seekTo === 'function') {
+          try { el.seekTo(targetTime, true); } catch {}
+        } else {
+          try { video.currentTime = targetTime; } catch {}
+        }
+      }
+      cleanup();
+    };
+    timer = setTimeout(cleanup, 6000);
+    video.addEventListener('playing', onReady);
+    video.addEventListener('canplay', onReady);
+    bufDriftCleanup = cleanup;
+  }
+
+  function hardReloadStream(el, video, videoId, targetTime, wasPaused) {
+    syncUrlTime(targetTime);
+    if (!wasPaused && typeof el.loadVideoById === 'function') {
+      attachDriftCorrection(el, video, targetTime);
+      el.loadVideoById({ videoId, startSeconds: targetTime });
+    } else if (wasPaused && typeof el.cueVideoById === 'function') {
+      el.cueVideoById({ videoId, startSeconds: targetTime });
+    } else {
+      try { video.currentTime = targetTime; } catch {}
+      if (!wasPaused) video.play?.().catch?.(() => {});
+    }
   }
 
   function refreshVideoStream(reason) {
@@ -726,11 +790,11 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
       if (!isAuto) showBufferFloat('Refresh skipped', 'Not available on live streams', true);
       return false;
     }
+    const now = Date.now();
     if (isAuto) {
       if (!flag('bufferAuto', false)) return false;
       if (video.paused || video.ended) return false;
       if (navigator.onLine === false) return false;
-      const now = Date.now();
       if (now < bufCooldownUntil) return false;
       if (bufRetries >= 3) return false;
       bufRetries += 1;
@@ -739,21 +803,49 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
       bufRetries = 0;
     }
 
+    const forceHard = !isAuto && bufLastManualAt > 0 && (now - bufLastManualAt) < 6000;
+    if (!isAuto) bufLastManualAt = forceHard ? 0 : now;
+
     clearTimeout(bufStallTimer);
     bufStallTimer = 0;
+    clearTimeout(bufEscalateTimer);
+    bufEscalateTimer = 0;
+
     const rawTime = Number.isFinite(video.currentTime) && video.currentTime > 0
       ? video.currentTime
       : (typeof el.getCurrentTime === 'function' ? el.getCurrentTime() : 0);
-    const time = Math.max(0, Math.floor(rawTime || 0));
+    const targetTime = Math.max(0, Number((rawTime || 0).toFixed(2)));
     const wasPaused = Boolean(video.paused);
+    let usedHard = false;
 
-    if (!wasPaused && typeof el.loadVideoById === 'function') {
-      el.loadVideoById({ videoId, startSeconds: time });
-    } else if (wasPaused && typeof el.cueVideoById === 'function') {
-      el.cueVideoById({ videoId, startSeconds: time });
+    if (!forceHard && typeof el.seekTo === 'function') {
+      el.seekTo(targetTime, true);
+      if (!wasPaused) {
+        if (typeof el.playVideo === 'function') {
+          try { el.playVideo(); } catch {}
+        } else {
+          video.play?.().catch?.(() => {});
+        }
+        const baseTime = Number.isFinite(video.currentTime) ? video.currentTime : targetTime;
+        bufEscalateTimer = setTimeout(() => {
+          bufEscalateTimer = 0;
+          const v = currentVideo();
+          const p = playerEl();
+          const id = videoIdFromUrl();
+          if (!v || !p || !id || v.paused || v.ended || p.classList.contains('ad-showing') || isLiveStream(p)) return;
+          const nowTime = Number.isFinite(v.currentTime) ? v.currentTime : 0;
+          if (nowTime - baseTime < 0.25) {
+            const retryTarget = Math.max(targetTime, Number(nowTime.toFixed(2)));
+            hardReloadStream(p, v, id, retryTarget, false);
+            startQualityWatchdog();
+            startPlaybackSync();
+            showBufferFloat('Stream reloaded', `${formatBufClock(retryTarget)} \u00b7 ${reason}`);
+          }
+        }, 2500);
+      }
     } else {
-      try { video.currentTime = time; } catch {}
-      if (!wasPaused) video.play?.().catch?.(() => {});
+      usedHard = true;
+      hardReloadStream(el, video, videoId, targetTime, wasPaused);
     }
 
     const btn = document.getElementById('ytpc-buf-refresh');
@@ -766,8 +858,8 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
     startQualityWatchdog();
     startPlaybackSync();
 
-    const ts = formatBufClock(time);
-    showBufferFloat('Stream refreshed', `${ts} \u00b7 ${reason}`);
+    const ts = formatBufClock(targetTime);
+    showBufferFloat(usedHard ? 'Stream reloaded' : 'Stream refreshed', `${ts} \u00b7 ${reason}`);
     return true;
   }
 
@@ -794,6 +886,8 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
     const t = video.currentTime || 0;
     if (bufLastTime >= 0 && t - bufLastTime >= 0.25) {
       cancelStallTimer();
+      clearTimeout(bufEscalateTimer);
+      bufEscalateTimer = 0;
       if (bufStableBase < 0) bufStableBase = t;
       else if (t - bufStableBase >= 5) {
         bufRetries = 0;
