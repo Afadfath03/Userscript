@@ -64,12 +64,18 @@ check('other guide entries stay', (await display('#home')) !== 'none');
 await clickMenu('Show promo banners');
 await page.waitForTimeout(200);
 check('showing promos restores all three', (await display('#mealbar')) !== 'none' && (await display('#banner')) !== 'none' && (await display('#background')) !== 'none');
+check('showing promos restores the Premium entry', (await display('#premium')) !== 'none');
 check('showing promos leaves the Shorts shelf alone', (await display('#shorts')) === 'none');
 
 await clickMenu('Show Shorts shelves');
 await page.waitForTimeout(200);
 check('showing shelves restores the Shorts shelf', (await display('#shorts')) !== 'none');
-check('showing shelves restores the Premium entry', (await display('#premium')) !== 'none');
+
+await clickMenu('Hide promo banners');
+await page.waitForTimeout(200);
+check('hiding promos hides Premium entry even when Shorts hiding is off', (await display('#premium')) === 'none');
+await clickMenu('Show promo banners');
+await page.waitForTimeout(200);
 
 await clickMenu('Hide Shorts shelves');
 await page.waitForTimeout(200);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.0
+// @version      1.1
 // @description  Hides the Premium promos and the Shorts shelves on YouTube Music
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -42,8 +42,8 @@
   let painted = '';
   function paint() {
     const rules = [];
-    if (on(SHORTS)) rules.push('[data-ytq-off] { display: none !important; }');
-    if (on(PROMOS)) rules.push(`${PROMO_CSS} { display: none !important; }`);
+    if (on(SHORTS)) rules.push('[data-ytq-off="shorts"] { display: none !important; }');
+    if (on(PROMOS)) rules.push(`${PROMO_CSS}, [data-ytq-off="promo"] { display: none !important; }`);
     const css = rules.join('\n');
     if (css === painted) return;
     painted = css;
@@ -54,21 +54,32 @@
   // Add other UI languages here; case and spacing are normalized
   const SHORTS_TITLES = new Set(['shorts', 'shorts video']);
 
+  function shelfTitle(shelf) {
+    const header = shelf.querySelector(
+      ':scope > #header, :scope > .header, :scope > ytmusic-carousel-shelf-basic-header-renderer, :scope > ytmusic-shelf-header-renderer'
+    );
+    if (header) return header.querySelector('#title, yt-formatted-string.title, .title');
+    return shelf.querySelector(':scope > #title, :scope > yt-formatted-string.title, :scope > .title');
+  }
+
   function hideShorts() {
     for (const shelf of document.querySelectorAll(SHELVES)) {
-      if (shelf.hasAttribute('data-ytq-off')) continue;
-      const title = shelf.querySelector('#title, yt-formatted-string.title, .title');
-      if (title && SHORTS_TITLES.has(squash(title.textContent))) shelf.setAttribute('data-ytq-off', '');
+      const title = shelfTitle(shelf);
+      const isShorts = Boolean(title && SHORTS_TITLES.has(squash(title.textContent)));
+      if (isShorts) shelf.setAttribute('data-ytq-off', 'shorts');
+      else if (shelf.getAttribute('data-ytq-off') === 'shorts') shelf.removeAttribute('data-ytq-off');
     }
   }
 
   function hidePromos() {
     for (const entry of document.querySelectorAll('ytmusic-guide-entry-renderer')) {
-      if (entry.hasAttribute('data-ytq-off')) continue;
-      const link = entry.querySelector('a[href*="premium"]');
+      const premiumLink = entry.querySelector('a[href*="premium"]');
+      const anyLink = entry.querySelector('a[href]');
       const text = squash(entry.textContent);
-      // A playlist can be called Premium too, so the link wins when there is one
-      if (link || (text.includes('premium') && text.length <= 24)) entry.setAttribute('data-ytq-off', '');
+      // A playlist can be called Premium too, so an ordinary link without "premium" in its href is left alone
+      const isPromo = Boolean(premiumLink || (!anyLink && text.includes('premium') && text.length <= 24));
+      if (isPromo) entry.setAttribute('data-ytq-off', 'promo');
+      else if (entry.getAttribute('data-ytq-off') === 'promo') entry.removeAttribute('data-ytq-off');
     }
   }
 
