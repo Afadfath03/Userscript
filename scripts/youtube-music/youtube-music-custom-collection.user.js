@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.5
+// @version      1.6
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -648,8 +648,10 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     const allowedKeys = cross ? cross.keys : null;
     const valid = [];
     const skipped = [];
+    const presentKeys = new Set();
     for (const [rawKey, value] of Object.entries(settings)) {
       const key = cross ? cross.mapKey(rawKey) : rawKey;
+      presentKeys.add(key);
       // Keys and values outside the current features are ignored, not trusted
       if ((!allowedKeys || allowedKeys.has(key)) && validValue(key, value)) {
         const normalized = rowOf(key)?.type === 'words' ? cleanWords(value) : value;
@@ -658,7 +660,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
         skipped.push(rawKey);
       }
     }
-    return { valid, skipped, cross, replaceKeys: allowedKeys || settingKeys() };
+    return { valid, skipped, cross, presentKeys, replaceKeys: allowedKeys || settingKeys() };
   }
 
   function importSettings(text) {
@@ -738,11 +740,18 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     return out;
   }
 
+  const BACKUP_LIBRARY_KEYS = new Set(['skipWords']);
+
   function applyCheckedImport(parsed, checkedIds) {
     const groups = groupParsedImport(parsed).filter((g) => checkedIds.has(g.id));
     if (!groups.length) return 'No sections selected.';
     if (typeof GM_deleteValue === 'function') {
-      for (const g of groups) for (const key of g.keys) GM_deleteValue(`${PREFIX}${key}`);
+      for (const g of groups) {
+        for (const key of g.keys) {
+          if (parsed.cross && BACKUP_LIBRARY_KEYS.has(key) && !parsed.presentKeys?.has(key)) continue;
+          GM_deleteValue(`${PREFIX}${key}`);
+        }
+      }
     }
     let applied = 0;
     for (const g of groups) {

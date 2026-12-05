@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Skip by Keyword
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.3
+// @version      1.4
 // @description  Skips tracks whose title, and optionally artist, contains a word from your list, such as live, remix or sped up
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -164,12 +164,15 @@
 `;
 
   let bkSub = null;
+  let lastBackupTrigger = null;
 
   function closeBackup() {
     bkSub = null;
     document.removeEventListener('keydown', onBackupKey, true);
     document.getElementById('ytsk-backdrop')?.remove();
     document.getElementById('ytsk-style')?.remove();
+    if (lastBackupTrigger && lastBackupTrigger.isConnected) lastBackupTrigger.focus?.();
+    lastBackupTrigger = null;
   }
 
   function onBackupKey(e) {
@@ -186,6 +189,24 @@
         return;
       }
       closeBackup();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const panel = document.getElementById('ytsk-panel');
+    if (!panel) return;
+    const items = [...panel.querySelectorAll('a[href], button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')];
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!items.includes(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   }
 
@@ -203,10 +224,11 @@
       ...g,
       entries: g.keys.map(([k, full]) => [k, GM_getValue(full)]).filter(([, v]) => v !== undefined),
     }));
+    const scriptVer = (typeof GM_info === 'object' && GM_info && GM_info.script && GM_info.script.version) ? String(GM_info.script.version) : '1.4';
     const buildExport = (selIds, fmt) => {
       const gs = storedGroups().filter((g) => selIds.has(g.id));
       if (fmt === 'txt') {
-        const lines = ['youtube-music-skip-by-keyword backup (1.3)', `Exported: ${new Date().toISOString()}`, ''];
+        const lines = [`youtube-music-skip-by-keyword backup (${scriptVer})`, `Exported: ${new Date().toISOString()}`, ''];
         for (const g of gs) {
           lines.push(`[${g.label}]`);
           if (!g.entries.length) lines.push('  (defaults only)');
@@ -217,7 +239,7 @@
       }
       const settings = {};
       for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-      const payload = { script: 'youtube-music-skip-by-keyword', version: '1.3', format: 1, exportedAt: new Date().toISOString(), settings };
+      const payload = { script: 'youtube-music-skip-by-keyword', version: scriptVer, format: 1, exportedAt: new Date().toISOString(), settings };
       return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
     };
     const parseBackup = (text) => {
@@ -383,6 +405,7 @@
 
   function openBackup() {
     if (document.getElementById('ytsk-backdrop')) return;
+    lastBackupTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     bkSub = null;
     const style = document.createElement('style'); style.id = 'ytsk-style'; style.textContent = BACKUP_CSS; document.head.append(style);
     const backdrop = document.createElement('div'); backdrop.id = 'ytsk-backdrop';
@@ -392,6 +415,9 @@
     backdrop.append(panel); document.body.append(backdrop);
     document.addEventListener('keydown', onBackupKey, true);
     renderBackupPanel();
+    if (!panel.contains(document.activeElement)) {
+      panel.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-head button')?.focus();
+    }
   }
 
   let menuIds = [];
