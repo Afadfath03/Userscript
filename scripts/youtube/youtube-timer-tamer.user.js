@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Timer Tamer
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.3
+// @version      1.4
 // @description  Batches the page's timers onto the next animation frame to cut idle CPU; install it alone, a second timer tamer would stack delays
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -104,7 +104,8 @@
   };
 
   function drop(id) {
-    if (id) dropped.add(id);
+    const numId = Number(id);
+    if (Number.isFinite(numId) && numId > 0) dropped.add(numId);
     // Nothing is waiting for a frame, so the set holds no live entry
     if (!queue.length && dropped.size > 256) dropped.clear();
   }

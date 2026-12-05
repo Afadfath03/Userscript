@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Dismiss Search Suggestions
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.0
+// @version      1.1
 // @description  Dismisses stuck search suggestion dropdowns after submitting a search or clicking outside on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -43,6 +43,7 @@
   const on = () => GM_getValue(KEY, true) === true;
 
   let dismissing = false;
+  let userFocusedSearch = false;
   let pendingTimers = [];
   let fallbackTimer = 0;
 
@@ -85,6 +86,11 @@
     if (!panelOpen && !(force && active === input)) return false;
 
     dismissing = true;
+    const scope = input.closest(SEARCH_ROOT) || input;
+    const containEscape = (ev) => {
+      if (dismissing && ev.key === 'Escape') ev.stopPropagation();
+    };
+    scope.addEventListener('keydown', containEscape);
     try {
       const prev = active && active !== input && active !== document.body && active.isConnected ? active : null;
       // yt-searchbox can leave the dropdown open after losing focus, so re-focus briefly to trigger its close handler
@@ -104,6 +110,7 @@
       }
       return true;
     } finally {
+      scope.removeEventListener('keydown', containEscape);
       dismissing = false;
     }
   }
@@ -122,22 +129,28 @@
     const form = e.target;
     if (!(form instanceof Element)) return;
     if (!form.closest(SEARCH_ROOT) && !form.querySelector(SEARCH_INPUT)) return;
-    scheduleAfterSearch();
-  }, true);
+    userFocusedSearch = false;
+    setTimeout(scheduleAfterSearch, 0);
+  });
 
   document.addEventListener('pointerdown', (e) => {
     if (!on() || dismissing) return;
     if (isInsideSearch(e.target)) {
+      userFocusedSearch = true;
       clearPending();
       return;
     }
+    userFocusedSearch = false;
     if (!hasVisibleSuggestions()) return;
     clearTimeout(fallbackTimer);
     fallbackTimer = setTimeout(() => dismiss(false), FALLBACK_DELAY);
   }, true);
 
   document.addEventListener('input', (e) => {
-    if (isInsideSearch(e.target)) clearPending();
+    if (isInsideSearch(e.target)) {
+      userFocusedSearch = true;
+      clearPending();
+    }
   }, true);
 
   document.addEventListener('keydown', (e) => {
@@ -148,11 +161,15 @@
       fallbackTimer = setTimeout(() => dismiss(false), FALLBACK_DELAY);
       return;
     }
-    if (e.key !== 'Enter' && isInsideSearch(e.target)) clearPending();
+    if (e.key !== 'Enter' && isInsideSearch(e.target)) {
+      userFocusedSearch = true;
+      clearPending();
+    }
   }, true);
 
   document.addEventListener('yt-navigate-start', () => {
     if (!on()) return;
+    userFocusedSearch = false;
     const input = getSearchInput();
     if ((input && document.activeElement === input) || hasVisibleSuggestions()) {
       scheduleAfterSearch();
@@ -161,6 +178,8 @@
 
   document.addEventListener('yt-navigate-finish', () => {
     if (!on()) return;
+    const input = getSearchInput();
+    if (userFocusedSearch && input && document.activeElement === input) return;
     if (location.pathname === '/results' || hasVisibleSuggestions()) {
       scheduleAfterSearch();
     }

@@ -295,7 +295,7 @@ for (const [label, script, seed, key] of [
     script: 'youtube-custom-collection',
     format: 1,
     settings: {
-      playlistExportScope: 'filtered',
+      playlistExportScope: 'available',
       likedResolveTitles: true,
       likedClearMode: 'skip-deleted',
       playlistWatchedThreshold: 60,
@@ -308,7 +308,7 @@ for (const [label, script, seed, key] of [
   await page.waitForTimeout(60);
   const store = await page.evaluate(() => window.__store);
   check('standalone playlist tools: cross-imports exportScope, resolveTitles, skip-deleted, and 10-100 thresholds',
-    store['ytpt.exportScope'] === 'filtered' &&
+    store['ytpt.exportScope'] === 'available' &&
     store['ytlt.resolveTitles'] === true &&
     store['ytlt.clearMode'] === 'skip-deleted' &&
     store['ytpt.watchedThreshold'] === 60 &&

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.15
+// @version      2.16
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1439,6 +1439,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
 
   function closePanel() {
     state.resetArmed = false;
+    state.backupSub = null;
     clearTimeout(bmCopyTimer);
     clearTimeout(bmDlTimer);
     clearTimeout(bmToastTimer);
@@ -1490,7 +1491,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytpc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('a[href], button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+    const items = [...panel.querySelectorAll('a[href], button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -1650,6 +1651,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
       body.append(group, document.createElement('hr'));
       body.append(rowBtn('Backup', undefined, () => {
         state.view = 'backup';
+        state.backupSub = null;
         render();
       }, { chevron: true }));
       body.append(rowBtn('Reapply Settings', 'Checkpoint', () => {
@@ -1742,10 +1744,11 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
         ...g,
         entries: g.keys.map((k) => [k, GM_getValue(`ytpc.${k}`)]).filter(([, v]) => v !== undefined),
       }));
+      const scriptVer = (typeof GM_info === 'object' && GM_info && GM_info.script && GM_info.script.version) ? String(GM_info.script.version) : '2.16';
       const buildExport = (selIds, fmt) => {
         const gs = storedGroups().filter((g) => selIds.has(g.id));
         if (fmt === 'txt') {
-          const lines = ['youtube-playback-custom backup (2.5)', `Exported: ${new Date().toISOString()}`, ''];
+          const lines = [`youtube-playback-custom backup (${scriptVer})`, `Exported: ${new Date().toISOString()}`, ''];
           for (const g of gs) {
             lines.push(`[${g.label}]`);
             if (!g.entries.length) lines.push('  (defaults only)');
@@ -1756,9 +1759,11 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
         }
         const settings = {};
         for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-        const payload = { script: 'youtube-playback-custom', version: '2.5', format: 1, exportedAt: new Date().toISOString(), settings };
+        const payload = { script: 'youtube-playback-custom', version: scriptVer, format: 1, exportedAt: new Date().toISOString(), settings };
         return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
       };
+      const LIBRARY_KEYS = new Set(['marks', 'markMeta']);
+      const isOwnKey = (k) => k === 'on' || LIBRARY_KEYS.has(k) || VALID_ROWS.has(k);
       const parseBackup = (text) => {
         let data;
         try { data = JSON.parse(text); } catch { return { error: 'That is not valid JSON.' }; }
@@ -1769,14 +1774,16 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
         if (src && src !== 'youtube-playback-custom' && !fromCol) return { error: `This export belongs to "${src}".` };
         const valid = [];
         const skipped = [];
+        const present = new Set();
         for (const [rk, v] of Object.entries(settings)) {
           const k = fromCol
             ? (rk === 'playbackOn' ? 'on' : rk === 'bookmarks' ? 'marks' : rk === 'bookmarkMeta' ? 'markMeta' : rk)
             : (rk === 'bookmarks' ? 'marks' : rk === 'bookmarkMeta' ? 'markMeta' : rk);
+          if (isOwnKey(k)) present.add(k);
           if (validVal(k, v)) valid.push([k, v]);
-          else if (!fromCol) skipped.push(rk);
+          else if (!fromCol || isOwnKey(k)) skipped.push(rk);
         }
-        return { valid, skipped };
+        return { valid, skipped, present };
       };
       const makeList = (gs, sel, onToggle, pfx) => {
         const list = document.createElement('div'); list.className = 'ytp-bk-list';
@@ -1890,7 +1897,14 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
           imp.addEventListener('click', () => {
             if (!checked.size) return;
             const chosen = gs.filter((g) => checked.has(g.id));
-            if (typeof GM_deleteValue === 'function') for (const g of chosen) for (const k of g.keys) GM_deleteValue(`ytpc.${k}`);
+            if (typeof GM_deleteValue === 'function') {
+              for (const g of chosen) {
+                for (const k of g.keys) {
+                  if (LIBRARY_KEYS.has(k) && !p.present.has(k)) continue;
+                  GM_deleteValue(`ytpc.${k}`);
+                }
+              }
+            }
             let applied = 0;
             for (const g of chosen) for (const [k, v] of g.entries) { put(k, v); applied++; }
             applyAll();
@@ -2839,6 +2853,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     state.sub = subId;
     state.rowKey = null;
     state.resetArmed = false;
+    state.backupSub = null;
     state.openedFrom = openedFrom;
     state.reapplied = false;
     state.reappliedAt = '';
@@ -2860,7 +2875,9 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     document.body.append(backdrop);
     document.addEventListener('keydown', onKey, true);
     render();
-    panel.querySelector('.ytp-body button:not(:disabled), .ytp-bm-tabs button, .ytp-bm-ctx button, .ytp-ra-btn.is-primary')?.focus();
+    if (!panel.contains(document.activeElement)) {
+      panel.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-bm-tabs button, .ytp-bm-ctx button, .ytp-ra-btn.is-primary')?.focus();
+    }
   }
 
   let menuIds = [];

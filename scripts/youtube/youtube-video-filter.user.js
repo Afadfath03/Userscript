@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.10
+// @version      1.11
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -80,7 +80,9 @@
     const out = { ...NEUTRAL, disabled: [] };
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     for (const p of PARAMS) {
-      const v = Number(raw[p.key]);
+      const rv = raw[p.key];
+      if (rv === null || rv === '' || typeof rv === 'boolean' || Array.isArray(rv)) continue;
+      const v = Number(rv);
       if (Number.isFinite(v)) out[p.key] = roundParam(p, clamp(v, p.min, p.max));
     }
     if (Array.isArray(raw.disabled)) {
@@ -648,7 +650,8 @@
         const finish = (commit) => {
           if (done) return;
           done = true;
-          const parsed = Number(numIn.value);
+          const rawVal = numIn.value.trim();
+          const parsed = rawVal === '' ? NaN : Number(rawVal);
           numIn.replaceWith(valBtn);
           if (commit && Number.isFinite(parsed)) onUpdate(parsed);
         };
@@ -976,6 +979,24 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
       } else {
         closePanel();
       }
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const panel = document.getElementById('ytvf-panel');
+    if (!panel) return;
+    const items = [...panel.querySelectorAll('a[href], button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')];
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!items.includes(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   }
 
@@ -1190,6 +1211,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
       ];
       const validFilterObj = (v) => {
         if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+        if ('disabled' in v && (!Array.isArray(v.disabled) || !v.disabled.every((k) => PARAM_KEYS.has(k)))) return false;
         for (const p of PARAMS) {
           if (v[p.key] !== undefined && (typeof v[p.key] !== 'number' || !Number.isFinite(v[p.key]) || v[p.key] < p.min || v[p.key] > p.max)) return false;
         }
@@ -1198,18 +1220,40 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
       const validVal = (k, v) => {
         if (k === 'on') return typeof v === 'boolean';
         if (k === 'global') return validFilterObj(v);
-        if (k === 'videos') return Boolean(v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([id, entry]) => VIDEO_ID.test(id) && validFilterObj(entry)));
+        if (k === 'videos') {
+          if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+          const entries = Object.entries(v);
+          if (entries.length > VIDEO_LIMIT) return false;
+          return entries.every(([id, entry]) =>
+            VIDEO_ID.test(id) &&
+            validFilterObj(entry) &&
+            (!('at' in entry) || (typeof entry.at === 'number' && Number.isFinite(entry.at))) &&
+            (!('title' in entry) || (typeof entry.title === 'string' && entry.title.length <= 120))
+          );
+        }
         return false;
+      };
+      const normalizeVideosMap = (v) => {
+        const out = {};
+        for (const [id, entry] of Object.entries(v)) {
+          out[id] = {
+            ...normalizeFilter(entry),
+            at: typeof entry.at === 'number' && Number.isFinite(entry.at) ? entry.at : 0,
+            title: typeof entry.title === 'string' ? entry.title.slice(0, 120) : '',
+          };
+        }
+        return out;
       };
       const fmtVal = (k, v) => (k === 'on' ? (v ? 'On' : 'Off') : k === 'global' ? summarizeFilter(normalizeFilter(v)) : `${Object.keys(v || {}).length} videos`);
       const storedGroups = () => GROUPS.map((g) => ({
         ...g,
         entries: g.keys.map((k) => [k, GM_getValue(`ytvf.${k}`)]).filter(([, v]) => v !== undefined),
       }));
+      const scriptVer = (typeof GM_info === 'object' && GM_info && GM_info.script && GM_info.script.version) ? String(GM_info.script.version) : '1.11';
       const buildExport = (selIds, fmt) => {
         const gs = storedGroups().filter((g) => selIds.has(g.id));
         if (fmt === 'txt') {
-          const lines = ['youtube-video-filter backup (1.6)', `Exported: ${new Date().toISOString()}`, ''];
+          const lines = [`youtube-video-filter backup (${scriptVer})`, `Exported: ${new Date().toISOString()}`, ''];
           for (const g of gs) {
             lines.push(`[${g.label}]`);
             if (!g.entries.length) lines.push('  (defaults only)');
@@ -1220,7 +1264,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
         }
         const settings = {};
         for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-        const payload = { script: 'youtube-video-filter', version: '1.6', format: 1, exportedAt: new Date().toISOString(), settings };
+        const payload = { script: 'youtube-video-filter', version: scriptVer, format: 1, exportedAt: new Date().toISOString(), settings };
         return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
       };
       const parseBackup = (text) => {
@@ -1234,8 +1278,8 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
         const valid = []; const skipped = [];
         for (const [rk, v] of Object.entries(settings)) {
           const k = fromCol ? (rk === 'videoFilterOn' ? 'on' : rk === 'vfGlobal' ? 'global' : rk === 'vfVideos' ? 'videos' : '') : rk;
-          if (k && validVal(k, v)) valid.push([k, k === 'global' ? normalizeFilter(v) : v]);
-          else if (!fromCol) skipped.push(rk);
+          if (k && validVal(k, v)) valid.push([k, k === 'global' ? normalizeFilter(v) : k === 'videos' ? normalizeVideosMap(v) : v]);
+          else if (!fromCol || k) skipped.push(rk);
         }
         return { valid, skipped };
       };
@@ -1487,7 +1531,8 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
           const finish = (commit) => {
             if (done) return;
             done = true;
-            const parsed = Number(numIn.value);
+            const rawVal = numIn.value.trim();
+            const parsed = rawVal === '' ? NaN : Number(rawVal);
             numIn.replaceWith(valBtn);
             if (commit && Number.isFinite(parsed)) update(parsed);
           };
@@ -1829,6 +1874,9 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
     document.body.append(backdrop);
     renderPanel();
     document.addEventListener('keydown', onPanelKey, true);
+    if (!panel.contains(document.activeElement)) {
+      panel.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-ra-btn.is-primary, .ytp-head button')?.focus();
+    }
   }
 
   // ---------- menu & lifecycle ----------

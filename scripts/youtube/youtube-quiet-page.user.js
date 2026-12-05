@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.7
+// @version      2.8
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -112,7 +112,7 @@
     'html.ytqp-ambient #cinematics{display:none!important}' +
     'html.ytqp-shorts ytd-reel-shelf-renderer,' +
     'html.ytqp-shorts ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),' +
-    'html.ytqp-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"]){display:none!important}' +
+    'html.ytqp-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href]){display:none!important}' +
     'html.ytqp-comments ytd-comments#comments{display:none!important}' +
     'html.ytqp-chat ytd-live-chat-frame#chat{display:none!important}' +
     'html.ytqp-promos ytd-mealbar-promo-renderer,' +
@@ -143,17 +143,20 @@
 
   // ---------- thumbnail previews ----------
 
-  const paused = new WeakMap();
+  let paused = new WeakMap();
   document.addEventListener(
     'playing',
     (event) => {
       if (!flag('previews')) return;
       const video = event.target;
       if (!(video instanceof HTMLVideoElement)) return;
-      if (!video.closest('ytd-thumbnail, yt-thumbnail-view-model, ytd-playlist-thumbnail')) return;
-      const attempts = paused.get(video) || 0;
+      if (!video.closest('ytd-thumbnail, yt-thumbnail-view-model, ytd-playlist-thumbnail, ytd-video-preview, #inline-preview-player')) return;
+      const src = video.getAttribute('src') || video.currentSrc || video.src || '';
+      const now = Date.now();
+      const prev = paused.get(video);
+      const attempts = prev && prev.src === src && now - prev.at < 2000 ? prev.count : 0;
       if (attempts >= 3) return;
-      paused.set(video, attempts + 1);
+      paused.set(video, { count: attempts + 1, src, at: now });
       video.pause();
     },
     true
@@ -176,7 +179,7 @@
   const hiddenCards = new Map();
 
   function videoIdOf(card) {
-    const link = card.querySelector('a[href*="/watch?v="], a[href*="/shorts/"]');
+    const link = card.querySelector('a[href*="/watch?"], a[href*="/shorts/"]');
     if (!link) return '';
     const url = link.getAttribute('href') || '';
     if (url.includes('/shorts/')) return url.split('/shorts/')[1].split(/[?&/]/)[0];
@@ -289,23 +292,30 @@
   const YES_LABELS = new Set(['yes', 'ya', 'continue watching', 'lanjutkan menonton', 'resume']);
   const NO_LABELS = new Set(['no', 'tidak', 'not now', 'bukan sekarang']);
   const DIALOG = 'yt-confirm-dialog-renderer, yt-confirm-dialog-view-model, tp-yt-paper-dialog';
-  const DIALOG_BTN = 'yt-button-renderer, button, tp-yt-paper-button';
+  const DIALOG_BTN = 'yt-button-renderer button, button, tp-yt-paper-button';
+  const PROMPT_DONE = 'data-ytqp-paused-done';
+  const isPromptVisible = (el) => el.getClientRects().length > 0;
 
   function answerDialog(dialog) {
     if (!enabled()) return;
+    if (dialog.parentElement && dialog.parentElement.closest(DIALOG)) return;
+    if (dialog.hasAttribute(PROMPT_DONE) || !isPromptVisible(dialog)) return;
     const choice = promptMode();
     if (choice === 'leave') return;
     const text = squash(dialog.textContent || '');
     if (!PROMPT_PHRASES.some((p) => text.includes(p))) return;
     const wanted = choice === 'yes' ? YES_LABELS : NO_LABELS;
-    for (const btn of dialog.querySelectorAll(DIALOG_BTN)) {
-      if (!wanted.has(squash(btn.textContent))) continue;
-      btn.click();
-      return;
-    }
+    let btn = [...dialog.querySelectorAll(DIALOG_BTN)].find((b) => wanted.has(squash(b.textContent)));
+    if (!btn) btn = [...dialog.querySelectorAll('yt-button-renderer')].find((b) => wanted.has(squash(b.textContent)));
+    if (!btn) return;
+    dialog.setAttribute(PROMPT_DONE, '');
+    btn.click();
   }
 
   function scanPrompts(root = document) {
+    for (const done of document.querySelectorAll(`[${PROMPT_DONE}]`)) {
+      if (!isPromptVisible(done)) done.removeAttribute(PROMPT_DONE);
+    }
     if (!enabled() || promptMode() === 'leave' || location.pathname !== '/watch') return;
     if (root.matches && root.matches(DIALOG)) answerDialog(root);
     if (typeof root.querySelectorAll === 'function') {
@@ -333,12 +343,28 @@
 
   new MutationObserver((list) => {
     for (const m of list) {
-      for (const n of m.addedNodes) if (n.nodeType === 1) queue.add(n);
+      if (m.type === 'childList') {
+        for (const n of m.addedNodes) if (n.nodeType === 1) queue.add(n);
+      } else if (m.type === 'characterData') {
+        const el = m.target.parentElement;
+        if (el && el.closest(BADGE)) {
+          const c = cardOf(el);
+          if (c) queue.add(c);
+        }
+      } else if (m.type === 'attributes' && m.attributeName === 'href') {
+        const c = m.target instanceof Element ? cardOf(m.target) : null;
+        if (c) queue.add(c);
+      }
     }
     if (queue.size && !raf) raf = requestAnimationFrame(flush);
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
+
+  setInterval(() => {
+    if (document.body) scanPrompts(document.body);
+  }, 1000);
 
   function apply() {
+    paused = new WeakMap();
     const root = document.documentElement;
     for (const row of ALL_ROWS) {
       if (row.cls) root.classList.toggle(row.cls, flag(row.key));
@@ -357,6 +383,11 @@
   }
 
   document.addEventListener('yt-navigate-finish', () => {
+    paused = new WeakMap();
+    if (flag('membersOnly')) {
+      resyncCards();
+      if (document.body) scanMembers(document.body);
+    }
     clearPeople();
     if (flag('peopleMentioned') && document.body) scanPeople(document.body);
   });
@@ -507,7 +538,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytqp-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+    const items = [...panel.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -593,11 +624,15 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
     return btn;
   }
 
+  let lastRenderKey = '';
+
   function render() {
     const panel = document.getElementById('ytqp-panel');
     if (!panel) return;
     const prevBody = panel.querySelector('.ytp-body');
-    const scrollTop = prevBody ? prevBody.scrollTop : 0;
+    const renderKey = `${state.view}:${state.sub || ''}:${state.backupSub || ''}`;
+    const scrollTop = prevBody && renderKey === lastRenderKey ? prevBody.scrollTop : 0;
+    lastRenderKey = renderKey;
     panel.textContent = '';
 
     const body = document.createElement('div');
@@ -731,10 +766,11 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
         ...g,
         entries: g.keys.map((k) => [k, GM_getValue(`ytqp.${k}`)]).filter(([, v]) => v !== undefined),
       }));
+      const scriptVer = (typeof GM_info === 'object' && GM_info && GM_info.script && GM_info.script.version) ? String(GM_info.script.version) : '2.8';
       const buildExport = (selIds, fmt) => {
         const gs = storedGroups().filter((g) => selIds.has(g.id));
         if (fmt === 'txt') {
-          const lines = ['youtube-quiet-page backup (2.4)', `Exported: ${new Date().toISOString()}`, ''];
+          const lines = [`youtube-quiet-page backup (${scriptVer})`, `Exported: ${new Date().toISOString()}`, ''];
           for (const g of gs) {
             lines.push(`[${g.label}]`);
             if (!g.entries.length) lines.push('  (defaults only)');
@@ -745,9 +781,10 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
         }
         const settings = {};
         for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-        const payload = { script: 'youtube-quiet-page', version: '2.4', format: 1, exportedAt: new Date().toISOString(), settings };
+        const payload = { script: 'youtube-quiet-page', version: scriptVer, format: 1, exportedAt: new Date().toISOString(), settings };
         return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
       };
+      const isOwnKey = (k) => k === 'on' || VALID_ROWS.has(k);
       const parseBackup = (text) => {
         let data;
         try { data = JSON.parse(text); } catch { return { error: 'That is not valid JSON.' }; }
@@ -761,7 +798,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
         for (const [rk, v] of Object.entries(settings)) {
           const k = fromCol ? fromColKey(rk) : rk;
           if (k && validVal(k, v)) valid.push([k, v]);
-          else if (!fromCol) skipped.push(rk);
+          else if (!fromCol || isOwnKey(k)) skipped.push(rk);
         }
         return { valid, skipped };
       };
