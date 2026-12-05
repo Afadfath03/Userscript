@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: General Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.7
+// @version      1.8
 // @description  Custom video grid columns per section, Open Shorts in Watch Page, and Clean Share Link in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -476,6 +476,7 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
 
   function closePanel() {
     state.resetArmed = false;
+    state.backupSub = null;
     document.removeEventListener('keydown', onKey, true);
     document.getElementById('ytgc-backdrop')?.remove();
     document.getElementById('ytgc-style')?.remove();
@@ -626,6 +627,7 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
       body.append(group, document.createElement('hr'));
       body.append(rowBtn('Backup', undefined, () => {
         state.view = 'backup';
+        state.backupSub = null;
         render();
       }, { chevron: true }));
       body.append(rowBtn('Reapply Settings', 'Checkpoint', () => {
@@ -1174,6 +1176,7 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
     state.sub = null;
     state.rowKey = null;
     state.resetArmed = false;
+    state.backupSub = null;
     state.openedFrom = openedFrom;
     state.reapplied = false;
     state.reappliedAt = '';

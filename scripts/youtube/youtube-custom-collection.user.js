@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.21
+// @version      5.22
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1293,7 +1293,9 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         const commitGlobal = (next) => {
           glob = vfNormalize(next);
           vfWriteGlobal(glob);
-          notifyChange();
+          vfLive.dirty = false;
+          vfLoadCurrent();
+          vfRefreshAll();
         };
         const modeRow = document.createElement('div');
         modeRow.className = 'ytc-vf-mode-row';
@@ -1631,8 +1633,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         }
         armedFeature = null;
         if (typeof GM_deleteValue === 'function') {
-          GM_deleteValue(`ytc.${feature.id}On`);
-          for (const row of feature.rows) GM_deleteValue(`ytc.${row.key}`);
+          for (const key of moduleKeysFor(feature.id)) {
+            if (feature.id === 'playback' && (key === 'bookmarks' || key === 'bookmarkMeta')) continue;
+            GM_deleteValue(`ytc.${key}`);
+          }
         }
         notifyChange();
         drawMenu();
@@ -1751,8 +1755,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     }
 
     document.addEventListener('ytc-change', () => {
+      restore();
       if (enabled()) scanPage();
-      else restore();
+    });
+    document.addEventListener('yt-navigate-finish', () => {
+      restore();
+      if (enabled()) scanPage();
     });
 
     new MutationObserver((list) => {
@@ -1906,6 +1914,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       }
       if (location.search !== url) {
         url = location.search;
+        done = '';
         tries = 0;
       }
       if (url === done) return;
@@ -1950,10 +1959,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     function resolveLevel(pref, available) {
       if (pref === 'auto' || !available.length) return null;
-      if (pref === 'highest') return available[0];
-      const rank = ORDER.indexOf(pref);
       const ranked = available.filter((q) => ORDER.includes(q));
       if (!ranked.length) return null;
+      if (pref === 'highest') return ranked[0];
+      const rank = ORDER.indexOf(pref);
       if (ranked.includes(pref)) return pref;
       const below = ranked.filter((q) => ORDER.indexOf(q) >= rank);
       return below[0] || ranked[ranked.length - 1];
@@ -2147,12 +2156,14 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         return;
       }
       if (hiddenPause() && document.hidden) return;
-      clearTimeout(endTimer);
+      clearEndTimer();
       // The page can move on by itself while the wait runs; this pins the video that ended
       const ended = videoIdFromUrl();
       endTimer = setTimeout(() => {
+        endTimer = 0;
         const currentMode = behavior();
-        if (!enabled() || currentMode === 'leave' || currentMode === 'stop') return;
+        if (!enabled() || currentMode === 'leave' || currentMode === 'stop' || currentMode === 'loop') return;
+        if (hiddenPause() && document.hidden) return;
         if (videoIdFromUrl() !== ended) return;
         cancelCountdown();
         const target = pickNext();
@@ -2248,6 +2259,11 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     const hooked = new WeakSet();
 
+    function clearEndTimer() {
+      clearTimeout(endTimer);
+      endTimer = 0;
+    }
+
     function hookVideo() {
       const video = currentVideo();
       if (!video || hooked.has(video)) return;
@@ -2256,7 +2272,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       video.addEventListener('timeupdate', onTimeUpdate);
       video.addEventListener('ratechange', onTimeUpdate);
       video.addEventListener('pause', clearPreEndTimer);
-      video.addEventListener('seeking', clearPreEndTimer);
+      video.addEventListener('play', clearEndTimer);
+      video.addEventListener('playing', clearEndTimer);
+      video.addEventListener('seeking', () => {
+        clearPreEndTimer();
+        clearEndTimer();
+      });
     }
 
     function sync() {
@@ -2274,6 +2295,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       clearTimeout(syncTimer);
       syncTimer = 0;
       syncTries = 0;
+      const mode = behavior();
+      if (!enabled() || mode === 'leave' || mode === 'stop' || mode === 'loop') clearEndTimer();
       resetPlaylistEnd();
       const tick = () => {
         sync();
@@ -2285,13 +2308,20 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       tick();
     }
 
-    document.addEventListener('yt-navigate-finish', startSync);
+    document.addEventListener('yt-navigate-finish', () => {
+      clearEndTimer();
+      startSync();
+    });
     window.addEventListener('yt-page-data-updated', startSync);
     document.addEventListener('ytc-change', () => {
       if (enabled()) {
         startSync();
         return;
       }
+      clearTimeout(syncTimer);
+      syncTimer = 0;
+      clearPreEndTimer();
+      clearEndTimer();
       // Managed modes switch autoplay off, so disabling the feature must switch it back on
       cancelCountdown();
       setAutoplay(true);
@@ -2337,7 +2367,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     function applyTheater() {
       if (theater() === 'leave' || document.fullscreenElement) return true;
       const on = theaterOn();
-      if (on === null || on === (theater() === 'on')) return true;
+      if (on === null) return location.pathname !== '/watch';
+      if (on === (theater() === 'on')) return true;
       // Clicking twice in a row undoes the first click, so space the attempts out
       if (Date.now() - theaterClickedAt < 800) return false;
       if (theaterClicks >= 3) return true;
@@ -2351,7 +2382,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     function applyVideo() {
       const video = currentVideo();
-      if (!video) return true;
+      if (!video) return location.pathname !== '/watch';
       let done = true;
       const rate = speed();
       if (rate !== 'leave' && video.playbackRate !== rate) {
@@ -2374,8 +2405,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     function applySubtitles() {
       if (subtitles() === 'leave') return true;
       const button = document.querySelector('.ytp-subtitles-button');
-      // Videos without captions keep the button hidden and there is nothing to set
-      if (!button || button.hidden || button.getAttribute('aria-pressed') === null) return true;
+      // Videos without captions keep the button hidden; retry while watch page loads
+      if (!button || button.hidden || button.getAttribute('aria-pressed') === null) return location.pathname !== '/watch';
       const on = button.getAttribute('aria-pressed') === 'true';
       if (on === (subtitles() === 'on')) return true;
       if (Date.now() - subtitleClickedAt < 400) return false;
@@ -2393,9 +2424,9 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     function applyAudio() {
       if (audio() === 'leave') return true;
       const el = playerEl();
-      if (!el || typeof el.getAvailableAudioTracks !== 'function') return true;
+      if (!el || typeof el.getAvailableAudioTracks !== 'function') return location.pathname !== '/watch';
       const tracks = el.getAvailableAudioTracks() || [];
-      if (tracks.length < 2) return true;
+      if (tracks.length < 2) return location.pathname !== '/watch';
       const first = tracks[0];
       const active = typeof el.getAudioTrack === 'function' ? el.getAudioTrack() : null;
       if (active && active.id === first.id) return true;
@@ -2411,6 +2442,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     let syncTimer = 0;
 
     function pass() {
+      hookVideo();
       const videoDone = applyVideo();
       const theaterDone = applyTheater();
       const subtitlesDone = applySubtitles();
@@ -2663,6 +2695,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     function resetBufferState() {
       clearBufferTimers();
       bufRetries = 0;
+      bufCooldownUntil = 0;
       bufLastTime = -1;
       bufStableBase = -1;
       bufLastManualAt = 0;
@@ -2782,6 +2815,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
           const baseTime = Number.isFinite(video.currentTime) ? video.currentTime : targetTime;
           bufEscalateTimer = setTimeout(() => {
             bufEscalateTimer = 0;
+            if (!bufEnabled() || (isAuto && !bufAutoOn())) return;
             const v = document.querySelector('#movie_player video');
             const p = document.getElementById('movie_player');
             const id = videoIdFromUrl();
@@ -2834,7 +2868,12 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       const video = document.querySelector('#movie_player video');
       if (!video) return;
       const t = video.currentTime || 0;
-      if (bufLastTime >= 0 && t - bufLastTime >= 0.25) {
+      if (bufLastTime < 0 || t < bufLastTime) {
+        bufStableBase = t;
+        bufLastTime = t;
+        return;
+      }
+      if (t - bufLastTime >= 0.25) {
         cancelStallTimer();
         clearTimeout(bufEscalateTimer);
         bufEscalateTimer = 0;
@@ -2843,10 +2882,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
           bufRetries = 0;
           bufStableBase = t;
         }
-      } else if (bufLastTime < 0 || t < bufLastTime) {
-        bufStableBase = t;
+        bufLastTime = t;
       }
-      bufLastTime = t;
     }
 
     function hookBufferVideo() {
@@ -2919,21 +2956,45 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         closeBufferFloat();
       }
     });
+    let bufSyncTimer = 0;
+    let bufSyncTries = 0;
+
+    function scheduleBufferSync() {
+      clearTimeout(bufSyncTimer);
+      bufSyncTimer = 0;
+      bufSyncTries = 0;
+      const tick = () => {
+        hookBufferVideo();
+        syncBufferButton();
+        const needsButton = isTop && bufButtonOn() && Boolean(videoIdFromUrl());
+        const hasVideo = Boolean(document.querySelector('#movie_player video'));
+        const hasButton = !needsButton || Boolean(document.getElementById('ytc-buf-refresh'));
+        if (!videoIdFromUrl() || (hasVideo && hasButton) || ++bufSyncTries >= 8) return;
+        bufSyncTimer = setTimeout(tick, 400);
+      };
+      tick();
+    }
+
     document.addEventListener('yt-navigate-finish', () => {
       resetBufferState();
-      hookBufferVideo();
-      syncBufferButton();
+      scheduleBufferSync();
     });
-    window.addEventListener('yt-page-data-updated', () => {
-      hookBufferVideo();
-      syncBufferButton();
-    });
+    window.addEventListener('yt-page-data-updated', scheduleBufferSync);
     document.addEventListener('ytc-change', () => {
-      hookBufferVideo();
-      syncBufferButton();
+      if (!bufEnabled()) clearBufferTimers();
+      else if (!bufAutoOn()) {
+        clearTimeout(bufStallTimer);
+        bufStallTimer = 0;
+        clearTimeout(bufNetTimer);
+        bufNetTimer = 0;
+      }
+      scheduleBufferSync();
     });
-    hookBufferVideo();
-    syncBufferButton();
+    document.addEventListener('ytc-reapply', () => {
+      bufRetries = 0;
+      bufCooldownUntil = 0;
+    });
+    scheduleBufferSync();
   }
 
   // ---------- dismiss paused prompt ----------
@@ -3144,6 +3205,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       cleanInputs();
     };
     document.addEventListener('yt-navigate-finish', sync);
+    window.addEventListener('popstate', sync);
     document.addEventListener('ytc-change', sync);
     sync();
   }
@@ -3345,7 +3407,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
   };
 
   function validValue(key, value) {
-    if (key.endsWith('On')) return typeof value === 'boolean';
+    if (key.endsWith('On')) return settingKeys().has(key) && typeof value === 'boolean';
     if (key === 'bookmarks') return isMarkMap(value);
     if (key === 'bookmarkMeta') return isMarkMetaMap(value);
     if (key === 'vfGlobal') return vfValidFilter(value);
@@ -4216,7 +4278,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     }
 
     document.addEventListener('yt-navigate-finish', start);
-    document.addEventListener('ytc-change', schedule);
+    document.addEventListener('ytc-change', start);
     start();
   }
 
@@ -4278,7 +4340,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       target: 'both',
     };
 
-    const isHiddenByMembers = (row) => row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden');
+    const isHiddenByMembers = (row) =>
+      row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden') || row.hasAttribute('data-ytqp-member-off');
     const isFilterActive = () => filterState.query.trim().length > 0 || filterState.chip !== 'all';
 
     function parseDuration(text) {
@@ -4758,7 +4821,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       while (!task.cancelled && !task.finishNow) {
         const total = getTotalPlaylistCount();
         if (total && lastCount >= total) break;
-        const continuation = document.querySelector('ytd-playlist-video-list-renderer ytd-continuation-item-renderer');
+        const continuation = activePlaylistRoot().querySelector('ytd-playlist-video-list-renderer ytd-continuation-item-renderer');
         if (!continuation && stableRounds >= 1) break;
         window.scrollTo(0, document.documentElement.scrollHeight);
         if (continuation) continuation.scrollIntoView({ block: 'end' });
@@ -5425,6 +5488,12 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       if (!listRoot) return;
       if (existing && existing.isConnected) {
         if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
+        const inp = existing.querySelector('#ytc-pt-filter-input');
+        if (inp && inp.value !== filterState.query) inp.value = filterState.query;
+        for (const c of existing.querySelectorAll('.ytc-pt-chip')) {
+          c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
+        }
+        applyFilter();
         return;
       }
 
@@ -5624,7 +5693,14 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       ensureStyle();
       const existing = document.getElementById(BTN_ID);
       const badge = document.getElementById(DURATION_ID);
+      const titleTxt = currentListId() === 'WL' ? 'Watch Later Tools' : 'Playlist Tools';
       if (existing) {
+        if (existing.lastChild && existing.lastChild.nodeType === 3) {
+          if (existing.lastChild.textContent !== titleTxt) existing.lastChild.textContent = titleTxt;
+        } else {
+          existing.textContent = '';
+          existing.append(makeSvgIcon(ICON_TOOLS, 16), document.createTextNode(titleTxt));
+        }
         if (existing.parentElement !== anchor) {
           if (badge && badge.parentElement === anchor) anchor.insertBefore(existing, badge);
           else anchor.append(existing);
@@ -5634,7 +5710,6 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       const btn = document.createElement('button');
       btn.id = BTN_ID;
       btn.type = 'button';
-      const titleTxt = currentListId() === 'WL' ? 'Watch Later Tools' : 'Playlist Tools';
       btn.append(makeSvgIcon(ICON_TOOLS, 16), document.createTextNode(titleTxt));
       btn.addEventListener('click', () => openDialog('cleanup'));
       if (badge && badge.parentElement === anchor) anchor.insertBefore(btn, badge);
@@ -6294,7 +6369,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
     function observeList() {
       if (listObserver) listObserver.disconnect();
-      const root = document.querySelector('ytd-playlist-video-list-renderer');
+      const root = activePlaylistRoot().querySelector('ytd-playlist-video-list-renderer');
       if (!root) return;
       listObserver = new MutationObserver(() => {
         clearTimeout(mountTimer);
@@ -6413,7 +6488,8 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       return document;
     }
 
-    const isHiddenByMembers = (row) => row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden');
+    const isHiddenByMembers = (row) =>
+      row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden') || row.hasAttribute('data-ytqp-member-off');
 
     function parseDurationSeconds(text) {
       const clean = cleanText(text);
@@ -7352,6 +7428,12 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       if (!listRoot || !listRoot.parentElement) return;
       if (existing && existing.isConnected) {
         if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
+        const inp = existing.querySelector('#ytc-lt-filter-input');
+        if (inp && inp.value !== filterState.query) inp.value = filterState.query;
+        for (const c of existing.querySelectorAll('.ytc-lt-chip')) {
+          c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
+        }
+        applyFilter();
         return;
       }
 
@@ -8032,12 +8114,22 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       openDialog('unlike');
     };
 
+    function cancelActiveTask() {
+      if (activeTask) {
+        activeTask.stopped = true;
+        activeTask = null;
+      }
+      clearToast();
+    }
+
     function teardownPageUi() {
+      cancelActiveTask();
       clearTimeout(mountTimer);
       document.getElementById(BTN_ID)?.remove();
       document.getElementById(DURATION_ID)?.remove();
       document.getElementById(FILTER_ID)?.remove();
       document.getElementById(EMPTY_ID)?.remove();
+      for (const row of getRows()) row.removeAttribute(HIDDEN_ATTR);
       closeDialog();
       if (pageObserver) {
         pageObserver.disconnect();
@@ -8070,6 +8162,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
 
     document.addEventListener('yt-navigate-finish', () => {
+      cancelActiveTask();
+      closeDialog();
       filterState = { query: '', chip: 'all', target: 'both' };
       syncPage();
     });
@@ -8151,6 +8245,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     copyDone: false,
     dlDone: false,
     toast: '',
+    chaptersFallback: '',
   };
 
   function resumeBmAddPause() {
@@ -8179,6 +8274,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     bm.copyDone = false;
     bm.dlDone = false;
     bm.toast = '';
+    bm.chaptersFallback = '';
   }
 
   function showBmToast(text) {
@@ -8628,7 +8724,16 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
           for (const mark of visible) body.append(markRowElement(mark, id, isCurrent, inAllTab));
         }
       }
+      let chaptersBox = null;
+      if (bm.chaptersFallback) {
+        chaptersBox = document.createElement('textarea');
+        chaptersBox.id = 'ytc-chapters';
+        chaptersBox.spellcheck = false;
+        chaptersBox.value = bm.chaptersFallback;
+        body.append(chaptersBox);
+      }
       panel.append(body);
+      if (chaptersBox) chaptersBox.select();
 
       if (list.length) {
         const foot = document.createElement('div');
@@ -8650,6 +8755,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
           const text = chapterLines(id);
           try {
             await navigator.clipboard.writeText(text);
+            bm.chaptersFallback = '';
             clearTimeout(bmCopyTimer);
             bm.copyDone = true;
             bmCopyTimer = setTimeout(() => {
@@ -8658,13 +8764,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
             }, 1500);
             render();
           } catch {
-            document.getElementById('ytc-chapters')?.remove();
-            const box = document.createElement('textarea');
-            box.id = 'ytc-chapters';
-            box.spellcheck = false;
-            box.value = text;
-            body.append(box);
-            box.select();
+            bm.chaptersFallback = text;
             showBmToast('Clipboard blocked, the lines are selected above.');
             render();
           }
@@ -8968,8 +9068,6 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   }
 
   function mergeMarks(parsed) {
-    const meta = { ...markMetaMap() };
-    let metaChanged = false;
     for (const [id, list] of Object.entries(parsed.incoming)) {
       const current = marksFor(id).slice().sort((a, b) => a.t - b.t);
       for (const mark of list) {
@@ -8978,12 +9076,18 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         current.push(mark);
       }
       writeMarks(id, current);
-      if (parsed.incomingMeta && parsed.incomingMeta[id] && !meta[id]) {
-        meta[id] = parsed.incomingMeta[id];
-        metaChanged = true;
-      }
     }
-    if (metaChanged) put('bookmarkMeta', meta);
+    if (parsed.incomingMeta) {
+      const meta = { ...markMetaMap() };
+      let metaChanged = false;
+      for (const id of Object.keys(parsed.incoming)) {
+        if (parsed.incomingMeta[id] && !meta[id]) {
+          meta[id] = parsed.incomingMeta[id];
+          metaChanged = true;
+        }
+      }
+      if (metaChanged) put('bookmarkMeta', meta);
+    }
   }
 
   function statusLine(panel) {
@@ -9413,7 +9517,6 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   document.addEventListener('ytc-change', () => {
     if (!isTop) return;
     syncPlayButtons();
-    drawMenu();
   });
 
   // ---------- video filter ----------
@@ -10022,8 +10125,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   document.addEventListener('ytc-change', () => {
     if (!isTop) return;
     vfObservedPlayer = null;
-    vfLive.dirty = false;
-    vfLoadCurrent();
+    if (!document.getElementById('ytc-vf-popover') || !featureOn('videoFilter')) {
+      vfLive.dirty = false;
+      vfLoadCurrent();
+    }
     vfRefreshAll();
   });
 
@@ -10256,6 +10361,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   }
 
   function reapplyAll() {
+    document.dispatchEvent(new CustomEvent('ytc-reapply'));
     notifyChange();
     syncPlayButtons();
     backfillCurrentMeta();
@@ -10496,7 +10602,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   }
 
   function drawMenu() {
-    if (typeof GM_registerMenuCommand !== 'function') return;
+    if (!isTop || typeof GM_registerMenuCommand !== 'function') return;
     if (menuIds.length) {
       if (typeof GM_unregisterMenuCommand !== 'function') return;
       for (const id of menuIds) GM_unregisterMenuCommand(id);
