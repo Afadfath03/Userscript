@@ -82,7 +82,7 @@ const inject = async (page) => {
   await ctx.close();
 }
 
-// 3. Export keeps keys this version does not know
+// 3. Export keeps known keys and drops unknown stored keys
 {
   const { ctx, page } = await open({ 'ytc.quality': 'hd1080', 'ytc.futureKey': { a: 1 } });
   await inject(page);
@@ -90,10 +90,12 @@ const inject = async (page) => {
   await page.waitForTimeout(80);
   await page.getByRole('button', { name: 'Backup' }).click();
   await page.waitForTimeout(80);
-  await page.getByRole('button', { name: /^Copy settings JSON/ }).click();
+  await page.getByRole('button', { name: /^Export/ }).click();
+  await page.waitForTimeout(80);
+  await page.locator('#ytc-export-copy').click();
   await page.waitForTimeout(80);
   const exported = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  check('export includes unknown stored keys', JSON.stringify(exported.settings.futureKey) === '{"a":1}');
+  check('export drops unknown stored keys', exported.settings.futureKey === undefined);
   check('export keeps known keys too', exported.settings.quality === 'hd1080');
   await ctx.close();
 }

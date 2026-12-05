@@ -168,9 +168,9 @@ async function openPage(script, store = {}, path = '/watch?v=vidA', html = '') {
   const resetText = await page.textContent('#ytc-panel button:has-text("Reset all settings")');
   check('collection: closing panel clears resetArmed state', resetText === 'Reset all settings');
   await page.click('#ytc-panel button:has-text("Backup")');
+  await page.click('#ytc-panel button:has-text("Import")');
   await page.fill('#ytc-backup', '{"settings":[]}');
-  await page.click('#ytc-import');
-  const errText = await page.textContent('#ytc-panel .ytc-status');
+  const errText = await page.textContent('#ytc-panel .ytc-bk-err');
   check('collection: parseExport rejects array settings', /no settings object/i.test(errText || ''));
   await ctx.close();
 }
