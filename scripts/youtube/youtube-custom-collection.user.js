@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.20
+// @version      5.21
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1970,30 +1970,33 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     function apply() {
       const el = playerEl();
       const code = target();
-      if (!el || !code) return;
+      if (!el || !code) return false;
       if (typeof el.setPlaybackQualityRange === 'function') el.setPlaybackQualityRange(code, code);
       if (typeof el.setPlaybackQuality === 'function') el.setPlaybackQuality(code);
+      return true;
     }
 
     // 30 tries at 400ms covers a slow manifest and a full ad break
     const MAX_TRIES = 30;
     let timer = 0;
     let tries = 0;
+    let applied = false;
 
     function start() {
       clearInterval(timer);
       tries = 0;
+      applied = false;
       if (!enabled() || quality() === 'auto') return;
       timer = setInterval(() => {
         const el = playerEl();
         const code = target();
-        if (el && code && typeof el.getPlaybackQuality === 'function' && el.getPlaybackQuality() === code) {
+        if (applied && el && code && typeof el.getPlaybackQuality === 'function' && el.getPlaybackQuality() === code) {
           clearInterval(timer);
           return;
         }
         // Ads lock the level, so waiting on one must not burn the attempts
         if (el && el.classList.contains('ad-showing')) return;
-        apply();
+        if (apply()) applied = true;
         if (++tries >= MAX_TRIES) clearInterval(timer);
       }, 400);
     }
