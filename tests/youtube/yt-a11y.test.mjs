@@ -57,8 +57,10 @@ await click('Back');
 await page.getByRole('button', { name: 'Backup' }).click();
 await page.waitForTimeout(60);
 check('backup view relabels the dialog', (await dialogLabel()) === 'Backup');
+await page.getByRole('button', { name: /^Import/ }).click();
+await page.waitForTimeout(60);
 
-check('textarea has a visible label', (await page.locator('label[for="ytc-backup"]').textContent()) === 'Settings JSON');
+check('textarea has a visible label', (await page.locator('label[for="ytc-backup"]').textContent()) === 'Or paste JSON');
 
 const box = page.locator('#ytc-backup');
 await box.fill('{"settings":{"speed":1.5}}');
@@ -69,7 +71,10 @@ check('first Escape keeps the panel and the pasted JSON', (await page.locator('#
 check('first Escape moves focus to the close button', await page.evaluate(() => document.activeElement.className === 'ytc-close'));
 await page.keyboard.press('Escape');
 await page.waitForTimeout(60);
-check('second Escape closes the panel', (await page.locator('#ytc-panel').count()) === 0);
+check('second Escape returns to Backup home', (await page.locator('#ytc-panel').count()) === 1 && (await page.locator('#ytc-panel h2').textContent()) === 'Backup');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(60);
+check('third Escape closes the panel', (await page.locator('#ytc-panel').count()) === 0);
 
 await page.evaluate(() => document.getElementById('trigger').focus());
 await page.evaluate(() => window.__menu[0].cb());
