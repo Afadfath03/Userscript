@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Timer Tamer
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.2
+// @version      1.3
 // @description  Batches the page's timers onto the next animation frame to cut idle CPU; install it alone, a second timer tamer would stack delays
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -63,7 +63,7 @@
     }
     ran.clear();
     for (const task of queue.splice(0)) {
-      if (dropped.delete(task.id)) continue;
+      if (dropped.has(task.id)) continue;
       if (ran.has(task.id)) continue; // one run per id per frame
       ran.add(task.id);
       fire(task.fn, task.args);

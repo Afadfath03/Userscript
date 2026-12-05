@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.9
+// @version      1.10
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -943,6 +943,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
 
   function closePanel() {
     panelState.resetArmed = false;
+    panelState.backupSub = null;
     document.removeEventListener('keydown', onPanelKey, true);
     document.getElementById('ytvf-backdrop')?.remove();
     document.getElementById('ytvf-panel-style')?.remove();
@@ -1100,6 +1101,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
       backupBtn.addEventListener('click', () => {
         panelState.resetArmed = false;
         panelState.view = 'backup';
+        panelState.backupSub = null;
         renderPanel();
       });
       body.append(backupBtn);
@@ -1804,6 +1806,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
     closeReapplyFloat();
     panelState.view = initialView;
     panelState.resetArmed = false;
+    panelState.backupSub = null;
     panelState.openedFrom = openedFrom;
     panelState.reapplied = false;
     panelState.reappliedAt = '';
@@ -1814,7 +1817,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
 
     const backdrop = document.createElement('div');
     backdrop.id = 'ytvf-backdrop';
-    backdrop.addEventListener('click', (e) => {
+    backdrop.addEventListener('mousedown', (e) => {
       if (e.target === backdrop) closePanel();
     });
     const panel = document.createElement('div');

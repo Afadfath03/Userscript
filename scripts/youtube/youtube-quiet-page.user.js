@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.6
+// @version      2.7
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -349,13 +349,17 @@
     } else {
       clearMemberCards();
     }
+    clearPeople();
     if (flag('peopleMentioned')) {
       if (document.body) scanPeople(document.body);
-    } else {
-      clearPeople();
     }
     if (document.body) scanPrompts(document.body);
   }
+
+  document.addEventListener('yt-navigate-finish', () => {
+    clearPeople();
+    if (flag('peopleMentioned') && document.body) scanPeople(document.body);
+  });
 
   // ---------- panel ----------
 
@@ -478,6 +482,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
 
   function closePanel() {
     state.resetArmed = false;
+    state.backupSub = null;
     document.removeEventListener('keydown', onKey, true);
     document.getElementById('ytqp-backdrop')?.remove();
     document.getElementById('ytqp-style')?.remove();
@@ -628,6 +633,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
       body.append(group, document.createElement('hr'));
       body.append(rowBtn('Backup', undefined, () => {
         state.view = 'backup';
+        state.backupSub = null;
         render();
       }, { chevron: true }));
       body.append(rowBtn('Reapply Settings', 'Checkpoint', () => {
@@ -1106,6 +1112,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
     state.sub = null;
     state.rowKey = null;
     state.resetArmed = false;
+    state.backupSub = null;
     state.openedFrom = openedFrom;
     state.reapplied = false;
     state.reappliedAt = '';

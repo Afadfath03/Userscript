@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.14
+// @version      2.15
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -72,10 +72,10 @@
 
   function resolveQuality(pref, available) {
     if (pref === 'auto' || !available.length) return null;
-    if (pref === 'highest') return available[0];
-    const rank = QUALITY_ORDER.indexOf(pref);
     const ranked = available.filter((q) => QUALITY_ORDER.includes(q));
     if (!ranked.length) return null;
+    if (pref === 'highest') return ranked[0];
+    const rank = QUALITY_ORDER.indexOf(pref);
     if (ranked.includes(pref)) return pref;
     const below = ranked.filter((q) => QUALITY_ORDER.indexOf(q) >= rank);
     return below[0] || ranked[ranked.length - 1];
@@ -126,7 +126,7 @@
     const mode = choice('theater', ONOFF, 'leave');
     if (!enabled() || mode === 'leave' || document.fullscreenElement) return true;
     const flexy = document.querySelector('ytd-watch-flexy');
-    if (!flexy) return true;
+    if (!flexy) return location.pathname !== '/watch';
     if (flexy.hasAttribute('theater') === (mode === 'on')) return true;
     if (Date.now() - theaterClickedAt < 800) return false;
     if (theaterClicks >= 3) return true;
@@ -141,7 +141,7 @@
   function applyVideo() {
     if (!enabled()) return true;
     const video = currentVideo();
-    if (!video) return true;
+    if (!video) return location.pathname !== '/watch';
     let done = true;
     const rate = choice('speed', SPEEDS, 'leave');
     if (rate !== 'leave' && video.playbackRate !== rate) {
@@ -164,7 +164,7 @@
     const mode = choice('subtitles', ONOFF, 'leave');
     if (!enabled() || mode === 'leave') return true;
     const btn = document.querySelector('.ytp-subtitles-button');
-    if (!btn || btn.hidden || btn.getAttribute('aria-pressed') === null) return true;
+    if (!btn || btn.hidden || btn.getAttribute('aria-pressed') === null) return location.pathname !== '/watch';
     if ((btn.getAttribute('aria-pressed') === 'true') === (mode === 'on')) return true;
     if (Date.now() - subtitleClickedAt < 400) return false;
     if (subtitleClicks >= 2) return true;
@@ -180,9 +180,9 @@
     const mode = choice('audio', AUDIOS, 'leave');
     if (!enabled() || mode === 'leave') return true;
     const el = playerEl();
-    if (!el || typeof el.getAvailableAudioTracks !== 'function') return true;
+    if (!el || typeof el.getAvailableAudioTracks !== 'function') return location.pathname !== '/watch';
     const tracks = el.getAvailableAudioTracks() || [];
-    if (tracks.length < 2) return true;
+    if (tracks.length < 2) return location.pathname !== '/watch';
     const first = tracks[0];
     const cur = typeof el.getAudioTrack === 'function' ? el.getAudioTrack() : null;
     if (cur && cur.id === first.id) return true;
@@ -205,8 +205,12 @@
     audioClicks = 0;
     if (!enabled()) return;
     const tick = () => {
-      const done = applyVideo() && applyTheater() && applySubtitles() && applyAudio();
-      if (done || ++syncTries > 16) return;
+      hookVideo();
+      const vDone = applyVideo();
+      const tDone = applyTheater();
+      const sDone = applySubtitles();
+      const aDone = applyAudio();
+      if ((vDone && tDone && sDone && aDone) || ++syncTries > 16) return;
       syncTimer = setTimeout(tick, 250);
     };
     tick();
@@ -265,8 +269,12 @@
   }
 
   function count() {
-    const n = Number.parseInt(sessionStorage.getItem(COUNT_KEY) || '0', 10);
-    return Number.isFinite(n) && n > 0 ? n : 0;
+    try {
+      const n = Number.parseInt(sessionStorage.getItem(COUNT_KEY) || '0', 10);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch {
+      return 0;
+    }
   }
 
   function bumpCount() {
@@ -277,6 +285,11 @@
   let preEndTimer = 0;
   let playlistEndHandled = false;
   let playlistEndVideoId = '';
+
+  function clearEndTimer() {
+    clearTimeout(endTimer);
+    endTimer = 0;
+  }
 
   function clearPreEndTimer() {
     clearTimeout(preEndTimer);
@@ -324,13 +337,15 @@
       return;
     }
     if (flag('pauseHidden') && document.hidden) return;
-    clearTimeout(endTimer);
+    clearEndTimer();
     const ended = videoIdFromUrl();
     const waitMs = mode === 'next' ? 0 : choice('delay', DELAYS, 5) * 1000;
     endTimer = setTimeout(() => {
+      endTimer = 0;
       if (!enabled()) return;
       const curMode = choice('behavior', BEHAVIORS, 'leave');
-      if (curMode === 'leave' || curMode === 'stop') return;
+      if (curMode === 'leave' || curMode === 'stop' || curMode === 'loop') return;
+      if (flag('pauseHidden') && document.hidden) return;
       if (videoIdFromUrl() !== ended) return;
       cancelCountdown();
       const target = pickNext();
@@ -430,10 +445,18 @@
     autoSyncTimer = 0;
     autoSyncTries = 0;
     resetPlaylistEnd();
-    if (!enabled() || choice('behavior', BEHAVIORS, 'leave') === 'leave') {
-      clearTimeout(endTimer);
+    const mode = choice('behavior', BEHAVIORS, 'leave');
+    if (!enabled()) {
+      clearEndTimer();
+      cancelCountdown();
+      setAutoplay(true);
       return;
     }
+    if (mode === 'leave') {
+      clearEndTimer();
+      return;
+    }
+    if (mode === 'stop' || mode === 'loop') clearEndTimer();
     const tick = () => {
       hookVideo();
       setAutoplay(false);
@@ -454,7 +477,12 @@
     video.addEventListener('timeupdate', onTimeUpdate);
     video.addEventListener('ratechange', onTimeUpdate);
     video.addEventListener('pause', clearPreEndTimer);
-    video.addEventListener('seeking', clearPreEndTimer);
+    video.addEventListener('play', clearEndTimer);
+    video.addEventListener('playing', clearEndTimer);
+    video.addEventListener('seeking', () => {
+      clearPreEndTimer();
+      clearEndTimer();
+    });
   }
 
   let pausedByUs = false;
@@ -497,6 +525,7 @@
     }
     if (location.search !== expUrl) {
       expUrl = location.search;
+      expDone = '';
       expTries = 0;
     }
     if (expUrl === expDone) return;
@@ -833,6 +862,7 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
   function resetBufferState() {
     clearBufferTimers();
     bufRetries = 0;
+    bufCooldownUntil = 0;
     bufLastTime = -1;
     bufStableBase = -1;
     bufLastManualAt = 0;
@@ -952,6 +982,7 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
         const baseTime = Number.isFinite(video.currentTime) ? video.currentTime : targetTime;
         bufEscalateTimer = setTimeout(() => {
           bufEscalateTimer = 0;
+          if (!enabled() || (isAuto && !flag('bufferAuto', false))) return;
           const v = currentVideo();
           const p = playerEl();
           const id = videoIdFromUrl();
@@ -1007,7 +1038,12 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
     const video = currentVideo();
     if (!video) return;
     const t = video.currentTime || 0;
-    if (bufLastTime >= 0 && t - bufLastTime >= 0.25) {
+    if (bufLastTime < 0 || t < bufLastTime) {
+      bufStableBase = t;
+      bufLastTime = t;
+      return;
+    }
+    if (t - bufLastTime >= 0.25) {
       cancelStallTimer();
       clearTimeout(bufEscalateTimer);
       bufEscalateTimer = 0;
@@ -1016,10 +1052,8 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
         bufRetries = 0;
         bufStableBase = t;
       }
-    } else if (bufLastTime < 0 || t < bufLastTime) {
-      bufStableBase = t;
+      bufLastTime = t;
     }
-    bufLastTime = t;
   }
 
   function hookBufferVideo() {
@@ -1542,10 +1576,34 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     return btn;
   }
 
+  let bufSyncTimer = 0;
+  let bufSyncTries = 0;
+  function scheduleBufferSync() {
+    clearTimeout(bufSyncTimer);
+    bufSyncTimer = 0;
+    bufSyncTries = 0;
+    const tick = () => {
+      hookBufferVideo();
+      syncBufferButton();
+      const needsButton = enabled() && get('bufferButton', true) === true && Boolean(videoIdFromUrl());
+      const hasVideo = Boolean(currentVideo());
+      const hasButton = !needsButton || Boolean(document.getElementById('ytpc-buf-refresh'));
+      if (!videoIdFromUrl() || (hasVideo && hasButton) || ++bufSyncTries >= 8) return;
+      bufSyncTimer = setTimeout(tick, 400);
+    };
+    tick();
+  }
+
   function applyAll() {
+    if (!enabled()) clearBufferTimers();
+    else if (!flag('bufferAuto', false)) {
+      clearTimeout(bufStallTimer);
+      bufStallTimer = 0;
+      clearTimeout(bufNetTimer);
+      bufNetTimer = 0;
+    }
     hookVideo();
-    hookBufferVideo();
-    syncBufferButton();
+    scheduleBufferSync();
     startQualityWatchdog();
     startPlaybackSync();
     syncAutoplay();
@@ -2174,7 +2232,10 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
                 main.addEventListener('click', () => {
                   if (armed) { bm.armedMarkAt = null; render(); return; }
                   const v = currentVideo();
-                  if (v) v.currentTime = m.t;
+                  if (v) {
+                    const max = Number.isFinite(v.duration) && v.duration > 0 ? Math.floor(v.duration) : m.t;
+                    v.currentTime = Math.min(Math.max(0, m.t), max);
+                  }
                   closePanel();
                 });
               } else {
@@ -2506,7 +2567,16 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
       const nIn = document.createElement('input');
       nIn.className = 'ytp-input';
       nIn.maxLength = 60;
-      nIn.value = clock(at, hours);
+      let autoLabel = clock(at, hours);
+      nIn.value = autoLabel;
+      tIn.addEventListener('input', () => {
+        const sec = parseClock(tIn.value);
+        if (sec === null) return;
+        if (nIn.value.trim() === '' || nIn.value === autoLabel) {
+          autoLabel = clock(sec, hours);
+          nIn.value = autoLabel;
+        }
+      });
       const err = document.createElement('p');
       err.className = 'ytp-error';
       err.setAttribute('role', 'alert');
@@ -2523,10 +2593,12 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
         else { state.view = 'sub'; state.sub = 'bookmarks'; render(); }
       });
       const save = document.createElement('button');
-      save.type = 'button';
+      save.type = 'submit';
       save.className = 'ytp-primary';
       save.textContent = 'Add bookmark';
-      save.addEventListener('click', () => {
+      const form = document.createElement('form');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
         const sec = parseClock(tIn.value);
         if (sec === null) { err.textContent = 'Use mm:ss, h:mm:ss, or seconds.'; err.hidden = false; return; }
         const clash = list.find((m) => m.t === sec);
@@ -2540,7 +2612,8 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
         else { resetBmState(); state.openedFrom = 'settings'; state.view = 'marks'; render(); }
       });
       actions.append(cancel, save);
-      body.append(desc, tLbl, tIn, nLbl, nIn, err, actions);
+      form.append(desc, tLbl, tIn, nLbl, nIn, err, actions);
+      body.append(form);
       tIn.focus();
       return;
     }
@@ -2651,6 +2724,8 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
   function reapplyAll() {
     expDone = '';
     expTries = 0;
+    bufRetries = 0;
+    bufCooldownUntil = 0;
     applyAll();
   }
 
@@ -2805,7 +2880,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     menuIds.push(GM_registerMenuCommand('Reapply Settings Now', () => openReapplyFloat()));
   }
 
-  document.addEventListener('yt-navigate-finish', () => { resetBufferState(); applyAll(); setTimeout(backfillCurrentMeta, 1000); });
+  document.addEventListener('yt-navigate-finish', () => { clearEndTimer(); resetBufferState(); applyAll(); setTimeout(backfillCurrentMeta, 1000); });
   window.addEventListener('yt-page-data-updated', () => { applyAll(); setTimeout(backfillCurrentMeta, 1000); });
   applyAll();
   setTimeout(backfillCurrentMeta, 1000);

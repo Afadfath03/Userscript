@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.7
+// @version      2.8
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -108,7 +108,7 @@
   };
 
   function isHiddenByMembers(row) {
-    return row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden');
+    return row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden') || row.hasAttribute('data-ytqp-member-off');
   }
 
   function isFilterActive() {
@@ -611,7 +611,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     while (!task.cancelled && !task.finishNow) {
       const total = getTotalPlaylistCount();
       if (total && lastCount >= total) break;
-      const continuation = document.querySelector('ytd-playlist-video-list-renderer ytd-continuation-item-renderer');
+      const continuation = activePlaylistRoot().querySelector('ytd-playlist-video-list-renderer ytd-continuation-item-renderer');
       if (!continuation && stableRounds >= 1) break;
       window.scrollTo(0, document.documentElement.scrollHeight);
       if (continuation) continuation.scrollIntoView({ block: 'end' });
@@ -1295,6 +1295,12 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     if (!listRoot) return;
     if (existing && existing.isConnected) {
       if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
+      const inp = existing.querySelector('#ytpt-filter-input');
+      if (inp && inp.value !== filterState.query) inp.value = filterState.query;
+      for (const c of existing.querySelectorAll('.ytpt-chip')) {
+        c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
+      }
+      applyFilter();
       return;
     }
 
@@ -1494,6 +1500,13 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     const existing = document.getElementById(BTN_ID);
     const badge = document.getElementById(DURATION_ID);
     if (existing) {
+      const label = pageTitleLabel();
+      if (existing.lastChild && existing.lastChild.nodeType === 3) {
+        if (existing.lastChild.textContent !== label) existing.lastChild.textContent = label;
+      } else {
+        existing.textContent = '';
+        existing.append(makeSvgIcon(ICON_TOOLS, 16), document.createTextNode(label));
+      }
       if (existing.parentElement !== anchor) {
         if (badge && badge.parentElement === anchor) anchor.insertBefore(existing, badge);
         else anchor.append(existing);
@@ -2160,7 +2173,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
   function observeList() {
     if (listObserver) listObserver.disconnect();
-    const root = document.querySelector('ytd-playlist-video-list-renderer');
+    const root = activePlaylistRoot().querySelector('ytd-playlist-video-list-renderer');
     if (!root) return;
     listObserver = new MutationObserver(() => {
       clearTimeout(mountTimer);
@@ -2311,7 +2324,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   }
 
   function isHiddenByMembers(row) {
-    return row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden');
+    return row.hasAttribute('data-ytc-off') || row.hasAttribute('data-ytmp-hidden') || row.hasAttribute('data-ytqp-member-off');
   }
 
   function parseDurationSeconds(text) {
@@ -3279,6 +3292,12 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     if (!listRoot || !listRoot.parentElement) return;
     if (existing && existing.isConnected) {
       if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
+      const inp = existing.querySelector('#ytlt-filter-input');
+      if (inp && inp.value !== filterState.query) inp.value = filterState.query;
+      for (const c of existing.querySelectorAll('.ytlt-chip')) {
+        c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
+      }
+      applyFilter();
       return;
     }
 
@@ -3949,12 +3968,22 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 
   // ---------- Mount & Lifecycle ----------
 
+  function cancelActiveTask() {
+    if (activeTask) {
+      activeTask.stopped = true;
+      activeTask = null;
+    }
+    clearToast();
+  }
+
   function unmountAll() {
+    cancelActiveTask();
     clearTimeout(mountTimer);
     document.getElementById(BTN_ID)?.remove();
     document.getElementById(DURATION_ID)?.remove();
     document.getElementById(FILTER_ID)?.remove();
     document.getElementById(EMPTY_ID)?.remove();
+    for (const row of getRows()) row.removeAttribute(HIDDEN_ATTR);
     closeDialog();
     if (pageObserver) {
       pageObserver.disconnect();
@@ -3989,6 +4018,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
   }
 
   document.addEventListener('ytpt-open-liked-tools', () => {
+    if (!likedEnabled()) return;
     if (!onLikedPage()) {
       showToast({
         text: 'Open YouTube Liked Videos (/playlist?list=LL) to use Liked Videos Tools.',
@@ -4000,6 +4030,8 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
   });
 
   document.addEventListener('yt-navigate-finish', () => {
+    cancelActiveTask();
+    closeDialog();
     filterState = { query: '', chip: 'all', target: 'both' };
     syncPage();
   });
@@ -4036,7 +4068,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     let total = 0, left = 0, seenSelected = false, counted = 0;
     for (const item of items) {
       if (item.hasAttribute('selected') || item.getAttribute('aria-current') === 'true') seenSelected = true;
-      const t = item.querySelector('ytd-thumbnail-overlay-time-status-renderer, .badge-shape-wiz__text');
+      const t = item.querySelector('ytd-thumbnail-overlay-time-status-renderer, badge-shape, .yt-badge-shape__text, .badge-shape-wiz__text');
       const sec = parse(t ? t.textContent : '');
       if (sec !== null) {
         total += sec;
@@ -4049,14 +4081,20 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     const el = old || document.createElement('div');
     el.id = 'ytpt-watch-length';
     el.style.cssText = 'padding:4px 16px 8px;font-size:12px;color:var(--yt-spec-text-secondary,#aaa)';
-    el.textContent = seenSelected
+    const text = seenSelected
       ? `${counted} videos · Total ${fmt(total)} · Left ${fmt(left)}`
       : `${counted} videos · Total ${fmt(total)}`;
+    if (el.textContent !== text) el.textContent = text;
     if (!el.isConnected) host.append(el);
   }
   let raf = 0;
   const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; update(); }); };
-  new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(schedule).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['selected', 'aria-current'],
+  });
   document.addEventListener('yt-navigate-finish', schedule);
   document.addEventListener('ytpt-change', update);
   update();
@@ -4066,7 +4104,8 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 (() => {
   if (window.self !== window.top) return;
   const CLEAR_MODES = [['unavailable-only', 'Clear unavailable only'], ['skip-unavailable', 'Skip unavailable'], ['skip-deleted', 'Skip deleted'], ['skip-private', 'Skip private'], ['none', 'Delete all']];
-  const UNLIKE_MODES = [['unavailable-only', 'Unlike unavailable only'], ['unavailable-deleted', 'Unlike deleted only'], ['unavailable-private', 'Unlike private only'], ['skip-unavailable', 'Skip unavailable'], ['none', 'Unlike all']];
+  const UNLIKE_MODES = [['unavailable-only', 'Unlike unavailable only'], ['unavailable-deleted', 'Unlike deleted only'], ['unavailable-private', 'Unlike private only'], ['skip-unavailable', 'Skip unavailable'], ['skip-deleted', 'Skip deleted'], ['skip-private', 'Skip private'], ['none', 'Unlike all']];
+  const EXPORT_SCOPES = [['unavailable-all', 'Unavailable: All'], ['unavailable-deleted', 'Unavailable: Deleted'], ['unavailable-private', 'Unavailable: Private'], ['available', 'Available'], ['all', 'All'], ['filtered', 'Filtered']];
   const FORMATS = [['md', 'Markdown (.md)'], ['txt', 'Plain URLs (.txt)']];
   const THRESHOLDS = [[50, '50%'], [70, '70%'], [80, '80%'], [90, '90%'], [95, '95%']];
   const get = (k, d) => { const v = GM_getValue(k, d); return v === undefined || v === null ? d : v; };
@@ -4077,13 +4116,13 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     { id: 'wl', title: 'Watch Later (WL)', desc: 'Settings for /playlist?list=WL.', summary: () => (get('ytpt.wlOn', true) ? 'On' : 'Off'), rows: [
       { key: 'ytpt.wlOn', label: 'Enable on Watch Later', type: 'toggle', def: true },
       { key: 'ytpt.clearMode', label: 'Default clear mode', type: 'choice', def: 'unavailable-only', options: CLEAR_MODES },
-      { key: 'ytpt.watchedThreshold', label: 'Watched threshold', type: 'choice', def: 80, options: THRESHOLDS },
+      { key: 'ytpt.watchedThreshold', label: 'Watched threshold', type: 'choice', def: 80, options: THRESHOLDS, min: 10, max: 100 },
       { key: 'ytpt.showFilterBar', label: 'Show search & filter bar', type: 'toggle', def: true },
       { key: 'ytpt.showDuration', label: 'Show total duration badge', type: 'toggle', def: true },
     ]},
     { id: 'normal', title: 'Normal Playlists', desc: 'Settings for regular /playlist?list=... pages.', summary: () => (get('ytpt.normalOn', true) ? 'On' : 'Off'), rows: [
       { key: 'ytpt.normalOn', label: 'Enable on Normal Playlists', type: 'toggle', def: true },
-      { key: 'ytpt.clearMode', label: 'Default clear mode', type: 'choice', def: 'unavailable-only', options: CLEAR_MODES },
+      { key: 'ytpt.exportScope', label: 'Default export scope', type: 'choice', def: 'unavailable-all', options: EXPORT_SCOPES },
       { key: 'ytpt.exportFormat', label: 'Default export format', type: 'choice', def: 'md', options: FORMATS },
       { key: 'ytpt.importSkipExisting', label: 'Skip existing on import', type: 'toggle', def: true },
       { key: 'ytpt.resolveTitles', label: 'Resolve unavailable titles', type: 'toggle', def: false },
@@ -4091,8 +4130,9 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     { id: 'liked', title: 'Liked Videos (LL)', desc: 'Settings for /playlist?list=LL.', summary: () => (get('ytpt.likedOn', true) ? 'On' : 'Off'), rows: [
       { key: 'ytpt.likedOn', label: 'Enable on Liked Videos', type: 'toggle', def: true },
       { key: 'ytlt.clearMode', label: 'Default unlike mode', type: 'choice', def: 'unavailable-only', options: UNLIKE_MODES },
-      { key: 'ytlt.watchedThreshold', label: 'Watched threshold', type: 'choice', def: 80, options: THRESHOLDS },
+      { key: 'ytlt.watchedThreshold', label: 'Watched threshold', type: 'choice', def: 80, options: THRESHOLDS, min: 10, max: 100 },
       { key: 'ytlt.exportFormat', label: 'Default export format', type: 'choice', def: 'md', options: FORMATS },
+      { key: 'ytlt.resolveTitles', label: 'Resolve unavailable titles', type: 'toggle', def: false },
       { key: 'ytlt.showFilterBar', label: 'Show search & filter bar', type: 'toggle', def: true },
       { key: 'ytlt.showDuration', label: 'Show total duration badge', type: 'toggle', def: true },
     ]},
@@ -4218,6 +4258,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
   const st = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null, openedFrom: 'settings', reapplied: false, reappliedAt: '' };
   function closeCfg() {
     st.resetArmed = false;
+    st.backupSub = null;
     document.removeEventListener('keydown', onKey, true);
     document.getElementById('ytpt-cfg-backdrop')?.remove();
     document.getElementById('ytpt-cfg-style')?.remove();
@@ -4277,7 +4318,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
       const s = document.createElement('div'); s.className = 'ytp-section'; s.textContent = 'Sub-sections'; g.append(s);
       for (const sub of SUBSECTIONS) g.append(btnRow(sub.title, sub.summary(), () => { st.view = 'sub'; st.sub = sub.id; render(); }, { chevron: true, disabled: !on }));
       body.append(g, document.createElement('hr'));
-      body.append(btnRow('Backup', undefined, () => { st.view = 'backup'; render(); }, { chevron: true }));
+      body.append(btnRow('Backup', undefined, () => { st.view = 'backup'; st.backupSub = null; render(); }, { chevron: true }));
       body.append(btnRow('Reapply Settings', 'Checkpoint', () => { st.view = 'reapply'; st.openedFrom = 'settings'; st.reapplied = false; st.reappliedAt = ''; render(); }, { chevron: true }));
       const r = btnRow(st.resetArmed ? 'Click again to reset Playlist Tools' : 'Reset Playlist Tools', undefined, () => {
         if (!st.resetArmed) { st.resetArmed = true; render(); return; }
@@ -4344,6 +4385,9 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
         const r = VALID_ROWS.get(k);
         if (!r) return false;
         if (r.type === 'toggle') return typeof v === 'boolean';
+        if (typeof r.min === 'number' && typeof r.max === 'number') {
+          return typeof v === 'number' && Number.isFinite(v) && v >= r.min && v <= r.max;
+        }
         if (r.type === 'choice') return r.options.some(([opt]) => opt === v);
         return false;
       };
@@ -4354,7 +4398,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
       const buildExport = (selIds, fmt) => {
         const gs = storedGroups().filter((g) => selIds.has(g.id));
         if (fmt === 'txt') {
-          const lines = ['youtube-playlist-tools backup (2.5)', `Exported: ${new Date().toISOString()}`, ''];
+          const lines = ['youtube-playlist-tools backup (2.8)', `Exported: ${new Date().toISOString()}`, ''];
           for (const g of gs) {
             lines.push(`[${g.label}]`);
             if (!g.entries.length) lines.push('  (defaults only)');
@@ -4365,7 +4409,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
         }
         const settings = {};
         for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-        const payload = { script: 'youtube-playlist-tools', version: '2.5', format: 1, exportedAt: new Date().toISOString(), settings };
+        const payload = { script: 'youtube-playlist-tools', version: '2.8', format: 1, exportedAt: new Date().toISOString(), settings };
         return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
       };
       const parseBackup = (text) => {
@@ -4684,7 +4728,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
   function openCfg(initialView = 'home', openedFrom = 'settings') {
     if (document.getElementById('ytpt-cfg-backdrop')) closeCfg();
     closeReapplyFloat();
-    st.view = initialView; st.sub = null; st.rowKey = null; st.resetArmed = false; st.openedFrom = openedFrom; st.reapplied = false; st.reappliedAt = '';
+    st.view = initialView; st.sub = null; st.rowKey = null; st.resetArmed = false; st.backupSub = null; st.openedFrom = openedFrom; st.reapplied = false; st.reappliedAt = '';
     const s = document.createElement('style'); s.id = 'ytpt-cfg-style'; s.textContent = CSS; document.head.append(s);
     const bd = document.createElement('div'); bd.id = 'ytpt-cfg-backdrop'; bd.addEventListener('mousedown', (e) => { if (e.target === bd) closeCfg(); });
     const p = document.createElement('div'); p.id = 'ytpt-cfg-panel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true');
@@ -4702,11 +4746,19 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
 
     const list = location.pathname === '/playlist' ? new URLSearchParams(location.search).get('list') : null;
     const isLiked = list === 'LL';
-    const label = isLiked ? 'Liked Videos Tools' : list === 'WL' ? 'Watch Later Tools' : 'Playlist Tools';
-    const toolId = GM_registerMenuCommand(label, () => {
-      document.dispatchEvent(new CustomEvent(isLiked ? 'ytpt-open-liked-tools' : 'ytpt-open-playlist-tools'));
-    });
-    if (toolId !== undefined && toolId !== null) menuIds.push(toolId);
+    const isWl = list === 'WL';
+    const toolActive = enabled() && (isLiked
+      ? get('ytpt.likedOn', true) !== false
+      : isWl
+        ? get('ytpt.wlOn', true) !== false
+        : get('ytpt.wlOn', true) !== false || get('ytpt.normalOn', true) !== false);
+    if (toolActive) {
+      const label = isLiked ? 'Liked Videos Tools' : isWl ? 'Watch Later Tools' : 'Playlist Tools';
+      const toolId = GM_registerMenuCommand(label, () => {
+        document.dispatchEvent(new CustomEvent(isLiked ? 'ytpt-open-liked-tools' : 'ytpt-open-playlist-tools'));
+      });
+      if (toolId !== undefined && toolId !== null) menuIds.push(toolId);
+    }
 
     const raId = GM_registerMenuCommand('Reapply Settings', () => openCfg('reapply', 'menu'));
     if (raId !== undefined && raId !== null) menuIds.push(raId);
