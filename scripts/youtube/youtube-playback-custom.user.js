@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.13
+// @version      2.14
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -83,10 +83,12 @@
 
   let qualityTimer = 0;
   let qualityTries = 0;
+  let qualityApplied = false;
   function startQualityWatchdog() {
     clearInterval(qualityTimer);
     qualityTimer = 0;
     qualityTries = 0;
+    qualityApplied = false;
     const pref = choice('quality', QUALITY, 'auto');
     if (!enabled() || pref === 'auto') return;
     qualityTimer = setInterval(() => {
@@ -105,12 +107,13 @@
         if (++qualityTries >= 30) clearInterval(qualityTimer);
         return;
       }
-      if (typeof el.getPlaybackQuality === 'function' && el.getPlaybackQuality() === code) {
+      if (qualityApplied && typeof el.getPlaybackQuality === 'function' && el.getPlaybackQuality() === code) {
         clearInterval(qualityTimer);
         return;
       }
       if (typeof el.setPlaybackQualityRange === 'function') el.setPlaybackQualityRange(code, code);
       if (typeof el.setPlaybackQuality === 'function') el.setPlaybackQuality(code);
+      qualityApplied = true;
       if (++qualityTries >= 30) clearInterval(qualityTimer);
     }, 400);
   }

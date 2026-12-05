@@ -228,6 +228,30 @@ for (const s of STANDALONES) {
   await ctx.close();
 }
 
+// ---------- 3. Lock quality out of Auto even when Auto already streams target resolution ----------
+for (const tc of [
+  { file: 'youtube-custom-collection.user.js', seed: { 'ytc.quality': 'hd720' } },
+  { file: 'youtube-playback-custom.user.js', seed: { 'ytpc.on': true, 'ytpc.quality': 'hd720' } },
+]) {
+  const { ctx, page } = await makePage(tc.seed);
+  // Auto (720p): getPlaybackQuality() already reports hd720 before any lock call
+  await page.evaluate(() => { window.__quality = 'hd720'; window.__setQualityCalls = []; });
+  await page.addScriptTag({ content: readFileSync(scriptPath(tc.file), 'utf8') });
+  await page.waitForTimeout(550);
+  check(`${tc.file}: locks hd720 on load even when Auto already streams hd720`,
+    (await page.evaluate(() => window.__setQualityCalls.length)) === 1 &&
+    (await page.evaluate(() => window.__setQualityCalls[0])) === 'hd720');
+
+  await page.evaluate(() => { window.__setQualityCalls = []; });
+  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Settings Now').cb());
+  await page.waitForTimeout(550);
+  check(`${tc.file}: Reapply Settings Now locks hd720 even when Auto already streams hd720`,
+    (await page.evaluate(() => window.__setQualityCalls.length)) === 1 &&
+    (await page.evaluate(() => window.__setQualityCalls[0])) === 'hd720');
+
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');
