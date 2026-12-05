@@ -148,6 +148,51 @@ for (const [label, script, seed] of [
   await ctx.close();
 }
 
+// 5. YTM Collection: partial cross-import from standalone Skip (General only) preserves existing skipWords
+{
+  const { ctx, page } = await openPage(COLLECTION, { 'ytmc.skipOn': true, 'ytmc.skipWords': ['live', 'remix'], 'ytmc.skipArtist': false }, '/');
+  await page.evaluate(() => window.__menu[0].cb());
+  await page.getByRole('button', { name: /^Backup/ }).click();
+  await page.getByRole('button', { name: /^Import/ }).click();
+  await page.locator('#ytmc-backup').fill('{"script":"youtube-music-skip-by-keyword","format":1,"settings":{"on":true,"artist":true}}');
+  await page.waitForTimeout(60);
+  await page.locator('#ytmc-import').click();
+  await page.waitForTimeout(60);
+  const res = await page.evaluate(() => ({ words: window.__store['ytmc.skipWords'], artist: window.__store['ytmc.skipArtist'] }));
+  check('ytm collection: partial General-only cross-import preserves existing skipWords',
+    JSON.stringify(res.words) === '["live","remix"]' && res.artist === true);
+  await ctx.close();
+}
+
+// 6. Standalone Skip by Keyword: Backup dialog focus trap, trigger focus restore, dynamic export version
+{
+  const html = '<!doctype html><html><body><button id="opener">Open</button></body></html>';
+  const { ctx, page } = await openPage(SKIP, { 'ytsk.words': ['live'] }, '/', html);
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await page.locator('#opener').focus();
+  await page.evaluate(() => window.__menu.find((m) => m.name === 'Backup').cb());
+  await page.waitForTimeout(50);
+  check('ytm standalone skip: opening Backup focuses inside dialog',
+    await page.evaluate(() => Boolean(document.getElementById('ytsk-panel')?.contains(document.activeElement))));
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  check('ytm standalone skip: Tab stays trapped inside Backup dialog',
+    await page.evaluate(() => Boolean(document.getElementById('ytsk-panel')?.contains(document.activeElement))));
+  await page.getByRole('button', { name: /^Export/ }).click();
+  await page.click('#ytsk-export-copy');
+  await page.waitForTimeout(60);
+  const exp = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+  check('ytm standalone skip: export uses dynamic GM_info script version', exp.version === 'test');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  check('ytm standalone skip: closing Backup restores trigger focus',
+    await page.evaluate(() => document.activeElement?.id === 'opener'));
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');
