@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Skip by Keyword
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.2
+// @version      1.3
 // @description  Skips tracks whose title, and optionally artist, contains a word from your list, such as live, remix or sped up
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -112,6 +112,7 @@
   // A changed setting applies to the track that is playing now
   function recheck() {
     lastKey = '';
+    streak = 0;
     drawMenu();
     tick();
   }
@@ -205,7 +206,7 @@
     const buildExport = (selIds, fmt) => {
       const gs = storedGroups().filter((g) => selIds.has(g.id));
       if (fmt === 'txt') {
-        const lines = ['youtube-music-skip-by-keyword backup (1.2)', `Exported: ${new Date().toISOString()}`, ''];
+        const lines = ['youtube-music-skip-by-keyword backup (1.3)', `Exported: ${new Date().toISOString()}`, ''];
         for (const g of gs) {
           lines.push(`[${g.label}]`);
           if (!g.entries.length) lines.push('  (defaults only)');
@@ -216,7 +217,7 @@
       }
       const settings = {};
       for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-      const payload = { script: 'youtube-music-skip-by-keyword', version: '1.2', format: 1, exportedAt: new Date().toISOString(), settings };
+      const payload = { script: 'youtube-music-skip-by-keyword', version: '1.3', format: 1, exportedAt: new Date().toISOString(), settings };
       return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
     };
     const parseBackup = (text) => {
@@ -232,7 +233,7 @@
         const k = fromCol ? (rk === 'skipOn' ? 'on' : rk === 'skipWords' ? 'words' : rk === 'skipArtist' ? 'artist' : '') : rk;
         if ((k === 'on' || k === 'artist') && typeof v === 'boolean') valid.push([k, v]);
         else if (k === 'words' && Array.isArray(v) && v.every((w) => typeof w === 'string')) valid.push([k, cleanList(v)]);
-        else if (!fromCol) skipped.push(rk);
+        else if (!fromCol || k) skipped.push(rk);
       }
       return { valid, skipped };
     };

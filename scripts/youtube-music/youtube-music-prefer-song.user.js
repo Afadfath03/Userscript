@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Prefer Song
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.0
+// @version      1.1
 // @description  Keeps playback on the song version instead of the music video, and hides the Song/Video toggle
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -44,7 +44,29 @@
     style.textContent = css;
   }
 
-  const currentId = () => new URLSearchParams(location.search).get('v') || '';
+  function currentId() {
+    const fromUrl = new URLSearchParams(location.search).get('v');
+    if (fromUrl) return fromUrl;
+    const player = document.getElementById('movie_player');
+    if (player && typeof player.getVideoData === 'function') {
+      try {
+        const vid = player.getVideoData()?.video_id;
+        if (vid) return vid;
+      } catch {}
+    }
+    const link = document.querySelector('ytmusic-player-bar a[href*="watch?v="], #movie_player a[href*="watch?v="]');
+    if (link) {
+      const m = (link.getAttribute('href') || '').match(/[?&]v=([^&]+)/);
+      if (m) return m[1];
+    }
+    const bar = document.querySelector('ytmusic-player-bar');
+    if (bar) {
+      const title = (bar.querySelector('.title')?.textContent || '').trim();
+      const byline = (bar.querySelector('.byline')?.textContent || '').trim();
+      if (title) return `bar:${title}|${byline}`;
+    }
+    return '';
+  }
 
   // The host attributes carry the mode, and the two buttons mirror it in aria-pressed
   function mode(toggle) {
@@ -61,20 +83,27 @@
   let lastId = '';
   let firstSeen = 0;
 
+  function resetTrackState() {
+    lastId = '';
+    tries = 0;
+    firstSeen = 0;
+  }
+
   function tick() {
     paint();
     if (!on()) return;
+    const id = currentId();
+    if (id !== lastId) {
+      lastId = id;
+      tries = 0;
+      firstSeen = 0;
+    }
+    if (!id) return;
     const toggle = document.querySelector('ytmusic-av-toggle');
     if (!toggle || mode(toggle) !== 'video') return;
     const button = toggle.querySelector('.song-button');
     if (!button) return;
-    const id = currentId();
-    if (!id) return;
-    if (id !== lastId) {
-      lastId = id;
-      tries = 0;
-      firstSeen = Date.now();
-    }
+    if (!firstSeen) firstSeen = Date.now();
     if (tries >= MAX_TRIES) return;
     if (Date.now() - firstSeen < WARMUP) return;
     const player = document.querySelector('video');
@@ -97,6 +126,7 @@
     menuIds = [
       GM_registerMenuCommand(`${on() ? 'Disable' : 'Enable'} Prefer Song`, () => {
         GM_setValue(KEY, !on());
+        resetTrackState();
         update();
       }),
       GM_registerMenuCommand(`${hidden() ? 'Show' : 'Hide'} Song/Video toggle`, () => {

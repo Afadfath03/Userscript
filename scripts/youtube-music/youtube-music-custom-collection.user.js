@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.4
+// @version      1.5
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -255,7 +255,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytmc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+    const items = [...panel.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -573,15 +573,11 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
   }
 
   function validValue(key, value) {
-    if (key.endsWith('On')) return typeof value === 'boolean';
+    if (key.endsWith('On')) return settingKeys().has(key) && typeof value === 'boolean';
     const row = rowOf(key);
     if (!row) return false;
     if (row.type === 'words') {
-      return (
-        Array.isArray(value) &&
-        value.length <= MAX_WORDS &&
-        value.every((w) => typeof w === 'string' && w.length <= MAX_WORD_LENGTH)
-      );
+      return Array.isArray(value) && value.every((w) => typeof w === 'string');
     }
     return typeof value === 'boolean';
   }
@@ -655,8 +651,12 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     for (const [rawKey, value] of Object.entries(settings)) {
       const key = cross ? cross.mapKey(rawKey) : rawKey;
       // Keys and values outside the current features are ignored, not trusted
-      if ((!allowedKeys || allowedKeys.has(key)) && validValue(key, value)) valid.push([key, value]);
-      else skipped.push(rawKey);
+      if ((!allowedKeys || allowedKeys.has(key)) && validValue(key, value)) {
+        const normalized = rowOf(key)?.type === 'words' ? cleanWords(value) : value;
+        valid.push([key, normalized]);
+      } else {
+        skipped.push(rawKey);
+      }
     }
     return { valid, skipped, cross, replaceKeys: allowedKeys || settingKeys() };
   }
@@ -731,7 +731,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       if (parsed.cross && f.id !== 'skip') continue;
       const keys = featureKeysFor(f);
       const entries = parsed.valid.filter(([k]) => keys.has(k));
-      if (entries.length || (parsed.cross && f.id === 'skip')) {
+      if (entries.length) {
         out.push({ id: f.id, label: f.short, keys, entries });
       }
     }
@@ -1205,7 +1205,29 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       style.textContent = css;
     }
 
-    const currentId = () => new URLSearchParams(location.search).get('v') || '';
+    function currentId() {
+      const fromUrl = new URLSearchParams(location.search).get('v');
+      if (fromUrl) return fromUrl;
+      const player = document.getElementById('movie_player');
+      if (player && typeof player.getVideoData === 'function') {
+        try {
+          const vid = player.getVideoData()?.video_id;
+          if (vid) return vid;
+        } catch {}
+      }
+      const link = document.querySelector('ytmusic-player-bar a[href*="watch?v="], #movie_player a[href*="watch?v="]');
+      if (link) {
+        const m = (link.getAttribute('href') || '').match(/[?&]v=([^&]+)/);
+        if (m) return m[1];
+      }
+      const bar = document.querySelector('ytmusic-player-bar');
+      if (bar) {
+        const title = (bar.querySelector('.title')?.textContent || '').trim();
+        const byline = (bar.querySelector('.byline')?.textContent || '').trim();
+        if (title) return `bar:${title}|${byline}`;
+      }
+      return '';
+    }
 
     // The host attributes carry the mode, and the two buttons mirror it in aria-pressed
     function mode(toggle) {
@@ -1225,17 +1247,18 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     function tick() {
       paint();
       if (!featureOn('song')) return;
+      const id = currentId();
+      if (id !== lastId) {
+        lastId = id;
+        tries = 0;
+        firstSeen = 0;
+      }
+      if (!id) return;
       const toggle = document.querySelector('ytmusic-av-toggle');
       if (!toggle || mode(toggle) !== 'video') return;
       const button = toggle.querySelector('.song-button');
       if (!button) return;
-      const id = currentId();
-      if (!id) return;
-      if (id !== lastId) {
-        lastId = id;
-        tries = 0;
-        firstSeen = Date.now();
-      }
+      if (!firstSeen) firstSeen = Date.now();
       if (tries >= MAX_TRIES) return;
       if (Date.now() - firstSeen < WARMUP) return;
       const player = document.querySelector('video');
@@ -1244,7 +1267,12 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       button.click();
     }
 
-    document.addEventListener('ytmc-change', tick);
+    document.addEventListener('ytmc-change', () => {
+      lastId = '';
+      tries = 0;
+      firstSeen = 0;
+      tick();
+    });
     document.addEventListener('yt-navigate-finish', tick);
     setInterval(tick, TICK);
     tick();
@@ -1274,29 +1302,40 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     let painted = '';
     function paint() {
       const rules = [];
-      if (shortsOn()) rules.push('[data-ytmc-off] { display: none !important; }');
-      if (promosOn()) rules.push(`${PROMO_CSS} { display: none !important; }`);
+      if (shortsOn()) rules.push('[data-ytmc-off="shorts"] { display: none !important; }');
+      if (promosOn()) rules.push(`${PROMO_CSS}, [data-ytmc-off="promo"] { display: none !important; }`);
       const css = rules.join('\n');
       if (css === painted) return;
       painted = css;
       style.textContent = css;
     }
 
+    function shelfTitle(shelf) {
+      const header = shelf.querySelector(
+        ':scope > #header, :scope > .header, :scope > ytmusic-carousel-shelf-basic-header-renderer, :scope > ytmusic-shelf-header-renderer'
+      );
+      if (header) return header.querySelector('#title, yt-formatted-string.title, .title');
+      return shelf.querySelector(':scope > #title, :scope > yt-formatted-string.title, :scope > .title');
+    }
+
     function hideShorts() {
       for (const shelf of document.querySelectorAll(SHELVES)) {
-        if (shelf.hasAttribute('data-ytmc-off')) continue;
-        const title = shelf.querySelector('#title, yt-formatted-string.title, .title');
-        if (title && SHORTS_TITLES.has(squash(title.textContent))) shelf.setAttribute('data-ytmc-off', '');
+        const title = shelfTitle(shelf);
+        const isShorts = Boolean(title && SHORTS_TITLES.has(squash(title.textContent)));
+        if (isShorts) shelf.setAttribute('data-ytmc-off', 'shorts');
+        else if (shelf.getAttribute('data-ytmc-off') === 'shorts') shelf.removeAttribute('data-ytmc-off');
       }
     }
 
     function hidePromos() {
       for (const entry of document.querySelectorAll('ytmusic-guide-entry-renderer')) {
-        if (entry.hasAttribute('data-ytmc-off')) continue;
-        const link = entry.querySelector('a[href*="premium"]');
+        const premiumLink = entry.querySelector('a[href*="premium"]');
+        const anyLink = entry.querySelector('a[href]');
         const text = squash(entry.textContent);
-        // A playlist can be called Premium too, so the link wins when there is one
-        if (link || (text.includes('premium') && text.length <= 24)) entry.setAttribute('data-ytmc-off', '');
+        // A playlist can be called Premium too, so an ordinary link without "premium" in its href is left alone
+        const isPromo = Boolean(premiumLink || (!anyLink && text.includes('premium') && text.length <= 24));
+        if (isPromo) entry.setAttribute('data-ytmc-off', 'promo');
+        else if (entry.getAttribute('data-ytmc-off') === 'promo') entry.removeAttribute('data-ytmc-off');
       }
     }
 
@@ -1456,6 +1495,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     // A changed setting applies to the track that is playing now
     document.addEventListener('ytmc-change', () => {
       lastKey = '';
+      streak = 0;
       tick();
     });
     // One tick per second costs less than watching every text change in the player bar
