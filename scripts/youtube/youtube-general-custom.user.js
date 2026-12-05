@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: General Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.8
+// @version      1.9
 // @description  Custom video grid columns per section, Open Shorts in Watch Page, and Clean Share Link in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -132,6 +132,7 @@
     for (const el of nodes) {
       if (el.closest('[hidden]')) continue;
       if (el.hasAttribute(GRID_EMPTY_ATTR)) el.removeAttribute(GRID_EMPTY_ATTR);
+      if (getComputedStyle(el).display === 'none') continue;
       if (el.getBoundingClientRect().height < 1) el.setAttribute(GRID_EMPTY_ATTR, '');
     }
   }
@@ -169,14 +170,28 @@
     return next;
   }
 
+  const SHORTS_ORIG_ATTR = 'data-ytgc-shorts-href';
+
   function rewriteShortsLinks(root = document) {
     if (!shortsOn() || !root || typeof root.querySelectorAll !== 'function') return;
     const links = root.matches && root.matches('a[href*="/shorts/"]')
       ? [root, ...root.querySelectorAll('a[href*="/shorts/"]')]
       : root.querySelectorAll('a[href*="/shorts/"]');
     for (const link of links) {
-      const next = toWatchUrl(link.getAttribute('href') || '');
-      if (next) link.setAttribute('href', next.pathname + next.search);
+      const orig = link.getAttribute('href') || '';
+      const next = toWatchUrl(orig);
+      if (next) {
+        if (!link.hasAttribute(SHORTS_ORIG_ATTR)) link.setAttribute(SHORTS_ORIG_ATTR, orig);
+        link.setAttribute('href', next.pathname + next.search);
+      }
+    }
+  }
+
+  function restoreShortsLinks() {
+    for (const link of document.querySelectorAll(`a[${SHORTS_ORIG_ATTR}]`)) {
+      const orig = link.getAttribute(SHORTS_ORIG_ATTR);
+      if (orig) link.setAttribute('href', orig);
+      link.removeAttribute(SHORTS_ORIG_ATTR);
     }
   }
 
@@ -190,6 +205,10 @@
   }
 
   function syncShorts() {
+    if (!shortsOn()) {
+      restoreShortsLinks();
+      return;
+    }
     rewriteShortsPage();
     rewriteShortsLinks();
   }
@@ -312,15 +331,16 @@
     const watchShare = shareOn();
     const watchGrid = enabled() && get('gridOn', true) === true;
     if (!watchShorts && !watchShare && !watchGrid) return;
-    let added = false;
+    let changed = false;
     for (const m of list) {
+      if (watchGrid && m.removedNodes.length) changed = true;
       for (const n of m.addedNodes) {
         if (n.nodeType !== 1) continue;
-        added = true;
+        changed = true;
         if (watchShorts) linkQueue.add(n);
       }
     }
-    if (!added || mutRaf) return;
+    if (!changed || mutRaf) return;
     mutRaf = requestAnimationFrame(() => {
       mutRaf = 0;
       if (linkQueue.size) {
@@ -501,7 +521,7 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytgc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+    const items = [...panel.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')];
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -587,11 +607,15 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
     return btn;
   }
 
+  let lastRenderKey = '';
+
   function render() {
     const panel = document.getElementById('ytgc-panel');
     if (!panel) return;
     const prevBody = panel.querySelector('.ytp-body');
-    const scrollTop = prevBody ? prevBody.scrollTop : 0;
+    const renderKey = `${state.view}:${state.sub || ''}:${state.backupSub || ''}`;
+    const scrollTop = prevBody && renderKey === lastRenderKey ? prevBody.scrollTop : 0;
+    lastRenderKey = renderKey;
     panel.textContent = '';
 
     const body = document.createElement('div');
@@ -719,10 +743,11 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
         ...g,
         entries: g.keys.map((k) => [k, GM_getValue(`ytgc.${k}`)]).filter(([, v]) => v !== undefined),
       }));
+      const scriptVer = (typeof GM_info === 'object' && GM_info && GM_info.script && GM_info.script.version) ? String(GM_info.script.version) : '1.9';
       const buildExport = (selIds, fmt) => {
         const gs = storedGroups().filter((g) => selIds.has(g.id));
         if (fmt === 'txt') {
-          const lines = ['youtube-general-custom backup (1.5)', `Exported: ${new Date().toISOString()}`, ''];
+          const lines = [`youtube-general-custom backup (${scriptVer})`, `Exported: ${new Date().toISOString()}`, ''];
           for (const g of gs) {
             lines.push(`[${g.label}]`);
             if (!g.entries.length) lines.push('  (defaults only)');
@@ -733,9 +758,10 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
         }
         const settings = {};
         for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-        const payload = { script: 'youtube-general-custom', version: '1.5', format: 1, exportedAt: new Date().toISOString(), settings };
+        const payload = { script: 'youtube-general-custom', version: scriptVer, format: 1, exportedAt: new Date().toISOString(), settings };
         return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
       };
+      const isOwnKey = (k) => k === 'on' || VALID_ROWS.has(k);
       const parseBackup = (text) => {
         let data;
         try { data = JSON.parse(text); } catch { return { error: 'That is not valid JSON.' }; }
@@ -749,7 +775,7 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
         for (const [rk, v] of Object.entries(settings)) {
           const k = fromCol ? (rk === 'generalOn' ? 'on' : rk === 'shareAddress' ? 'cleanAddress' : rk) : rk;
           if (validVal(k, v)) valid.push([k, v]);
-          else if (!fromCol) skipped.push(rk);
+          else if (!fromCol || isOwnKey(k)) skipped.push(rk);
         }
         return { valid, skipped };
       };

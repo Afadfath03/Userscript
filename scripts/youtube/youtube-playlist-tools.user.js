@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.8
+// @version      2.9
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -262,10 +262,11 @@
   }
 
   function hasUnavailableHiddenBanner() {
-    const banners = document.querySelectorAll(
+    const banners = activePlaylistRoot().querySelectorAll(
       'ytd-alert-with-button-renderer, ytd-message-renderer, #alerts, .ytd-playlist-video-list-renderer'
     );
     for (const el of banners) {
+      if (isElementHidden(el)) continue;
       const t = cleanText(el.textContent).toLowerCase();
       if (t.includes('unavailable videos are hidden') || t.includes('video yang tidak tersedia disembunyikan')) {
         return true;
@@ -327,12 +328,17 @@
     const pageId = cfgGet(cfg, 'DELEGATED_SESSION_ID');
     if (pageId) headers['X-Goog-PageId'] = String(pageId);
 
-    const res = await fetch(`/youtubei/v1/browse/edit_playlist?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      credentials: 'include',
-      headers,
-      body: JSON.stringify({ context, playlistId, actions }),
-    });
+    let res;
+    try {
+      res = await fetch(`/youtubei/v1/browse/edit_playlist?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ context, playlistId, actions }),
+      });
+    } catch {
+      return { ok: false, authError: false, status: 0 };
+    }
     if (res.status === 401 || res.status === 403) {
       return { ok: false, authError: true, status: res.status };
     }
@@ -564,7 +570,15 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   function setBusy(busy) {
     for (const btn of document.querySelectorAll(`#${DIALOG_ID} button, #${FILTER_ID} .ytpt-fbtn, #${DURATION_ID} button`)) {
       if (btn.classList.contains('ytpt-close') || btn.classList.contains('ytpt-tab')) continue;
-      btn.disabled = busy;
+      if (busy) {
+        if (!btn.disabled) {
+          btn.dataset.ytptBusyDisabled = '1';
+          btn.disabled = true;
+        }
+      } else if (btn.dataset.ytptBusyDisabled === '1') {
+        delete btn.dataset.ytptBusyDisabled;
+        btn.disabled = false;
+      }
     }
   }
 
@@ -627,8 +641,10 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         if (stableRounds >= 2) break;
       }
     }
-    updateDurationBadge();
-    applyFilter();
+    if (!task.cancelled && onPlaylistPage()) {
+      updateDurationBadge();
+      applyFilter();
+    }
     return !task.cancelled;
   }
 
@@ -640,12 +656,14 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     menuBtn.click();
     let popup = null;
     for (let i = 0; i < 15; i++) {
-      popup = document.querySelector('ytd-menu-popup-renderer');
-      if (popup && popup.querySelectorAll('ytd-menu-service-item-renderer').length) break;
+      popup = [...document.querySelectorAll('ytd-menu-popup-renderer')].find(
+        (p) => !isElementHidden(p) && p.querySelectorAll('ytd-menu-service-item-renderer, yt-list-item-view-model').length
+      ) || null;
+      if (popup) break;
       await sleep(50);
     }
     if (!popup) return { ok: false, readOnly: true };
-    const items = [...popup.querySelectorAll('ytd-menu-service-item-renderer')];
+    const items = [...popup.querySelectorAll('ytd-menu-service-item-renderer, yt-list-item-view-model')];
     let target = items.find((el) => {
       const d = el.data || el.__data?.data;
       const acts = d?.serviceEndpoint?.playlistEditEndpoint?.actions;
@@ -713,36 +731,37 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     let skipped = skippedCount;
     let readOnly = false;
     const total = targets.length;
-
-    for (let i = 0; i < total; i++) {
-      if (task.stopped || task.cancelled) break;
-      const item = targets[i];
-      showToast({
-        text: `Removing ${i + 1} / ${total} (Skipped: ${skipped})`,
-        progress: Math.round(((i + 1) / total) * 100),
-        actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
-      });
-      if (!item.row.isConnected) {
-        skipped++;
-        continue;
+    try {
+      for (let i = 0; i < total; i++) {
+        if (task.stopped || task.cancelled) break;
+        const item = targets[i];
+        showToast({
+          text: `Removing ${i + 1} / ${total} (Skipped: ${skipped})`,
+          progress: Math.round(((i + 1) / total) * 100),
+          actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
+        });
+        if (!item.row.isConnected) {
+          skipped++;
+          continue;
+        }
+        const res = await removeSingleItem(item, listId, requireSetVideoId);
+        if (res.ok) {
+          removed++;
+        } else if (res.readOnly) {
+          readOnly = true;
+          break;
+        } else {
+          skipped++;
+        }
+        if (!task.stopped && !task.cancelled && i + 1 < total) await sleep(120);
       }
-      const res = await removeSingleItem(item, listId, requireSetVideoId);
-      if (res.ok) {
-        removed++;
-      } else if (res.readOnly) {
-        readOnly = true;
-        break;
-      } else {
-        skipped++;
-      }
-      if (!task.stopped && i + 1 < total) await sleep(120);
+    } finally {
+      endTask(task);
     }
 
-    const wasCancelled = task.cancelled;
-    endTask(task);
+    if (task.cancelled || !onPlaylistPage()) return;
     updateDurationBadge();
     applyFilter();
-    if (wasCancelled) return;
     if (readOnly) {
       showToast({
         text: 'Remove action is not available on this playlist (read-only).',
@@ -857,8 +876,9 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       await sleep(1200);
       res = await gmGetJson(url);
     }
+    const transient = res.status === 0 || res.status === 429 || res.status >= 500;
     const title = res.status >= 200 && res.status < 300 ? extractTitleFromApiPayload(res.data) : '';
-    titleCache.set(videoId, title);
+    if (!transient) titleCache.set(videoId, title);
     return title;
   }
 
@@ -1084,9 +1104,11 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         add(m[1]);
         matched = true;
       }
-      for (const m of line.matchAll(/`([A-Za-z0-9_-]{11})`/g)) {
-        add(m[1]);
-        matched = true;
+      if (!matched) {
+        for (const m of line.matchAll(/`([A-Za-z0-9_-]{11})`/g)) {
+          add(m[1]);
+          matched = true;
+        }
       }
       if (!matched) {
         const bare = line.trim();
@@ -1117,55 +1139,59 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     if (!task) return;
 
     let partialDedupe = false;
-    if (skipExisting) {
-      const totalKnown = getTotalPlaylistCount();
-      if (totalKnown && getRows().length < totalKnown) {
-        const ok = await autoScrollPlaylist(task);
-        if (!ok) {
-          endTask(task);
-          clearToast();
-          return;
-        }
-        if (task.finishNow) partialDedupe = true;
-        task.finishNow = false;
-      }
-    }
-
-    const existing = new Set(getAllItems().map((i) => i.videoId).filter(Boolean));
-    const queue = [];
-    let skipped = 0;
-    for (const id of ids) {
-      if (skipExisting && existing.has(id)) skipped++;
-      else queue.push(id);
-    }
-
     let added = 0;
+    let skipped = 0;
     const failed = [];
     let authBlocked = false;
+    let cancelled = false;
 
-    for (let i = 0; i < queue.length; i++) {
-      if (task.stopped || task.cancelled) break;
-      const videoId = queue[i];
-      showToast({
-        text: `Importing ${i + 1} / ${queue.length} (Added: ${added}, Failed: ${failed.length})`,
-        progress: Math.round(((i + 1) / queue.length) * 100),
-        actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
-      });
-      const res = await editPlaylist(listId, [{ action: 'ACTION_ADD_VIDEO', addedVideoId: videoId }]);
-      if (res.ok) {
-        added++;
-      } else if (res.authError) {
-        authBlocked = true;
-        break;
-      } else {
-        failed.push(videoId);
+    try {
+      if (skipExisting) {
+        const totalKnown = getTotalPlaylistCount();
+        if (totalKnown && getRows().length < totalKnown) {
+          const ok = await autoScrollPlaylist(task);
+          if (!ok) {
+            cancelled = true;
+            clearToast();
+            return;
+          }
+          if (task.finishNow) partialDedupe = true;
+          task.finishNow = false;
+        }
       }
-      if (!task.stopped && i + 1 < queue.length) await sleep(IMPORT_DELAY_MS);
+
+      const existing = new Set(getAllItems().map((i) => i.videoId).filter(Boolean));
+      const queue = [];
+      for (const id of ids) {
+        if (skipExisting && existing.has(id)) skipped++;
+        else queue.push(id);
+      }
+
+      for (let i = 0; i < queue.length; i++) {
+        if (task.stopped || task.cancelled) break;
+        const videoId = queue[i];
+        showToast({
+          text: `Importing ${i + 1} / ${queue.length} (Added: ${added}, Failed: ${failed.length})`,
+          progress: Math.round(((i + 1) / queue.length) * 100),
+          actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
+        });
+        const res = await editPlaylist(listId, [{ action: 'ACTION_ADD_VIDEO', addedVideoId: videoId }]);
+        if (res.ok) {
+          added++;
+        } else if (res.authError) {
+          authBlocked = true;
+          break;
+        } else {
+          failed.push(videoId);
+        }
+        if (!task.stopped && !task.cancelled && i + 1 < queue.length) await sleep(IMPORT_DELAY_MS);
+      }
+      cancelled = task.cancelled;
+    } finally {
+      endTask(task);
     }
 
-    const wasCancelled = task.cancelled;
-    endTask(task);
-    if (wasCancelled) return;
+    if (cancelled || !onPlaylistPage()) return;
 
     if (authBlocked) {
       showToast({
@@ -1201,6 +1227,12 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   // ---------- F5: Search & Filter ----------
 
   function applyFilter() {
+    if (!get('showFilterBar')) {
+      for (const row of getRows()) row.removeAttribute(HIDDEN_ATTR);
+      document.getElementById(EMPTY_ID)?.remove();
+      updateDurationBadge();
+      return;
+    }
     const items = getAllItems();
     const q = filterState.query.trim().toLowerCase();
     const active = isFilterActive();
@@ -1285,7 +1317,11 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     if (!get('showFilterBar')) {
       existing?.remove();
       document.getElementById(EMPTY_ID)?.remove();
+      filterState.query = '';
+      filterState.chip = 'all';
+      filterState.target = 'both';
       for (const row of getRows()) row.removeAttribute(HIDDEN_ATTR);
+      updateDurationBadge();
       return;
     }
     const root = activePlaylistRoot();
@@ -1296,7 +1332,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     if (existing && existing.isConnected) {
       if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
       const inp = existing.querySelector('#ytpt-filter-input');
-      if (inp && inp.value !== filterState.query) inp.value = filterState.query;
+      if (inp && document.activeElement !== inp && inp.value !== filterState.query) inp.value = filterState.query;
       for (const c of existing.querySelectorAll('.ytpt-chip')) {
         c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
       }
@@ -1429,7 +1465,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
   function updateDurationBadge() {
     const existing = document.getElementById(DURATION_ID);
-    if (!get('showDuration')) {
+    if (!onPlaylistPage() || !get('showDuration')) {
       existing?.remove();
       return;
     }
@@ -1535,6 +1571,24 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     if (e.key === 'Escape') {
       e.stopPropagation();
       closeDialog();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const dlg = document.getElementById(DIALOG_ID);
+    if (!dlg) return;
+    const items = [...dlg.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')].filter((el) => !el.closest('[hidden]'));
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!items.includes(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   }
 
@@ -1683,7 +1737,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         wrap.className = 'ytpt-confirm-wrap';
         wrap.append(confirmBox);
         body.append(wrap);
-        dialog.scrollTop = 0;
+        body.scrollTop = 0;
         setBusy(!!activeTask);
         confirmBox.querySelector('button')?.focus();
         return;
@@ -1825,10 +1879,14 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       dupBtn.addEventListener('click', async () => {
         const task = beginTask('dup-scan');
         if (!task) return;
-        const ok = await autoScrollPlaylist(task);
-        endTask(task);
-        clearToast();
-        if (!ok) return;
+        let ok = false;
+        try {
+          ok = await autoScrollPlaylist(task);
+        } finally {
+          endTask(task);
+          clearToast();
+        }
+        if (!ok || !onPlaylistPage()) return;
         const current = getAllItems();
         const targets = selectDuplicateTargets(current, dupKeep);
         if (!targets.length) {
@@ -1838,12 +1896,17 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
           });
           return;
         }
-        confirmState = {
+        const nextConfirm = {
           title: 'Remove Duplicates',
           summary: `Found ${targets.length} duplicate copy(s) (${dupKeep === 'last' ? 'Keep last' : 'Keep first'}). Remove them?`,
           confirmLabel: 'Remove Duplicates',
           onConfirm: () => runRemoval(targets, current.length - targets.length, { requireSetVideoId: true }),
         };
+        if (!dialog.isConnected) {
+          openDialog('cleanup', nextConfirm);
+          return;
+        }
+        confirmState = nextConfirm;
         renderBody();
       });
       dupCard.append(dupH, dupLbl, dupSel, dupBtn);
@@ -1911,12 +1974,19 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       prevBtn.className = 'ytpt-btn';
       prevBtn.textContent = 'Preview in list';
       prevBtn.addEventListener('click', () => {
+        if (!get('showFilterBar')) put('showFilterBar', true);
         filterState.query = kwQuery;
         filterState.target = kwTarget;
         filterState.chip = 'all';
+        mountFilterBar();
         const bar = document.getElementById(FILTER_ID);
-        const inp = bar?.querySelector('input[type="search"]');
-        if (inp) inp.value = kwQuery;
+        if (bar) {
+          const inp = bar.querySelector('input[type="search"]');
+          if (inp) inp.value = kwQuery;
+          for (const c of bar.querySelectorAll('.ytpt-chip')) {
+            c.setAttribute('aria-pressed', String(c.dataset.chip === 'all'));
+          }
+        }
         applyFilter();
         closeDialog();
       });
@@ -2150,15 +2220,23 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     }
 
     renderBody();
-    const firstTab = tabBtns.find((b) => b.dataset.tab === activeTab);
-    (firstTab || closeBtn).focus();
+    if (!confirmState) {
+      const firstTab = tabBtns.find((b) => b.dataset.tab === activeTab);
+      (firstTab || closeBtn).focus();
+    }
   }
 
   // ---------- Lifecycle & Menu ----------
 
+  let retryTimer = 0;
+  let retryTries = 0;
+
   function teardownPageUi() {
     cancelActiveTask();
     closeDialog();
+    clearTimeout(retryTimer);
+    retryTimer = 0;
+    retryTries = 0;
     if (listObserver) {
       listObserver.disconnect();
       listObserver = null;
@@ -2174,7 +2252,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   function observeList() {
     if (listObserver) listObserver.disconnect();
     const root = activePlaylistRoot().querySelector('ytd-playlist-video-list-renderer');
-    if (!root) return;
+    if (!root) return false;
     listObserver = new MutationObserver(() => {
       clearTimeout(mountTimer);
       mountTimer = setTimeout(() => {
@@ -2186,9 +2264,12 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       }, 200);
     });
     listObserver.observe(root, { childList: true, subtree: true });
+    return true;
   }
 
   function syncPage() {
+    clearTimeout(retryTimer);
+    retryTimer = 0;
     if (!onPlaylistPage()) {
       teardownPageUi();
       return;
@@ -2196,7 +2277,14 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     mountHeaderButton();
     mountFilterBar();
     updateDurationBadge();
-    observeList();
+    const hasList = observeList();
+    const hasBtn = Boolean(document.getElementById(BTN_ID));
+    if ((!hasList || !hasBtn) && retryTries < 12) {
+      retryTries++;
+      retryTimer = setTimeout(syncPage, 300);
+    } else {
+      retryTries = 0;
+    }
   }
 
   document.addEventListener('ytpt-open-playlist-tools', () => {
@@ -2213,15 +2301,16 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   document.addEventListener('yt-navigate-finish', () => {
     cancelActiveTask();
     closeDialog();
+    retryTries = 0;
     filterState.query = '';
     filterState.chip = 'all';
     filterState.target = 'both';
     syncPage();
   });
 
-  document.addEventListener('ytpt-change', syncPage);
+  window.addEventListener('popstate', () => { retryTries = 0; syncPage(); });
+  document.addEventListener('ytpt-change', () => { retryTries = 0; syncPage(); });
   syncPage();
-  setTimeout(syncPage, 1000);
 })();
 
 
@@ -2242,7 +2331,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   const UNLIKE_DELAY_MS = 350;
   const COPY_DELAY_MS = 400;
   const RESOLVE_CONCURRENCY = 3;
-  const RESOLVE_TIMEOUT_MS = 8000;
+  const RESOLVE_TIMEOUT_MS = 22000;
   const SCROLL_STALL_ROUNDS = 4;
   const SCROLL_WAIT_MS = 650;
 
@@ -2358,15 +2447,22 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       const watchMatch = href.match(/[?&]v=([A-Za-z0-9_-]{11})/);
       if (watchMatch) return { videoId: watchMatch[1], isShort: false };
     }
-    return { videoId: '', isShort: row.tagName.toLowerCase() === 'ytm-shorts-lockup-view-model' };
+    const dataId = row.data?.videoId || row.__data?.data?.videoId || '';
+    return { videoId: String(dataId || ''), isShort: row.tagName.toLowerCase() === 'ytm-shorts-lockup-view-model' };
   }
 
-  function classifyStatus(rawTitle) {
-    const lower = cleanText(rawTitle).toLowerCase();
+  const LT_DELETED_RE = /^\[(deleted video|video dihapus|video yang dihapus|geloeschtes video|gelöschtes video|vidéo supprimée|video eliminado|vídeo excluído|削除された動画|삭제된 동영상|已删除的视频|已刪除的影片)\]$/i;
+  const LT_PRIVATE_RE = /^\[(private video|video pribadi|privates video|vidéo privée|video privado|vídeo privado|非公開動画|비공개 동영상|私享视频|私人影片)\]$/i;
+
+  function classifyStatus(rawTitle, row) {
+    const cleaned = cleanText(rawTitle);
+    const lower = cleaned.toLowerCase();
     if (!lower) return 'unavailable';
-    if (lower === '[deleted video]' || lower === '[video yang dihapus]' || lower === 'deleted video') return 'deleted';
-    if (lower === '[private video]' || lower === '[video pribadi]' || lower === 'private video') return 'private';
+    if (LT_DELETED_RE.test(cleaned) || lower === 'deleted video') return 'deleted';
+    if (LT_PRIVATE_RE.test(cleaned) || lower === 'private video') return 'private';
     if (lower === '[unavailable video]' || lower === '[video tidak tersedia]') return 'unavailable';
+    const d = row?.data || row?.__data?.data;
+    if (d && d.isPlayable === false) return 'unavailable';
     return 'available';
   }
 
@@ -2380,7 +2476,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       row.querySelector('#video-title') ||
       row.querySelector('h3');
     const rawTitle = cleanText(titleEl?.textContent || titleEl?.getAttribute?.('title') || titleEl?.getAttribute?.('aria-label') || '');
-    const status = classifyStatus(rawTitle);
+    const status = classifyStatus(rawTitle, row);
 
     const channelEl =
       row.querySelector('ytd-channel-name a') ||
@@ -2437,7 +2533,9 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       if (el.closest('ytd-playlist-header-renderer, yt-page-header-renderer, yt-page-header-view-model')) continue;
       const tag = el.tagName.toLowerCase();
       if (tag === 'ytd-rich-item-renderer' || tag === 'yt-lockup-view-model') {
-        if (!el.querySelector('a[href*="/watch?v="], a[href*="/shorts/"]')) continue;
+        const hasLink = el.querySelector('a[href*="/watch?v="], a[href*="/shorts/"]');
+        const hasTitle = el.querySelector('#video-title, h3');
+        if (!hasLink && !hasTitle) continue;
       }
       out.push(el);
     }
@@ -2463,10 +2561,11 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
   }
 
   function hasUnavailableHiddenBanner() {
-    const banners = document.querySelectorAll(
+    const banners = activeLikedRoot().querySelectorAll(
       'ytd-alert-with-button-renderer, ytd-message-renderer, #alerts, .ytd-playlist-video-list-renderer'
     );
     for (const el of banners) {
+      if (isElementHidden(el)) continue;
       const t = cleanText(el.textContent).toLowerCase();
       if (t.includes('unavailable videos are hidden') || t.includes('video yang tidak tersedia disembunyikan')) {
         return true;
@@ -2740,18 +2839,32 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     }
   }
 
-  function beginTask(name) {
-    if (activeTask) {
-      showToast({ text: 'Another task is already running.', actions: [{ label: 'Close', onClick: clearToast }] });
-      return null;
+  function setBusy(busy) {
+    for (const btn of document.querySelectorAll(`#${DIALOG_ID} button, #${DURATION_ID} button`)) {
+      if (btn.classList.contains('ytlt-close') || btn.classList.contains('ytlt-tab')) continue;
+      if (busy) {
+        if (!btn.disabled) {
+          btn.dataset.ytltBusyDisabled = '1';
+          btn.disabled = true;
+        }
+      } else if (btn.dataset.ytltBusyDisabled === '1') {
+        delete btn.dataset.ytltBusyDisabled;
+        btn.disabled = false;
+      }
     }
-    activeTask = { name, stopped: false };
+  }
+
+  function beginTask(name) {
+    if (activeTask) return null;
+    activeTask = { name, stopped: false, cancelled: false };
+    setBusy(true);
     return activeTask;
   }
 
   function endTask(task) {
     if (activeTask === task) activeTask = null;
-    updateDurationBadge();
+    setBusy(false);
+    if (!task.cancelled && onLikedPage()) updateDurationBadge();
   }
 
   // ---------- Auto-Scroll Loader ----------
@@ -2759,13 +2872,14 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
   async function autoScrollLiked(task) {
     let prevCount = getRows().length;
     let stall = 0;
-    while (!task.stopped && stall < SCROLL_STALL_ROUNDS) {
+    while (!task.stopped && !task.cancelled && stall < SCROLL_STALL_ROUNDS) {
       window.scrollTo(0, document.documentElement.scrollHeight);
       showToast({
         text: `Loading liked videos... (${prevCount} loaded)`,
         actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
       });
       await sleep(SCROLL_WAIT_MS);
+      if (task.cancelled || !onLikedPage()) return;
       const nextCount = getRows().length;
       if (nextCount > prevCount) {
         prevCount = nextCount;
@@ -2789,11 +2903,12 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     menuBtn.click();
     let items = [];
     for (let i = 0; i < 15; i++) {
-      items = [
-        ...document.querySelectorAll(
-          'ytd-menu-popup-renderer ytd-menu-service-item-renderer, ytd-menu-popup-renderer yt-list-item-view-model, tp-yt-iron-dropdown yt-list-item-view-model'
-        ),
-      ];
+      const popups = [...document.querySelectorAll('ytd-menu-popup-renderer, tp-yt-iron-dropdown')].filter(
+        (p) => !isElementHidden(p)
+      );
+      items = popups.flatMap((p) => [
+        ...p.querySelectorAll('ytd-menu-service-item-renderer, yt-list-item-view-model'),
+      ]);
       if (items.length) break;
       await sleep(50);
     }
@@ -2851,28 +2966,31 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     let authBlocked = false;
     const total = valid.length;
 
-    for (let i = 0; i < total; i++) {
-      if (task.stopped) break;
-      const item = valid[i];
-      showToast({
-        text: `Unliking ${i + 1} / ${total}... (${done} removed, ${failed} failed)`,
-        progress: Math.round(((i + 1) / total) * 100),
-        actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
-      });
-      const res = await unlikeSingleItem(item);
-      if (res.ok) {
-        done++;
-      } else if (res.authError) {
-        authBlocked = true;
-        break;
-      } else {
-        failed++;
+    try {
+      for (let i = 0; i < total; i++) {
+        if (task.stopped || task.cancelled) break;
+        const item = valid[i];
+        showToast({
+          text: `Unliking ${i + 1} / ${total}... (${done} removed, ${failed} failed)`,
+          progress: Math.round(((i + 1) / total) * 100),
+          actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
+        });
+        const res = await unlikeSingleItem(item);
+        if (res.ok) {
+          done++;
+        } else if (res.authError) {
+          authBlocked = true;
+          break;
+        } else {
+          failed++;
+        }
+        if (!task.stopped && !task.cancelled && i + 1 < total) await sleep(UNLIKE_DELAY_MS);
       }
-      if (!task.stopped && i + 1 < total) await sleep(UNLIKE_DELAY_MS);
+    } finally {
+      endTask(task);
     }
 
-    const wasStopped = task.stopped;
-    endTask(task);
+    if (task.cancelled || !onLikedPage()) return;
     applyFilter();
 
     if (authBlocked) {
@@ -2883,7 +3001,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       return;
     }
     showToast({
-      text: `${wasStopped ? 'Stopped' : 'Done'}: ${done} unliked${failed ? `, ${failed} failed` : ''}.`,
+      text: `${task.stopped ? 'Stopped' : 'Done'}: ${done} unliked${failed ? `, ${failed} failed` : ''}.`,
       actions: [{ label: 'Close', onClick: clearToast }],
     });
   }
@@ -2893,7 +3011,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
   function gmGetJson(url) {
     return new Promise((resolve) => {
       if (typeof GM_xmlhttpRequest !== 'function') {
-        resolve(null);
+        resolve({ status: 0, data: null });
         return;
       }
       GM_xmlhttpRequest({
@@ -2901,15 +3019,16 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
         url,
         timeout: RESOLVE_TIMEOUT_MS,
         onload: (res) => {
-          if (res.status < 200 || res.status >= 300) return resolve(null);
+          let data = null;
           try {
-            resolve(JSON.parse(res.responseText));
+            data = JSON.parse(res.responseText);
           } catch {
-            resolve(null);
+            data = null;
           }
+          resolve({ status: res.status || 0, data });
         },
-        onerror: () => resolve(null),
-        ontimeout: () => resolve(null),
+        onerror: () => resolve({ status: 0, data: null }),
+        ontimeout: () => resolve({ status: 0, data: null }),
       });
     });
   }
@@ -2917,22 +3036,35 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
   async function resolveUnavailableTitle(videoId) {
     if (!videoId) return '';
     if (resolvedTitleCache.has(videoId)) return resolvedTitleCache.get(videoId);
-    const data = await gmGetJson(`https://findyoutubevideo.thetechrobo.ca/api/v4/${encodeURIComponent(videoId)}`);
+    const url = `https://findyoutubevideo.thetechrobo.ca/api/v4/${encodeURIComponent(videoId)}?includeRaw=true`;
+    let res = await gmGetJson(url);
+    if (res.status === 429) {
+      await sleep(1200);
+      res = await gmGetJson(url);
+    }
+    const transient = res.status === 0 || res.status === 429 || res.status >= 500;
     let title = '';
-    const keys = Array.isArray(data?.keys) ? data.keys : [];
-    for (const entry of keys) {
-      const candidate =
-        entry?.rawdata?.title ||
-        entry?.rawdata?.videoTitle ||
-        entry?.meta?.title ||
-        entry?.title ||
-        '';
-      if (typeof candidate === 'string' && cleanText(candidate)) {
-        title = cleanText(candidate);
-        break;
+    if (res.status >= 200 && res.status < 300 && res.data) {
+      if (typeof res.data.title === 'string' && cleanText(res.data.title)) {
+        title = cleanText(res.data.title);
+      } else {
+        const keys = Array.isArray(res.data.keys) ? res.data.keys : [];
+        for (const entry of keys) {
+          const candidate =
+            entry?.rawdata?.title ||
+            entry?.rawdata?.videoTitle ||
+            entry?.rawdata?.videoDetails?.title ||
+            entry?.meta?.title ||
+            entry?.title ||
+            '';
+          if (typeof candidate === 'string' && cleanText(candidate)) {
+            title = cleanText(candidate);
+            break;
+          }
+        }
       }
     }
-    resolvedTitleCache.set(videoId, title);
+    if (!transient) resolvedTitleCache.set(videoId, title);
     return title;
   }
 
@@ -2985,40 +3117,49 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     if (!task) return;
     closeDialog();
 
+    const doResolve = shouldResolve && format === 'md';
     const resolved = new Map();
     let foundCount = 0;
-    if (shouldResolve) {
-      const queue = items.filter((i) => i.status !== 'available' && i.videoId);
-      let done = 0;
-      const total = queue.length;
-      const worker = async () => {
-        while (queue.length && !task.stopped) {
-          const item = queue.shift();
-          const t = await resolveUnavailableTitle(item.videoId);
-          if (t) {
-            resolved.set(item.videoId, t);
-            foundCount++;
+    try {
+      if (doResolve) {
+        const queue = items.filter((i) => i.status !== 'available' && i.videoId);
+        let done = 0;
+        const total = queue.length;
+        const worker = async () => {
+          while (queue.length && !task.stopped && !task.cancelled) {
+            const item = queue.shift();
+            const t = await resolveUnavailableTitle(item.videoId);
+            if (t) {
+              resolved.set(item.videoId, t);
+              foundCount++;
+            }
+            done++;
+            if (!task.cancelled) {
+              showToast({
+                text: `Resolving titles ${done} / ${total} (${foundCount} found)...`,
+                progress: total ? Math.round((done / total) * 100) : 100,
+                actions: [{ label: 'Finish Now', onClick: () => { task.stopped = true; } }],
+              });
+            }
           }
-          done++;
-          showToast({
-            text: `Resolving titles ${done} / ${total} (${foundCount} found)...`,
-            progress: total ? Math.round((done / total) * 100) : 100,
-            actions: [{ label: 'Finish Now', onClick: () => { task.stopped = true; } }],
-          });
+        };
+        if (total) {
+          const workers = [];
+          for (let i = 0; i < Math.min(RESOLVE_CONCURRENCY, total); i++) workers.push(worker());
+          await Promise.all(workers);
         }
-      };
-      if (total) {
-        const workers = [];
-        for (let i = 0; i < Math.min(RESOLVE_CONCURRENCY, total); i++) workers.push(worker());
-        await Promise.all(workers);
       }
+    } finally {
+      endTask(task);
     }
+
+    if (task.cancelled || !onLikedPage()) return;
 
     const date = new Date().toISOString().slice(0, 10);
     const ext = format === 'txt' ? 'txt' : 'md';
     const filename = `youtube-liked-videos-${scope}-${date}.${ext}`;
     const unavailableItems = items.filter((i) => i.status !== 'available' && i.videoId);
-    const withTitles = shouldResolve && format === 'md' && unavailableItems.length > 0;
+    const withTitles = doResolve && unavailableItems.length > 0;
     let content = '';
     if (format === 'txt') {
       content = items
@@ -3081,9 +3222,8 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       content = lines.join('\n');
     }
 
-    endTask(task);
     const mime = format === 'txt' ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8';
-    const summary = shouldResolve
+    const summary = doResolve
       ? `Ready: ${items.length} liked videos (${foundCount} titles resolved)`
       : `Ready: ${items.length} liked videos`;
 
@@ -3147,27 +3287,30 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     let added = 0;
     let failed = 0;
     let authBlocked = false;
-    for (let i = 0; i < items.length; i++) {
-      if (task.stopped) break;
-      showToast({
-        text: `Copying ${i + 1} / ${items.length} to ${targetId}... (${added} added, ${failed} failed)`,
-        progress: Math.round(((i + 1) / items.length) * 100),
-        actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
-      });
-      const res = await addVideoToPlaylist(targetId, items[i].videoId);
-      if (res.ok) {
-        added++;
-      } else if (res.authError) {
-        authBlocked = true;
-        break;
-      } else {
-        failed++;
+    try {
+      for (let i = 0; i < items.length; i++) {
+        if (task.stopped || task.cancelled) break;
+        showToast({
+          text: `Copying ${i + 1} / ${items.length} to ${targetId}... (${added} added, ${failed} failed)`,
+          progress: Math.round(((i + 1) / items.length) * 100),
+          actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
+        });
+        const res = await addVideoToPlaylist(targetId, items[i].videoId);
+        if (res.ok) {
+          added++;
+        } else if (res.authError) {
+          authBlocked = true;
+          break;
+        } else {
+          failed++;
+        }
+        if (!task.stopped && !task.cancelled && i + 1 < items.length) await sleep(COPY_DELAY_MS);
       }
-      if (!task.stopped && i + 1 < items.length) await sleep(COPY_DELAY_MS);
+    } finally {
+      endTask(task);
     }
 
-    const wasStopped = task.stopped;
-    endTask(task);
+    if (task.cancelled || !onLikedPage()) return;
     if (authBlocked) {
       showToast({
         text: 'Copy failed: destination playlist is read-only or you are not signed in.',
@@ -3176,7 +3319,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       return;
     }
     showToast({
-      text: `${wasStopped ? 'Stopped' : 'Done'}: ${added} added to ${targetId}${failed ? `, ${failed} failed` : ''}.`,
+      text: `${task.stopped ? 'Stopped' : 'Done'}: ${added} added to ${targetId}${failed ? `, ${failed} failed` : ''}.`,
       actions: [{ label: 'Close', onClick: clearToast }],
     });
   }
@@ -3189,8 +3332,8 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     const chip = filterState.chip;
     const threshold = Number(get('watchedThreshold')) || 80;
     if (chip === 'available' && item.status !== 'available') return false;
-    if (chip === 'unwatched' && item.watchedPct >= threshold) return false;
-    if (chip === 'watched' && item.watchedPct < threshold) return false;
+    if (chip === 'unwatched' && (item.status !== 'available' || item.watchedPct >= threshold)) return false;
+    if (chip === 'watched' && (item.status !== 'available' || item.watchedPct < threshold)) return false;
     if (chip === 'shorts' && !item.isShort) return false;
     if (chip === 'unavailable' && item.status === 'available') return false;
 
@@ -3203,6 +3346,12 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
   }
 
   function applyFilter() {
+    if (!get('showFilterBar')) {
+      for (const row of getRows()) row.removeAttribute(HIDDEN_ATTR);
+      document.getElementById(EMPTY_ID)?.remove();
+      updateDurationBadge();
+      return;
+    }
     const items = getAllItems();
     const active = isFilterActive();
     let shown = 0;
@@ -3285,7 +3434,9 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     if (!get('showFilterBar')) {
       existing?.remove();
       document.getElementById(EMPTY_ID)?.remove();
+      filterState = { query: '', chip: 'all', target: 'both' };
       for (const row of getRows()) row.removeAttribute(HIDDEN_ATTR);
+      updateDurationBadge();
       return;
     }
     const listRoot = findListAnchor();
@@ -3293,7 +3444,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     if (existing && existing.isConnected) {
       if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
       const inp = existing.querySelector('#ytlt-filter-input');
-      if (inp && inp.value !== filterState.query) inp.value = filterState.query;
+      if (inp && document.activeElement !== inp && inp.value !== filterState.query) inp.value = filterState.query;
       for (const c of existing.querySelectorAll('.ytlt-chip')) {
         c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
       }
@@ -3426,10 +3577,13 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     return { totalSec, timedCount, count: items.length };
   }
 
+  let lastDurationSig = '';
+
   function updateDurationBadge() {
     const existing = document.getElementById(DURATION_ID);
-    if (!get('showDuration')) {
+    if (!onLikedPage() || !get('showDuration')) {
       existing?.remove();
+      lastDurationSig = '';
       return;
     }
     const anchor = findHeaderAnchor();
@@ -3441,6 +3595,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       badge = document.createElement('div');
       badge.id = DURATION_ID;
       anchor.append(badge);
+      lastDurationSig = '';
     } else if (badge.parentElement !== anchor) {
       anchor.append(badge);
     }
@@ -3454,27 +3609,33 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       : all;
     const shownSum = active ? computeDurationSummary(visibleItems) : totalSum;
 
+    const s = shownSum.totalSec;
+    const totalText = active
+      ? `Filtered: ${formatDuration(s)} (of ${formatDuration(totalSum.totalSec)})`
+      : formatDuration(s);
+    const showLoad = Boolean(totalCount && all.length < totalCount);
+    const metaText = showLoad
+      ? `(${all.length}/${totalCount} loaded)`
+      : `(${shownSum.timedCount}/${shownSum.count} timed)`;
+    const sig = `${totalText}|${metaText}|${showLoad}|${!!activeTask}`;
+    if (sig === lastDurationSig && badge.childElementCount > 0) return;
+    lastDurationSig = sig;
+
     badge.textContent = '';
     const top = document.createElement('div');
     top.className = 'ytlt-dur-top';
     const main = document.createElement('span');
     main.className = 'ytlt-dur-total';
-    const s = shownSum.totalSec;
     const totalLabel = document.createElement('span');
-    totalLabel.textContent = active
-      ? `Filtered: ${formatDuration(s)} (of ${formatDuration(totalSum.totalSec)})`
-      : formatDuration(s);
+    totalLabel.textContent = totalText;
     main.append(makeSvgIcon(ICON_CLOCK, 15), totalLabel);
 
     const meta = document.createElement('span');
     meta.className = 'ytlt-dur-meta';
-    meta.textContent =
-      totalCount && all.length < totalCount
-        ? `(${all.length}/${totalCount} loaded)`
-        : `(${shownSum.timedCount}/${shownSum.count} timed)`;
+    meta.textContent = metaText;
     top.append(main, meta);
 
-    if (totalCount && all.length < totalCount) {
+    if (showLoad) {
       const loadBtn = document.createElement('button');
       loadBtn.type = 'button';
       loadBtn.textContent = 'Load all';
@@ -3482,9 +3643,12 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
       loadBtn.addEventListener('click', async () => {
         const task = beginTask('load');
         if (!task) return;
-        await autoScrollLiked(task);
-        endTask(task);
-        clearToast();
+        try {
+          await autoScrollLiked(task);
+        } finally {
+          endTask(task);
+          if (!task.cancelled) clearToast();
+        }
       });
       top.append(loadBtn);
     }
@@ -3527,6 +3691,24 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     if (e.key === 'Escape') {
       e.stopPropagation();
       closeDialog();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const dlg = document.getElementById(DIALOG_ID);
+    if (!dlg) return;
+    const items = [...dlg.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')].filter((el) => !el.closest('[hidden]'));
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!items.includes(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   }
 
@@ -3590,6 +3772,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 
     tabs.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
       const idx = tabButtons.findIndex((b) => b.dataset.tab === currentTab);
       const next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length;
       currentTab = tabButtons[next].dataset.tab;
@@ -3616,7 +3799,9 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 
     function renderBody(confirmState) {
       for (const b of tabButtons) {
-        b.setAttribute('aria-selected', String(!confirmState && b.dataset.tab === currentTab));
+        const sel = !confirmState && b.dataset.tab === currentTab;
+        b.setAttribute('aria-selected', String(sel));
+        b.tabIndex = sel ? 0 : -1;
       }
       tabs.hidden = !!confirmState;
       body.textContent = '';
@@ -3789,9 +3974,11 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
         prevBtn.className = 'ytlt-btn';
         prevBtn.textContent = 'Preview in list';
         prevBtn.addEventListener('click', () => {
+          if (!get('showFilterBar')) put('showFilterBar', true);
           filterState.query = kwQuery;
           filterState.target = kwTarget;
           filterState.chip = 'all';
+          mountFilterBar();
           const bar = document.getElementById(FILTER_ID);
           if (bar) {
             const inp = bar.querySelector('input[type="search"]');
@@ -3963,22 +4150,27 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     document.body.append(backdrop);
     document.addEventListener('keydown', onDialogKey, true);
     renderBody(pendingConfirm);
-    tabButtons[0]?.focus();
+    setBusy(!!activeTask);
+    if (pendingConfirm) body.querySelector('button')?.focus();
+    else tabButtons[0]?.focus();
   }
 
   // ---------- Mount & Lifecycle ----------
 
   function cancelActiveTask() {
     if (activeTask) {
+      activeTask.cancelled = true;
       activeTask.stopped = true;
       activeTask = null;
     }
+    setBusy(false);
     clearToast();
   }
 
   function unmountAll() {
     cancelActiveTask();
     clearTimeout(mountTimer);
+    lastDurationSig = '';
     document.getElementById(BTN_ID)?.remove();
     document.getElementById(DURATION_ID)?.remove();
     document.getElementById(FILTER_ID)?.remove();
@@ -3991,7 +4183,18 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     }
   }
 
-  function scheduleMount() {
+  const OWN_IDS = new Set([BTN_ID, DURATION_ID, FILTER_ID, EMPTY_ID, TOAST_ID, BACKDROP_ID]);
+  function isOwnMutation(m) {
+    const t = m.target;
+    if (!t || t.nodeType !== 1) return false;
+    for (let cur = t; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      if (cur.id && OWN_IDS.has(cur.id)) return true;
+    }
+    return false;
+  }
+
+  function scheduleMount(mutations) {
+    if (Array.isArray(mutations) && mutations.every(isOwnMutation)) return;
     clearTimeout(mountTimer);
     mountTimer = setTimeout(() => {
       if (!onLikedPage()) return;
@@ -4058,18 +4261,27 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     const pad = (n) => String(n).padStart(2, '0');
     return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
   };
+  function visiblePanel() {
+    for (const p of document.querySelectorAll('ytd-playlist-panel-renderer')) {
+      if (!p.closest('[hidden]') && p.getClientRects().length > 0 && getComputedStyle(p).display !== 'none') return p;
+    }
+    return document.querySelector('ytd-playlist-panel-renderer');
+  }
   function update() {
     const old = document.getElementById('ytpt-watch-length');
     if (!enabled() || location.pathname !== '/watch') { old?.remove(); return; }
-    const panel = document.querySelector('ytd-playlist-panel-renderer');
+    const panel = visiblePanel();
     if (!panel) { old?.remove(); return; }
     const items = [...panel.querySelectorAll('ytd-playlist-panel-video-renderer')];
     if (!items.length) { old?.remove(); return; }
     let total = 0, left = 0, seenSelected = false, counted = 0;
     for (const item of items) {
       if (item.hasAttribute('selected') || item.getAttribute('aria-current') === 'true') seenSelected = true;
-      const t = item.querySelector('ytd-thumbnail-overlay-time-status-renderer, badge-shape, .yt-badge-shape__text, .badge-shape-wiz__text');
-      const sec = parse(t ? t.textContent : '');
+      let sec = null;
+      for (const t of item.querySelectorAll('ytd-thumbnail-overlay-time-status-renderer, badge-shape, .yt-badge-shape__text, .badge-shape-wiz__text')) {
+        const parsed = parse(t.textContent);
+        if (parsed !== null) { sec = parsed; break; }
+      }
       if (sec !== null) {
         total += sec;
         counted++;
@@ -4105,7 +4317,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
   if (window.self !== window.top) return;
   const CLEAR_MODES = [['unavailable-only', 'Clear unavailable only'], ['skip-unavailable', 'Skip unavailable'], ['skip-deleted', 'Skip deleted'], ['skip-private', 'Skip private'], ['none', 'Delete all']];
   const UNLIKE_MODES = [['unavailable-only', 'Unlike unavailable only'], ['unavailable-deleted', 'Unlike deleted only'], ['unavailable-private', 'Unlike private only'], ['skip-unavailable', 'Skip unavailable'], ['skip-deleted', 'Skip deleted'], ['skip-private', 'Skip private'], ['none', 'Unlike all']];
-  const EXPORT_SCOPES = [['unavailable-all', 'Unavailable: All'], ['unavailable-deleted', 'Unavailable: Deleted'], ['unavailable-private', 'Unavailable: Private'], ['available', 'Available'], ['all', 'All'], ['filtered', 'Filtered']];
+  const EXPORT_SCOPES = [['unavailable-all', 'Unavailable: All'], ['unavailable-deleted', 'Unavailable: Deleted'], ['unavailable-private', 'Unavailable: Private'], ['available', 'Available'], ['all', 'All']];
   const FORMATS = [['md', 'Markdown (.md)'], ['txt', 'Plain URLs (.txt)']];
   const THRESHOLDS = [[50, '50%'], [70, '70%'], [80, '80%'], [90, '90%'], [95, '95%']];
   const get = (k, d) => { const v = GM_getValue(k, d); return v === undefined || v === null ? d : v; };
@@ -4256,12 +4468,15 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
 `;
 
   const st = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null, openedFrom: 'settings', reapplied: false, reappliedAt: '' };
+  let lastCfgTrigger = null;
   function closeCfg() {
     st.resetArmed = false;
     st.backupSub = null;
     document.removeEventListener('keydown', onKey, true);
     document.getElementById('ytpt-cfg-backdrop')?.remove();
     document.getElementById('ytpt-cfg-style')?.remove();
+    if (lastCfgTrigger && lastCfgTrigger.isConnected) lastCfgTrigger.focus?.();
+    lastCfgTrigger = null;
   }
   function onKey(e) {
     if (e.key === 'Escape') {
@@ -4277,6 +4492,24 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
       else if (st.view === 'backup' && st.backupSub) { st.backupSub = null; render(); }
       else if (st.view === 'sub' || st.view === 'backup') { st.view = 'home'; st.backupSub = null; render(); }
       else closeCfg();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const panel = document.getElementById('ytpt-cfg-panel');
+    if (!panel) return;
+    const items = [...panel.querySelectorAll('a[href], button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')];
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!items.includes(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   }
   function hdr(title, onBack, crumb) {
@@ -4395,10 +4628,11 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
         ...g,
         entries: g.keys.map((k) => [k, GM_getValue(k)]).filter(([, v]) => v !== undefined),
       }));
+      const scriptVer = (typeof GM_info === 'object' && GM_info && GM_info.script && GM_info.script.version) ? String(GM_info.script.version) : '2.9';
       const buildExport = (selIds, fmt) => {
         const gs = storedGroups().filter((g) => selIds.has(g.id));
         if (fmt === 'txt') {
-          const lines = ['youtube-playlist-tools backup (2.8)', `Exported: ${new Date().toISOString()}`, ''];
+          const lines = [`youtube-playlist-tools backup (${scriptVer})`, `Exported: ${new Date().toISOString()}`, ''];
           for (const g of gs) {
             lines.push(`[${g.label}]`);
             if (!g.entries.length) lines.push('  (defaults only)');
@@ -4409,7 +4643,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
         }
         const settings = {};
         for (const g of gs) for (const [k, v] of g.entries) settings[k] = v;
-        const payload = { script: 'youtube-playlist-tools', version: '2.8', format: 1, exportedAt: new Date().toISOString(), settings };
+        const payload = { script: 'youtube-playlist-tools', version: scriptVer, format: 1, exportedAt: new Date().toISOString(), settings };
         return fmt === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
       };
       const parseBackup = (text) => {
@@ -4424,7 +4658,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
         for (const [rk, v] of Object.entries(settings)) {
           const k = fromCol ? (FROM_COL[rk] || '') : rk;
           if (k && validVal(k, v)) valid.push([k, v]);
-          else if (!fromCol) skipped.push(rk);
+          else if (!fromCol || k) skipped.push(rk);
         }
         return { valid, skipped };
       };
@@ -4728,11 +4962,15 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
   function openCfg(initialView = 'home', openedFrom = 'settings') {
     if (document.getElementById('ytpt-cfg-backdrop')) closeCfg();
     closeReapplyFloat();
+    lastCfgTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     st.view = initialView; st.sub = null; st.rowKey = null; st.resetArmed = false; st.backupSub = null; st.openedFrom = openedFrom; st.reapplied = false; st.reappliedAt = '';
     const s = document.createElement('style'); s.id = 'ytpt-cfg-style'; s.textContent = CSS; document.head.append(s);
     const bd = document.createElement('div'); bd.id = 'ytpt-cfg-backdrop'; bd.addEventListener('mousedown', (e) => { if (e.target === bd) closeCfg(); });
-    const p = document.createElement('div'); p.id = 'ytpt-cfg-panel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true');
+    const p = document.createElement('div'); p.id = 'ytpt-cfg-panel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true'); p.setAttribute('aria-label', 'YouTube: Playlist Tools');
     bd.append(p); document.body.append(bd); document.addEventListener('keydown', onKey, true); render();
+    if (!p.contains(document.activeElement)) {
+      p.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-ra-btn.is-primary, .ytp-head button')?.focus();
+    }
   }
   let menuIds = [];
   function drawMenu() {
