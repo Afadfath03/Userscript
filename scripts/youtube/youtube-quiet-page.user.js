@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.9
+// @version      2.10
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -398,6 +398,7 @@
 #ytqp-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
 #ytqp-panel,#ytqp-panel *{box-sizing:border-box}
 #ytqp-panel{width:clamp(320px,88vw,420px);height:min(76dvh,560px);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif}
+#ytqp-panel:focus{outline:none}
 #ytqp-panel .ytp-head{flex:0 0 auto;display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:6px;padding:10px 12px 8px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
 #ytqp-panel .ytp-title-wrap{min-width:0;text-align:center}
 #ytqp-panel .ytp-crumb{display:block;font-size:11px;line-height:1.25;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1207,6 +1208,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
 
     const panel = document.createElement('div');
     panel.id = 'ytqp-panel';
+    panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', 'YouTube: Quiet Page');
@@ -1216,7 +1218,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
     lockPageScroll();
     document.addEventListener('keydown', onKey, true);
     render();
-    panel.querySelector('.ytp-body button:not(:disabled), .ytp-ra-btn.is-primary')?.focus();
+    panel.focus({ preventScroll: true });
   }
 
   let menuIds = [];

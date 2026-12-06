@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.24
+// @version      5.25
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -755,6 +755,7 @@
 #ytc-panel,#ytc-panel *{box-sizing:border-box}
 #ytc-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.68);overscroll-behavior:contain}
 #ytc-panel{width:clamp(320px,88vw,420px);height:calc(100vh - 24px);height:min(76dvh,560px);overflow:auto;overscroll-behavior:contain;padding:0 0 10px;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;scroll-padding-top:63px}
+#ytc-panel:focus{outline:none}
 #ytc-panel .ytc-header{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:4px;padding:6px 8px;background:var(--yt-spec-base-background,#fff);border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3))}
 #ytc-panel .ytc-title-wrap{min-width:0;text-align:center}
 #ytc-panel .ytc-crumb{display:block;font-size:11px;line-height:1.25;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1692,9 +1693,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       panel.append(reset);
     }
 
-    const active = panel.querySelector('[aria-current="true"]');
-    const first = panel.querySelector('button:not(.ytc-close):not(.ytc-back)');
-    (active || first)?.focus();
+    panel.focus({ preventScroll: true });
   }
 
   function openPanel(featureId, view, opts = {}) {
@@ -1713,6 +1712,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     const panel = document.createElement('div');
     panel.id = 'ytc-panel';
+    panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', featureById(featureId)?.short || 'YouTube Custom');
@@ -9336,8 +9336,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         if (typeof selStart === 'number') inp.setSelectionRange(selStart, selStart);
       }
     } else if (!panel.contains(document.activeElement)) {
-      const first = panel.querySelector('button:not(.ytc-close):not(.ytc-back)');
-      first?.focus();
+      panel.focus({ preventScroll: true });
     }
   }
 
@@ -10610,7 +10609,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     });
     panel.append(document.createElement('hr'), reset);
 
-    (panel.querySelector('button:not(.ytc-close):not(.ytc-back)') || panel).focus();
+    panel.focus({ preventScroll: true });
   }
 
   const quietOn = () => {
@@ -10943,7 +10942,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     foot.append(primary);
 
     panel.append(bar, body, foot);
-    primary.focus();
+    panel.focus({ preventScroll: true });
   }
 
   // ---------- menu ----------
