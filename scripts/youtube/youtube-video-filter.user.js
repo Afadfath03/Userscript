@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.13
+// @version      1.14
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -345,7 +345,7 @@
 #ytvf-btn .ytvf-dot{position:absolute;top:10px;right:10px;width:6px;height:6px;border-radius:50%;background:#3ea6ff;pointer-events:none}
 #ytvf-btn .ytvf-dot[hidden]{display:none}
 #ytvf-popover,#ytvf-popover *{box-sizing:border-box}
-#ytvf-popover{position:absolute;right:12px;bottom:56px;z-index:2050;width:310px;max-height:min(70vh,460px);display:flex;flex-direction:column;border-radius:12px;background:rgba(28,28,28,.95);color:#f1f1f1;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 32px rgba(0,0,0,.6);font-family:Roboto,Arial,sans-serif;font-size:13px;line-height:1.4;backdrop-filter:blur(8px);overflow:hidden}
+#ytvf-popover{position:absolute;right:12px;bottom:56px;z-index:2200;width:310px;max-height:min(70vh,460px);display:flex;flex-direction:column;border-radius:12px;background:rgba(28,28,28,.95);color:#f1f1f1;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 32px rgba(0,0,0,.6);font-family:Roboto,Arial,sans-serif;font-size:13px;line-height:1.4;backdrop-filter:blur(8px);overflow:hidden}
 #ytvf-popover .ytvf-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
 #ytvf-popover .ytvf-title{font-weight:600;font-size:13.5px}
 #ytvf-popover .ytvf-pill{font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:#ccc}
@@ -435,9 +435,32 @@
 
   let deleteArmed = false;
 
+  function closeNativePlayerPopups(player, ownBtn) {
+    if (!player) return;
+    let clickedSettings = false;
+    for (const el of player.querySelectorAll('.ytp-chrome-bottom button[aria-expanded="true"]')) {
+      if (el === ownBtn) continue;
+      if (el.classList.contains('ytp-settings-button')) clickedSettings = true;
+      el.click();
+    }
+    if (!clickedSettings) {
+      const menu = player.querySelector('.ytp-settings-menu');
+      const settingsBtn = player.querySelector('.ytp-settings-button');
+      if (
+        menu &&
+        settingsBtn &&
+        !settingsBtn.hasAttribute('aria-expanded') &&
+        getComputedStyle(menu).display !== 'none'
+      ) {
+        settingsBtn.click();
+      }
+    }
+  }
+
   function closePopover() {
     deleteArmed = false;
     document.removeEventListener('pointerdown', onOutsidePointer, true);
+    document.removeEventListener('click', onOutsidePointer, true);
     document.removeEventListener('keydown', onPopoverKey, true);
     window.removeEventListener('resize', positionPopover);
     document.getElementById('ytvf-popover')?.remove();
@@ -756,9 +779,11 @@
       closePopover();
       return;
     }
+    closeNativePlayerPopups(playerEl(), document.getElementById('ytvf-btn'));
     if (videoIdFromUrl() !== live.videoId) loadLiveForCurrentVideo();
     renderPopover();
     document.addEventListener('pointerdown', onOutsidePointer, true);
+    document.addEventListener('click', onOutsidePointer, true);
     document.addEventListener('keydown', onPopoverKey, true);
     window.addEventListener('resize', positionPopover);
   }
