@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.8
+// @version      2.9
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -404,7 +404,7 @@
 #ytqp-panel h2{margin:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytqp-panel .ytp-spacer{width:36px;height:36px}
 #ytqp-panel .ytp-icon{width:36px;height:36px;min-height:36px;padding:0;justify-content:center;border-radius:50%;font-size:18px}
-#ytqp-panel .ytp-body{flex:1 1 auto;overflow-y:auto;padding:8px 0 12px}
+#ytqp-panel .ytp-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:8px 0 12px}
 #ytqp-panel .ytp-desc{margin:4px 16px 8px;font-size:12.5px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060)}
 #ytqp-panel .ytp-section{padding:10px 16px 4px;font-size:12px;font-weight:600;color:var(--yt-spec-text-secondary,#606060);text-transform:uppercase;letter-spacing:.03em}
 #ytqp-panel hr{margin:6px 0;border:0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
@@ -452,7 +452,7 @@
 #ytqp-panel .ytp-bk-ta:disabled{opacity:.45;cursor:not-allowed}
 #ytqp-panel .ytp-bk-hint{margin:0;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytqp-panel .ytp-bk-err{margin:0;font-size:12px;color:#e05a52}
-#ytqp-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
+#ytqp-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
 #ytqp-panel .ytp-ra-banner{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.22));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
 #ytqp-panel .ytp-ra-banner.is-applied{border-color:rgba(43,166,64,.35);background:rgba(43,166,64,.12)}
 #ytqp-panel .ytp-ra-banner.is-disabled{border-color:rgba(62,166,255,.3);background:rgba(62,166,255,.1)}
@@ -511,11 +511,52 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
 
   const state = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null, openedFrom: 'settings', reapplied: false, reappliedAt: '' };
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closePanel() {
     state.resetArmed = false;
     state.backupSub = null;
     document.removeEventListener('keydown', onKey, true);
-    document.getElementById('ytqp-backdrop')?.remove();
+    const backdrop = document.getElementById('ytqp-backdrop');
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytqp-style')?.remove();
   }
 
@@ -1172,6 +1213,7 @@ html:not([dark]) #ytqp-ra-float .ytp-raf-icon{color:#137333}
 
     backdrop.append(panel);
     document.body.append(backdrop);
+    lockPageScroll();
     document.addEventListener('keydown', onKey, true);
     render();
     panel.querySelector('.ytp-body button:not(:disabled), .ytp-ra-btn.is-primary')?.focus();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.11
+// @version      1.12
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -817,7 +817,7 @@
 #ytvf-panel h2{margin:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytvf-panel .ytp-spacer{width:36px;height:36px}
 #ytvf-panel .ytp-icon{width:36px;height:36px;min-height:36px;padding:0;justify-content:center;border-radius:50%;font-size:18px}
-#ytvf-panel .ytp-body{flex:1 1 auto;overflow-y:auto;padding:8px 0 12px}
+#ytvf-panel .ytp-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:8px 0 12px}
 #ytvf-panel .ytp-desc{margin:4px 16px 8px;font-size:12.5px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060)}
 #ytvf-panel hr{margin:6px 0;border:0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
 #ytvf-panel button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 16px;border:0;background:none;color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
@@ -885,7 +885,7 @@
 #ytvf-panel .ytvf-vtitle{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytvf-panel .ytvf-vmeta{font-size:11.5px;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytvf-panel .ytvf-vrm{width:auto;min-height:30px;padding:0 10px;border-radius:8px;font-size:12px;color:#e05a52}
-#ytvf-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
+#ytvf-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
 #ytvf-panel .ytp-ra-banner{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.22));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
 #ytvf-panel .ytp-ra-banner.is-applied{border-color:rgba(43,166,64,.35);background:rgba(43,166,64,.12)}
 #ytvf-panel .ytp-ra-banner.is-disabled{border-color:rgba(62,166,255,.3);background:rgba(62,166,255,.1)}
@@ -944,11 +944,52 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
 
   const panelState = { view: 'home', resetArmed: false, query: '', sort: 'newest', backupSub: null, openedFrom: 'settings', reapplied: false, reappliedAt: '' };
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closePanel() {
     panelState.resetArmed = false;
     panelState.backupSub = null;
     document.removeEventListener('keydown', onPanelKey, true);
-    document.getElementById('ytvf-backdrop')?.remove();
+    const backdrop = document.getElementById('ytvf-backdrop');
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytvf-panel-style')?.remove();
   }
 
@@ -1872,6 +1913,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
     panel.setAttribute('aria-label', 'YouTube: Video Filter');
     backdrop.append(panel);
     document.body.append(backdrop);
+    lockPageScroll();
     renderPanel();
     document.addEventListener('keydown', onPanelKey, true);
     if (!panel.contains(document.activeElement)) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.23
+// @version      5.24
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -753,8 +753,8 @@
 
   const CSS = `
 #ytc-panel,#ytc-panel *{box-sizing:border-box}
-#ytc-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.68)}
-#ytc-panel{width:clamp(320px,88vw,420px);height:calc(100vh - 24px);height:min(76dvh,560px);overflow:auto;padding:0 0 10px;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;scroll-padding-top:63px}
+#ytc-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.68);overscroll-behavior:contain}
+#ytc-panel{width:clamp(320px,88vw,420px);height:calc(100vh - 24px);height:min(76dvh,560px);overflow:auto;overscroll-behavior:contain;padding:0 0 10px;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;scroll-padding-top:63px}
 #ytc-panel .ytc-header{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:4px;padding:6px 8px;background:var(--yt-spec-base-background,#fff);border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3))}
 #ytc-panel .ytc-title-wrap{min-width:0;text-align:center}
 #ytc-panel .ytc-crumb{display:block;font-size:11px;line-height:1.25;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -971,13 +971,54 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
   let lastFocus = null;
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closePanel() {
     clearTimeout(bmCopyTimer);
     clearTimeout(bmDlTimer);
     clearTimeout(bmToastTimer);
     resumeBmAddPause();
     document.removeEventListener('keydown', panelKey, true);
-    document.getElementById('ytc-backdrop')?.remove();
+    const backdrop = document.getElementById('ytc-backdrop');
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytc-style')?.remove();
     panelState = null;
     armedFeature = null;
@@ -1678,6 +1719,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     backdrop.append(panel);
     document.body.append(backdrop);
+    lockPageScroll();
     document.addEventListener('keydown', panelKey, true);
     if (view === 'list') resetBmState();
     panelState = {
@@ -5852,7 +5894,11 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
     function closeDialog() {
       document.removeEventListener('keydown', onDialogKey, true);
-      document.getElementById(BACKDROP_ID)?.remove();
+      const backdrop = document.getElementById(BACKDROP_ID);
+      if (backdrop) {
+        backdrop.remove();
+        unlockPageScroll();
+      }
       if (lastTrigger && lastTrigger.isConnected) lastTrigger.focus();
       lastTrigger = null;
     }
@@ -5959,6 +6005,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       dialog.append(head, tablist, body);
       backdrop.append(dialog);
       document.body.append(backdrop);
+      lockPageScroll();
       document.addEventListener('keydown', onDialogKey, true);
 
       function loadedNote(items) {
@@ -7915,7 +7962,11 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
     function closeDialog() {
       document.removeEventListener('keydown', onDialogKey, true);
-      document.getElementById(BACKDROP_ID)?.remove();
+      const backdrop = document.getElementById(BACKDROP_ID);
+      if (backdrop) {
+        backdrop.remove();
+        unlockPageScroll();
+      }
       if (lastTrigger && lastTrigger.isConnected) lastTrigger.focus();
       lastTrigger = null;
     }
@@ -8382,6 +8433,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       dialog.append(head, tabs, body);
       backdrop.append(dialog);
       document.body.append(backdrop);
+      lockPageScroll();
       document.addEventListener('keydown', onDialogKey, true);
       renderBody(pendingConfirm);
       setBusy(!!activeTask);
@@ -9545,7 +9597,11 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   let dialogReturnFocus = null;
 
   function closeMarkDialog() {
-    document.getElementById('ytc-dialog')?.remove();
+    const dlg = document.getElementById('ytc-dialog');
+    if (dlg) {
+      dlg.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytc-dialog-style')?.remove();
     // Resume only the same element this dialog paused, and only if nothing restarted it
     if (dialogWePaused && dialogVideo && dialogVideo === currentVideo() && dialogVideo.paused) {
@@ -9699,6 +9755,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     box.append(title, body, timeLabel, timeInput, hint, nameLabel, nameInput, error, actions);
     backdrop.append(box);
     (document.fullscreenElement || document.body).append(backdrop);
+    lockPageScroll();
     timeInput.focus();
     timeInput.select();
   }

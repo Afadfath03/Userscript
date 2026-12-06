@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playback Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.16
+// @version      2.17
 // @description  Preferred resolution, playback defaults, autoplay control, auto-expand description, video bookmarks, and buffer recovery in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1213,7 +1213,7 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
 #ytpc-panel h2{margin:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytpc-panel .ytp-spacer{width:36px;height:36px}
 #ytpc-panel .ytp-icon{width:36px;height:36px;min-height:36px;padding:0;justify-content:center;border-radius:50%;font-size:18px}
-#ytpc-panel .ytp-body{flex:1 1 auto;overflow-y:auto;padding:8px 0 12px}
+#ytpc-panel .ytp-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:8px 0 12px}
 #ytpc-panel .ytp-desc{margin:4px 16px 8px;font-size:12.5px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060)}
 #ytpc-panel .ytp-section{padding:10px 16px 4px;font-size:12px;font-weight:600;color:var(--yt-spec-text-secondary,#606060);text-transform:uppercase;letter-spacing:.03em}
 #ytpc-panel hr{margin:6px 0;border:0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
@@ -1322,7 +1322,7 @@ html:not([dark]) #ytpc-buf-float .ytp-bf-icon{color:#137333}
 #ytpc-panel .ytp-bm-input{width:100%;min-height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.35));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:13.5px}
 #ytpc-panel .ytp-bm-input:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
 @media (prefers-reduced-motion:reduce){#ytpc-panel *{transition:none!important;animation:none!important}}
-#ytpc-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
+#ytpc-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
 #ytpc-panel .ytp-ra-banner{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.22));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
 #ytpc-panel .ytp-ra-banner.is-applied{border-color:rgba(43,166,64,.35);background:rgba(43,166,64,.12)}
 #ytpc-panel .ytp-ra-banner.is-disabled{border-color:rgba(62,166,255,.3);background:rgba(62,166,255,.1)}
@@ -1437,6 +1437,43 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     addPausedVideo = null;
   }
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closePanel() {
     state.resetArmed = false;
     state.backupSub = null;
@@ -1445,7 +1482,11 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     clearTimeout(bmToastTimer);
     resumeAddPause();
     document.removeEventListener('keydown', onKey, true);
-    document.getElementById('ytpc-backdrop')?.remove();
+    const backdrop = document.getElementById('ytpc-backdrop');
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytpc-style')?.remove();
   }
 
@@ -2873,6 +2914,7 @@ html:not([dark]) #ytpc-ra-float .ytp-raf-icon{color:#137333}
     panel.setAttribute('aria-label', 'YouTube: Playback Custom');
     backdrop.append(panel);
     document.body.append(backdrop);
+    lockPageScroll();
     document.addEventListener('keydown', onKey, true);
     render();
     if (!panel.contains(document.activeElement)) {
