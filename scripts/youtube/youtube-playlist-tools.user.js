@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.10
+// @version      2.11
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -4441,6 +4441,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 #ytpt-cfg-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
 #ytpt-cfg-panel,#ytpt-cfg-panel *{box-sizing:border-box}
 #ytpt-cfg-panel{width:clamp(320px,88vw,420px);height:min(76dvh,560px);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif}
+#ytpt-cfg-panel:focus{outline:none}
 #ytpt-cfg-panel .ytp-head{flex:0 0 auto;display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:6px;padding:10px 12px 8px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
 #ytpt-cfg-panel .ytp-title-wrap{min-width:0;text-align:center}
 #ytpt-cfg-panel .ytp-crumb{display:block;font-size:11px;line-height:1.25;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -5086,10 +5087,10 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
     st.view = initialView; st.sub = null; st.rowKey = null; st.resetArmed = false; st.backupSub = null; st.openedFrom = openedFrom; st.reapplied = false; st.reappliedAt = '';
     const s = document.createElement('style'); s.id = 'ytpt-cfg-style'; s.textContent = CSS; document.head.append(s);
     const bd = document.createElement('div'); bd.id = 'ytpt-cfg-backdrop'; bd.addEventListener('mousedown', (e) => { if (e.target === bd) closeCfg(); });
-    const p = document.createElement('div'); p.id = 'ytpt-cfg-panel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true'); p.setAttribute('aria-label', 'YouTube: Playlist Tools');
+    const p = document.createElement('div'); p.id = 'ytpt-cfg-panel'; p.tabIndex = -1; p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true'); p.setAttribute('aria-label', 'YouTube: Playlist Tools');
     bd.append(p); document.body.append(bd); lockPageScroll(); document.addEventListener('keydown', onKey, true); render();
     if (!p.contains(document.activeElement)) {
-      p.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-ra-btn.is-primary, .ytp-head button')?.focus();
+      p.focus({ preventScroll: true });
     }
   }
   let menuIds = [];

@@ -67,6 +67,11 @@ async function runCase(c) {
   await page.waitForTimeout(80);
   const locked = await scrollState();
   check(`${c.file}: locks host scroll when modal opens`, locked.rootOverflow === 'hidden' && locked.bodyOverflow === 'hidden');
+  const focusedContainer = await page.evaluate((sel) => {
+    const panel = document.querySelector(sel)?.closest('[role="dialog"]');
+    return Boolean(panel && document.activeElement === panel);
+  }, c.scroller);
+  check(`${c.file}: focuses dialog container without highlighting top button`, focusedContainer);
 
   const overscroll = await page.evaluate((sel) => {
     const el = document.querySelector(sel);

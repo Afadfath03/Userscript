@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Video Filter
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.12
+// @version      1.13
 // @description  Real-time YouTube video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -811,6 +811,7 @@
 #ytvf-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
 #ytvf-panel,#ytvf-panel *{box-sizing:border-box}
 #ytvf-panel{width:clamp(320px,88vw,430px);height:min(78dvh,580px);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif}
+#ytvf-panel:focus{outline:none}
 #ytvf-panel .ytp-head{flex:0 0 auto;display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:6px;padding:10px 12px 8px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
 #ytvf-panel .ytp-title-wrap{min-width:0;text-align:center}
 #ytvf-panel .ytp-crumb{display:block;font-size:11px;line-height:1.25;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1908,6 +1909,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
     });
     const panel = document.createElement('div');
     panel.id = 'ytvf-panel';
+    panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', 'YouTube: Video Filter');
@@ -1917,7 +1919,7 @@ html:not([dark]) #ytvf-ra-float .ytp-raf-icon{color:#137333}
     renderPanel();
     document.addEventListener('keydown', onPanelKey, true);
     if (!panel.contains(document.activeElement)) {
-      panel.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-ra-btn.is-primary, .ytp-head button')?.focus();
+      panel.focus({ preventScroll: true });
     }
   }
 
