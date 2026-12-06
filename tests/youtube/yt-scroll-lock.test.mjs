@@ -8,6 +8,7 @@ const CASES = [
   { file: 'youtube-playback-custom.user.js', menu: 'Settings', backdrop: '#ytpc-backdrop', scroller: '#ytpc-panel .ytp-body' },
   { file: 'youtube-playlist-tools.user.js', menu: 'Settings', backdrop: '#ytpt-cfg-backdrop', scroller: '#ytpt-cfg-panel .ytp-body' },
   { file: 'youtube-quiet-page.user.js', menu: 'Settings', backdrop: '#ytqp-backdrop', scroller: '#ytqp-panel .ytp-body' },
+  { file: 'youtube-shorts-custom.user.js', menu: 'Settings', backdrop: '#ytsc-backdrop', scroller: '#ytsc-panel .ytp-body' },
   { file: 'youtube-video-filter.user.js', menu: 'Settings', backdrop: '#ytvf-backdrop', scroller: '#ytvf-panel .ytp-body' },
 ];
 

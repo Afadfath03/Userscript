@@ -4,7 +4,7 @@ import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 const RESOLUTION = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
-const SHORTS = readFileSync(scriptPath('youtube-general-custom.user.js'), 'utf8');
+const SHORTS = readFileSync(scriptPath('youtube-shorts-custom.user.js'), 'utf8');
 const EXPAND = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
 const PEOPLE = readFileSync(scriptPath('youtube-quiet-page.user.js'), 'utf8');
 const PAUSED = readFileSync(scriptPath('youtube-quiet-page.user.js'), 'utf8');
@@ -196,7 +196,7 @@ async function openPage(script, store = {}, path = '/watch?v=vidA', html = '') {
 // 6. Standalone: shorts-to-watch DOM link rewriting
 {
   const html = `<!doctype html><html><body><a id="slink" href="/shorts/abcdefghijk?t=15">short</a></body></html>`;
-  const { ctx, page } = await openPage(SHORTS, { 'ytgc.shortsToWatch': true }, '/feed/subscriptions', html);
+  const { ctx, page } = await openPage(SHORTS, { 'ytsc.shortsToWatch': true }, '/feed/subscriptions', html);
   check('standalone shorts: rewrites DOM link href when enabled', await page.evaluate(() => document.getElementById('slink').getAttribute('href') === '/watch?v=abcdefghijk&t=15'));
   await ctx.close();
 }

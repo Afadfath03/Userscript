@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube: General Custom
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.11
-// @description  Custom video grid columns per section, Open Shorts in Watch Page, and Clean Share Link in one YouTube script
+// @version      1.12
+// @description  Custom video grid columns per section and Clean Share Link in one YouTube script
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
 // @supportURL   https://github.com/Afadfath03/Userscript/issues
@@ -39,15 +39,6 @@
         { key: 'gridOther', label: 'Other grids', type: 'toggle', group: 'Sections', def: true },
       ],
       summary: () => (get('gridOn', true) ? `${cols()}/row` : 'Off'),
-    },
-    {
-      id: 'shorts',
-      title: 'Shorts',
-      desc: 'Opens Shorts in the normal watch player by rewriting /shorts/ links to /watch.',
-      rows: [
-        { key: 'shortsToWatch', label: 'Open Shorts in Watch Page', type: 'toggle', def: false },
-      ],
-      summary: () => (get('shortsToWatch', false) ? 'On' : 'Off'),
     },
     {
       id: 'share',
@@ -147,70 +138,6 @@
     else root.style.removeProperty('--ytgc-cols');
     for (const s of GRID_SECTIONS) root.classList.toggle(s.cls, active && get(s.key, true) === true);
     scheduleEmptyGrid();
-  }
-
-  // ---------- open shorts in watch page ----------
-
-  const SHORTS = /^\/shorts\/([A-Za-z0-9_-]{6,})/;
-  const shortsOn = () => enabled() && get('shortsToWatch', false) === true;
-
-  function toWatchUrl(raw) {
-    let url;
-    try {
-      url = new URL(raw, location.origin);
-    } catch {
-      return null;
-    }
-    if (url.origin !== location.origin) return null;
-    const match = SHORTS.exec(url.pathname);
-    if (!match) return null;
-    const next = new URL(`/watch?v=${match[1]}`, location.origin);
-    const time = url.searchParams.get('t');
-    if (time) next.searchParams.set('t', time);
-    return next;
-  }
-
-  const SHORTS_ORIG_ATTR = 'data-ytgc-shorts-href';
-
-  function rewriteShortsLinks(root = document) {
-    if (!shortsOn() || !root || typeof root.querySelectorAll !== 'function') return;
-    const links = root.matches && root.matches('a[href*="/shorts/"]')
-      ? [root, ...root.querySelectorAll('a[href*="/shorts/"]')]
-      : root.querySelectorAll('a[href*="/shorts/"]');
-    for (const link of links) {
-      const orig = link.getAttribute('href') || '';
-      const next = toWatchUrl(orig);
-      if (next) {
-        if (!link.hasAttribute(SHORTS_ORIG_ATTR)) link.setAttribute(SHORTS_ORIG_ATTR, orig);
-        link.setAttribute('href', next.pathname + next.search);
-      }
-    }
-  }
-
-  function restoreShortsLinks() {
-    for (const link of document.querySelectorAll(`a[${SHORTS_ORIG_ATTR}]`)) {
-      const orig = link.getAttribute(SHORTS_ORIG_ATTR);
-      if (orig) link.setAttribute('href', orig);
-      link.removeAttribute(SHORTS_ORIG_ATTR);
-    }
-  }
-
-  function rewriteShortsPage() {
-    if (!shortsOn()) return;
-    const match = SHORTS.exec(location.pathname);
-    if (!match) return;
-    const url = toWatchUrl(location.pathname + location.search);
-    if (!url) return;
-    location.replace(url.toString());
-  }
-
-  function syncShorts() {
-    if (!shortsOn()) {
-      restoreShortsLinks();
-      return;
-    }
-    rewriteShortsPage();
-    rewriteShortsLinks();
   }
 
   // ---------- clean share link ----------
@@ -325,29 +252,21 @@
   );
 
   let mutRaf = 0;
-  const linkQueue = new Set();
   new MutationObserver((list) => {
-    const watchShorts = shortsOn();
     const watchShare = shareOn();
     const watchGrid = enabled() && get('gridOn', true) === true;
-    if (!watchShorts && !watchShare && !watchGrid) return;
+    if (!watchShare && !watchGrid) return;
     let changed = false;
     for (const m of list) {
       if (watchGrid && m.removedNodes.length) changed = true;
       for (const n of m.addedNodes) {
         if (n.nodeType !== 1) continue;
         changed = true;
-        if (watchShorts) linkQueue.add(n);
       }
     }
     if (!changed || mutRaf) return;
     mutRaf = requestAnimationFrame(() => {
       mutRaf = 0;
-      if (linkQueue.size) {
-        const batch = [...linkQueue];
-        linkQueue.clear();
-        for (const node of batch) rewriteShortsLinks(node);
-      }
       if (shareOn()) cleanInputs();
       if (enabled() && get('gridOn', true) === true) scheduleEmptyGrid();
     });
@@ -357,20 +276,16 @@
     if (shareOn() && document.querySelector(SHARE_INPUT)) cleanInputs();
   }, 250);
 
-  document.addEventListener('yt-navigate-start', rewriteShortsPage);
   document.addEventListener('yt-navigate-finish', () => {
-    syncShorts();
     cleanAddress();
     scheduleEmptyGrid();
   });
   window.addEventListener('popstate', () => {
-    syncShorts();
     cleanAddress();
   });
 
   function applyAll() {
     applyGrid();
-    syncShorts();
     cleanAddress();
     cleanInputs();
   }
@@ -667,7 +582,7 @@ html:not([dark]) #ytgc-ra-float .ytp-raf-icon{color:#137333}
       panel.append(header('YouTube: General Custom'), body);
       const desc = document.createElement('p');
       desc.className = 'ytp-desc';
-      desc.textContent = 'Grid layout, Shorts redirect, and clean share links in one place.';
+      desc.textContent = 'Grid layout and clean share links in one place.';
       body.append(desc, document.createElement('hr'));
       const on = enabled();
       body.append(rowBtn('Enabled', on ? 'On' : 'Off', () => {

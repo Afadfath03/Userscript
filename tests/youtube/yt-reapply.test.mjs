@@ -132,7 +132,7 @@ async function makePage(initialStore = {}) {
 
   // Disabled state check
   await page.evaluate(() => {
-    for (const k of ['generalOn', 'playbackOn', 'playlistToolsOn', 'quietOn', 'videoFilterOn']) {
+    for (const k of ['generalOn', 'playbackOn', 'playlistToolsOn', 'quietOn', 'shortsOn', 'videoFilterOn']) {
       window.__store[`ytc.${k}`] = false;
     }
     window.__menu.find((m) => m.name === 'Reapply Settings Now').cb();

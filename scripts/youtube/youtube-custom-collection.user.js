@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      5.25
+// @version      6.0
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -352,6 +352,13 @@
   const AUDIOS = [['leave', 'Leave as-is'], ['original', 'Original (first track)']];
   const PROMPTS = [['yes', 'Yes'], ['no', 'No'], ['leave', 'Leave as-is']];
   const GRID_COLUMNS = [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']];
+  const SHORTS_LAYOUTS = [['off', 'Leave as is'], ['video', 'Video only'], ['description', 'Video + Description'], ['comments', 'Video + Comments'], ['three-col', '3-Column']];
+  const SHORTS_CONTROLS_STYLES = [['floating', 'Floating pill'], ['watch-bar', 'Watch-like bar']];
+  const SHORTS_PROGRESS_POS = [['bottom', 'Default (bottom)'], ['below', 'Below video'], ['top', 'Top inside'], ['hidden', 'Hidden']];
+  const SHORTS_OVERLAY_POS = [['top-right', 'Top right'], ['top-left', 'Top left'], ['top-center', 'Top center'], ['bottom-right', 'Bottom right'], ['bottom-left', 'Bottom left'], ['bottom-center', 'Bottom center']];
+  const SHORTS_ADVANCE_DELAYS = [[0, 'Instant (0s)'], [1, '1s'], [3, '3s'], [5, '5s'], [10, '10s']];
+  const SHORTS_SPEEDS = [[0.5, '0.5x'], [0.75, '0.75x'], [1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [1.75, '1.75x'], [2, '2x']];
+  const SHORTS_SEEK_STEPS = [[1, '1s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s']];
 
   const FEATURES = [
     {
@@ -359,7 +366,7 @@
       def: true,
       title: 'YouTube: General Custom',
       short: 'General Custom',
-      desc: 'Grid layout, Open Shorts in Watch Page, and Clean Share Link in one place.',
+      desc: 'Grid layout and Clean Share Link in one place.',
       subsections: [
         {
           id: 'grid',
@@ -374,13 +381,6 @@
             { key: 'gridOther', label: 'Other grids', type: 'toggle', group: 'Sections', def: true },
           ],
           summary: () => (get('gridOn', true) === true ? `${read(rowOf('gridColumns'))}/row` : 'Off'),
-        },
-        {
-          id: 'shorts',
-          title: 'Shorts',
-          desc: 'Opens Shorts in the normal watch player by rewriting /shorts/ links to /watch.',
-          rows: [{ key: 'shortsToWatch', label: 'Open Shorts in Watch Page', type: 'toggle', def: false }],
-          summary: () => (get('shortsToWatch', false) === true ? 'On' : 'Off'),
         },
         {
           id: 'share',
@@ -671,6 +671,101 @@
       ],
     },
     {
+      id: 'shorts',
+      def: true,
+      title: 'YouTube: Shorts Custom',
+      short: 'Shorts Custom',
+      desc: 'Redirect Shorts to Watch or enhance the native Shorts player with layout, bar, loop, and hotkey controls.',
+      subsections: [
+        {
+          id: 'shorts-watch',
+          title: 'Open in Watch',
+          desc: 'Redirect all Shorts to the normal watch player or add a quick watch-page button on each Short.',
+          rows: [
+            { key: 'shortsToWatch', label: 'Open Shorts in Watch Page', type: 'toggle', def: false },
+            { key: 'shortsWatchBtn', label: 'Quick "Open in Watch" button', type: 'toggle', def: true, disabled: () => get('shortsToWatch', false) === true },
+          ],
+          summary: () => (get('shortsToWatch', false) === true ? 'Auto-redirect' : (get('shortsWatchBtn', true) === true ? 'Quick button' : 'Off')),
+        },
+        {
+          id: 'shorts-layout',
+          title: 'Layout',
+          desc: 'Choose how Shorts panels are arranged on desktop and where Next/Prev buttons sit.',
+          disabled: () => get('shortsToWatch', false) === true,
+          rows: [
+            { key: 'shortsLayout', label: 'Shorts layout', type: 'choice', def: 'off', options: SHORTS_LAYOUTS },
+            { key: 'shortsDescBtn', label: 'Show Description button in action bar', type: 'toggle', group: 'Player & Action Bar', def: false },
+            { key: 'shortsCommentLabel', label: 'Replace comment count with "Comment"', type: 'toggle', group: 'Player & Action Bar', def: false },
+            { key: 'shortsHideVideoMeta', label: 'Hide video info overlay', type: 'toggle', group: 'Player & Action Bar', def: false },
+            { key: 'shortsNoAmbient', label: 'Disable Ambient mode', type: 'toggle', group: 'Player & Action Bar', def: false },
+            { key: 'shortsNavBesideVideo', label: 'Move Next/Prev buttons beside video', type: 'toggle', group: 'Player & Action Bar', def: false },
+          ],
+          summary: () => {
+            if (get('shortsToWatch', false) === true) return 'Redirected';
+            const l = get('shortsLayout', 'off');
+            if (l === 'three-col') return '3-Column';
+            if (l === 'comments') return 'Video + Comments';
+            if (l === 'description') return 'Video + Desc';
+            if (l === 'video') return 'Video only';
+            if (get('shortsNavBesideVideo', false) === true) return 'Nav beside';
+            return 'Leave as is';
+          },
+        },
+        {
+          id: 'shorts-controls',
+          title: 'Player Bar & Overlay',
+          desc: 'Customize the progress bar style, overlay position, and visible player indicators.',
+          disabled: () => get('shortsToWatch', false) === true,
+          rows: [
+            { key: 'shortsTimestamp', label: 'Show timestamp (current / duration)', type: 'toggle', group: 'Visible Elements', def: true },
+            { key: 'shortsSpeedBadge', label: 'Show speed badge', type: 'toggle', group: 'Visible Elements', def: true },
+            { key: 'shortsLoopBtn', label: 'Show loop button', type: 'toggle', group: 'Visible Elements', def: true },
+            { key: 'shortsControlsStyle', label: 'Controls style', type: 'choice', group: 'Style & Position', def: 'floating', options: SHORTS_CONTROLS_STYLES },
+            { key: 'shortsProgressPos', label: 'Progress bar position', type: 'choice', group: 'Style & Position', def: 'bottom', options: SHORTS_PROGRESS_POS, disabled: () => get('shortsControlsStyle', 'floating') === 'watch-bar' },
+            { key: 'shortsOverlayPos', label: 'Overlay pill position', type: 'choice', group: 'Style & Position', def: 'top-right', options: SHORTS_OVERLAY_POS, disabled: () => get('shortsControlsStyle', 'floating') === 'watch-bar' || (get('shortsTimestamp', true) !== true && get('shortsSpeedBadge', true) !== true && get('shortsLoopBtn', true) !== true) },
+          ],
+          summary: () => {
+            if (get('shortsToWatch', false) === true) return 'Redirected';
+            if (get('shortsControlsStyle', 'floating') === 'watch-bar') return 'Watch bar';
+            const t = get('shortsTimestamp', true) === true;
+            const s = get('shortsSpeedBadge', true) === true;
+            const l = get('shortsLoopBtn', true) === true;
+            if (t && s && l) return 'All 3';
+            if (t && s) return 'Time + Speed';
+            if (t && l) return 'Time + Loop';
+            if (s && l) return 'Speed + Loop';
+            if (t) return 'Time only';
+            if (s) return 'Speed only';
+            if (l) return 'Loop only';
+            return 'Minimal';
+          },
+        },
+        {
+          id: 'shorts-playback',
+          title: 'Playback & Hotkeys',
+          desc: 'Control loop, auto-advance, default playback speed, and keyboard shortcuts on Shorts.',
+          disabled: () => get('shortsToWatch', false) === true,
+          rows: [
+            { key: 'shortsLoop', label: 'Loop Short', type: 'toggle', group: 'Loop & Auto-Advance', def: true },
+            { key: 'shortsAutoAdvance', label: 'Auto-advance to next Short', type: 'toggle', group: 'Loop & Auto-Advance', def: false },
+            { key: 'shortsAutoAdvanceDelay', label: 'Auto-advance delay', type: 'choice', group: 'Loop & Auto-Advance', def: 3, options: SHORTS_ADVANCE_DELAYS, disabled: () => get('shortsAutoAdvance', false) !== true },
+            { key: 'shortsPauseAdvanceComments', label: 'Pause while comments open', type: 'toggle', group: 'Loop & Auto-Advance', def: true, disabled: () => get('shortsAutoAdvance', false) !== true },
+            { key: 'shortsSpeed', label: 'Default Shorts speed', type: 'choice', group: 'Speed & Seek', def: 1, options: SHORTS_SPEEDS },
+            { key: 'shortsSpeedHotkeys', label: 'Enable speed hotkeys (< / >)', type: 'toggle', group: 'Speed & Seek', def: true },
+            { key: 'shortsSeekHotkeys', label: 'Enable seek hotkeys (Left/Right, 0-9)', type: 'toggle', group: 'Speed & Seek', def: true },
+            { key: 'shortsSeekStep', label: 'Arrow key seek step', type: 'choice', group: 'Speed & Seek', def: 5, options: SHORTS_SEEK_STEPS, disabled: () => get('shortsSeekHotkeys', true) !== true },
+          ],
+          summary: () => {
+            if (get('shortsToWatch', false) === true) return 'Redirected';
+            const sp = `${get('shortsSpeed', 1)}x`;
+            if (get('shortsLoop', true) === true) return `Loop, ${sp}`;
+            if (get('shortsAutoAdvance', false) === true) return `Auto-next (${get('shortsAutoAdvanceDelay', 3)}s), ${sp}`;
+            return `Stop at end, ${sp}`;
+          },
+        },
+      ],
+    },
+    {
       id: 'videoFilter',
       def: true,
       title: 'YouTube: Video Filter',
@@ -712,7 +807,8 @@
   const featureOn = (id) => {
     if (id === 'general' || id === 'playback' || id === 'quiet') return moduleOn(id);
     if (id === 'grid') return moduleOn('general') && get('gridOn', true) === true;
-    if (id === 'shorts') return moduleOn('general') && get('shortsToWatch', false) === true;
+    if (id === 'shorts') return moduleOn('shorts');
+    if (id === 'shortsToWatch') return moduleOn('shorts') && get('shortsToWatch', false) === true;
     if (id === 'share') return moduleOn('general') && get('cleanShare', true) === true;
     if (id === 'resolution' || id === 'autoplay') return moduleOn('playback');
     if (id === 'expand') return moduleOn('playback') && get('expandDesc', true) === true;
@@ -761,7 +857,7 @@
 #ytc-panel .ytc-crumb{display:block;font-size:11px;line-height:1.25;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-spacer{width:44px;height:44px}
 #ytc-panel h2{margin:0;padding:0;font-size:15px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ytc-panel .ytc-group.is-disabled{opacity:.42;pointer-events:none;user-select:none}
+#ytc-panel .ytc-group.is-disabled,#ytc-panel button.is-disabled{opacity:.42;pointer-events:none;user-select:none}
 #ytc-panel .ytc-reset-armed{color:#e05a52;font-weight:500}
 #ytc-panel .ytc-close,#ytc-panel .ytc-back{width:44px;height:44px;min-height:44px;justify-content:center;padding:0;border-radius:50%;font-size:18px;line-height:1}
 #ytc-panel .ytc-close{font-size:22px}
@@ -1573,6 +1669,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       }
 
       let group = null;
+      const rowButtons = [];
       for (const row of sub.rows) {
         if (row.group && row.group !== group) {
           group = row.group;
@@ -1582,6 +1679,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           panel.append(heading);
         }
         const isToggle = row.type === 'toggle';
+        const rowDisabled = typeof row.disabled === 'function' && row.disabled();
         const button = settingRow(
           row.label,
           valueLabel(row),
@@ -1589,6 +1687,13 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             if (isToggle) {
               put(row.key, !read(row));
               button.setAttribute('aria-pressed', String(read(row)));
+              const valEl = button.querySelector('.ytc-value');
+              if (valEl) valEl.textContent = valueLabel(row);
+              for (const entry of rowButtons) {
+                const d = typeof entry.row.disabled === 'function' && entry.row.disabled();
+                entry.button.disabled = d;
+                entry.button.classList.toggle('is-disabled', d);
+              }
               notifyChange();
               return;
             }
@@ -1611,7 +1716,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           },
           isToggle ? read(row) : undefined
         );
+        if (rowDisabled) {
+          button.disabled = true;
+          button.classList.add('is-disabled');
+        }
         if (!isToggle) button.append(chevron());
+        rowButtons.push({ row, button });
         panel.append(button);
       }
       if (sub.id === 'bookmarks') {
@@ -1656,13 +1766,15 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       groupWrap.append(secHeading);
 
       for (const sub of feature.subsections) {
+        const subDisabled = !on || (typeof sub.disabled === 'function' && sub.disabled());
         const btn = settingRow(sub.title, sub.summary(), () => {
           armedFeature = null;
           panelState.view = 'sub';
           panelState.sub = sub.id;
           render();
         });
-        btn.disabled = !on;
+        btn.disabled = subDisabled;
+        if (subDisabled && on) btn.classList.add('is-disabled');
         btn.append(chevron());
         groupWrap.append(btn);
       }
@@ -3309,7 +3421,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-ambient #cinematics{display:none!important}' +
       'html.ytc-quiet-shorts ytd-reel-shelf-renderer,' +
       'html.ytc-quiet-shorts ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),' +
-      'html.ytc-quiet-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href]){display:none!important}' +
+      'html.ytc-quiet-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href],a[data-ytsc-shorts-href]){display:none!important}' +
       'html.ytc-quiet-comments ytd-comments#comments{display:none!important}' +
       'html.ytc-quiet-chat ytd-live-chat-frame#chat{display:none!important}' +
       'html.ytc-quiet-promos ytd-mealbar-promo-renderer,' +
@@ -3553,6 +3665,11 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         if (k === 'answer') return 'answer';
         return k ? `quiet${k[0].toUpperCase()}${k.slice(1)}` : k;
       },
+    },
+    'youtube-shorts-custom': {
+      moduleId: 'shorts',
+      label: 'Shorts Custom',
+      mapKey: (k) => (k === 'on' ? 'shortsOn' : k),
     },
     'youtube-video-filter': {
       moduleId: 'videoFilter',
@@ -4182,33 +4299,87 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     expRow.focus();
   }
 
-  // ---------- shorts to watch ----------
+  // ---------- shorts custom ----------
 
   {
+    const NS = 'ytc-shorts';
+    const SVG_NS = 'http://www.w3.org/2000/svg';
     const SHORTS = /^\/shorts\/([A-Za-z0-9_-]{6,})/;
-    const enabled = () => isTop && featureOn('shorts');
+    const SHORTS_ORIG_ATTR = 'data-ytc-shorts-href';
+    const CYCLE_SPEEDS = [1, 1.25, 1.5, 2];
+
+    const shortsEnabled = () => isTop && moduleOn('shorts');
+    const redirectOn = () => shortsEnabled() && get('shortsToWatch', false) === true;
+    const playerActive = () => shortsEnabled() && get('shortsToWatch', false) !== true;
+    const sBool = (k, d) => get(k, d) === true;
+    const sChoice = (k, d, list) => {
+      const v = get(k, d);
+      return list.some(([x]) => x === v) ? v : d;
+    };
+
+    const S_ICONS = {
+      loop: [
+        ['path', { d: 'M17 2l4 4-4 4', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+        ['path', { d: 'M3 11V9a4 4 0 0 1 4-4h14', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }],
+        ['path', { d: 'M7 22l-4-4 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }],
+        ['path', { d: 'M21 13v2a4 4 0 0 1-4 4H3', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }],
+      ],
+      watch: [
+        ['rect', { x: '3', y: '5', width: '18', height: '14', rx: '2.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9' }],
+        ['path', { d: 'M10 9.2l5 2.8-5 2.8z', fill: 'currentColor' }],
+      ],
+      desc: [
+        ['circle', { cx: '12', cy: '12', r: '9', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9' }],
+        ['path', { d: 'M12 10.5v5.5M12 7.5h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }],
+      ],
+      play: [['path', { d: 'M7 5.5l11 6.5-11 6.5z', fill: 'currentColor' }]],
+      pause: [
+        ['rect', { x: '6', y: '5', width: '4', height: '14', rx: '1', fill: 'currentColor' }],
+        ['rect', { x: '14', y: '5', width: '4', height: '14', rx: '1', fill: 'currentColor' }],
+      ],
+      up: [['path', { d: 'M12 19V5M6 11l6-6 6 6', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }]],
+      down: [['path', { d: 'M12 5v14M6 13l6 6 6-6', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }]],
+    };
+
+    function sSvg(paths) {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      for (const [tag, attrs] of paths) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        svg.append(node);
+      }
+      return svg;
+    }
+
+    function fmtTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '--:--';
+      const s = Math.floor(sec);
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${r < 10 ? '0' : ''}${r}`;
+    }
+
+    function shortIdFromPath(pathname = location.pathname) {
+      const m = SHORTS.exec(pathname);
+      return m ? m[1] : null;
+    }
 
     function toWatchUrl(raw) {
       let url;
-      try {
-        url = new URL(raw, location.origin);
-      } catch {
-        return null;
-      }
+      try { url = new URL(raw, location.origin); } catch { return null; }
       if (url.origin !== location.origin) return null;
       const match = SHORTS.exec(url.pathname);
       if (!match) return null;
       const next = new URL(`/watch?v=${match[1]}`, location.origin);
-      // A shared Short can carry a start time, so keep it
       const time = url.searchParams.get('t');
       if (time) next.searchParams.set('t', time);
       return next;
     }
 
-    const SHORTS_ORIG_ATTR = 'data-ytc-shorts-href';
-
     function rewriteLinks(root = document) {
-      if (!enabled() || !root || typeof root.querySelectorAll !== 'function') return;
+      if (!redirectOn() || !root || typeof root.querySelectorAll !== 'function') return;
       const links = root.matches && root.matches('a[href*="/shorts/"]')
         ? [root, ...root.querySelectorAll('a[href*="/shorts/"]')]
         : root.querySelectorAll('a[href*="/shorts/"]');
@@ -4230,50 +4401,759 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       }
     }
 
-    function rewrite() {
-      if (!enabled()) return;
+    function rewritePage() {
+      if (!redirectOn()) return false;
       const match = SHORTS.exec(location.pathname);
-      if (!match) return;
+      if (!match) return false;
       const url = toWatchUrl(location.pathname + location.search);
-      if (!url) return;
-      // replace() keeps the entry count stable, so Back does not bounce between the two pages
+      if (!url) return false;
       location.replace(url.toString());
+      return true;
     }
 
-    function syncShorts() {
-      if (!enabled()) {
-        restoreLinks();
+    const SHORTS_CSS = `
+html.${NS}-no-ambient #cinematics,
+html.${NS}-no-ambient #cinematics-container,
+html.${NS}-no-ambient .ytp-cinematics-container,
+html.${NS}-no-ambient ytd-shorts canvas.ytp-cinematics-canvas{display:none!important}
+html.${NS}-hide-meta ytd-reel-video-renderer[is-active] ytd-reel-player-overlay-renderer #overlay,
+html.${NS}-hide-meta ytd-reel-video-renderer[is-active] .metadata-container,
+html.${NS}-hide-meta ytd-reel-video-renderer[is-active] .ytReelMetapanelViewModelHost,
+html.${NS}-hide-meta ytd-reel-video-renderer[is-active] [data-shorts-meta]{display:none!important}
+html.${NS}-watch-bar-on:not(.${NS}-hide-meta) ytd-reel-video-renderer[is-active] ytd-reel-player-overlay-renderer #overlay,
+html.${NS}-watch-bar-on:not(.${NS}-hide-meta) ytd-reel-video-renderer[is-active] .metadata-container,
+html.${NS}-watch-bar-on:not(.${NS}-hide-meta) ytd-reel-video-renderer[is-active] [data-shorts-meta]{margin-bottom:58px!important;padding-bottom:8px!important}
+html.${NS}-hide-native-progress ytd-reel-video-renderer[is-active] #scrubber,
+html.${NS}-hide-native-progress ytd-reel-video-renderer[is-active] ytd-reel-player-overlay-renderer #progress-bar,
+html.${NS}-hide-native-progress ytd-reel-video-renderer[is-active] .ytProgressBarLineProgressBarLine,
+html.${NS}-hide-native-progress ytd-reel-video-renderer[is-active] [data-native-progress]{display:none!important}
+html.${NS}-nav-beside #navigation-button-up,
+html.${NS}-nav-beside #navigation-button-down{display:none!important}
+html.${NS}-layout-three-col ytd-shorts,
+html.${NS}-layout-three-col [data-shorts-shell]{padding:16px 24px!important;box-sizing:border-box}
+@media (min-width:1280px){
+  html.${NS}-layout-three-col ytd-shorts #shorts-inner-container,
+  html.${NS}-layout-three-col [data-shorts-shell]{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:24px!important}
+  html.${NS}-layout-three-col ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"],
+  html.${NS}-layout-three-col [data-comments-panel]{width:clamp(300px,25vw,360px)!important;border-radius:12px!important}
+  html.${NS}-layout-three-col ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button,
+  html.${NS}-layout-three-col [data-comments-panel] [data-close-comments]{display:none!important}
+}
+@media (max-width:1279px){.${NS}-desc-card{display:none!important}}
+.${NS}-desc-card{width:clamp(300px,25vw,360px);max-height:min(82vh,640px);border-radius:12px;border:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.14));background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);display:flex;flex-direction:column;overflow:hidden;font-family:Roboto,Arial,sans-serif;flex-shrink:0;box-sizing:border-box}
+.${NS}-desc-head{padding:14px 16px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.${NS}-desc-body{padding:14px 16px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.48}
+.${NS}-desc-title{margin:0;font-size:15px;font-weight:700;line-height:1.35}
+.${NS}-desc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));text-align:center;font-variant-numeric:tabular-nums}
+.${NS}-desc-stat-val{font-size:14px;font-weight:700}
+.${NS}-desc-stat-lbl{font-size:11px;color:var(--yt-spec-text-secondary,#aaa)}
+.${NS}-desc-text{margin:0;white-space:pre-wrap;word-break:break-word}
+.${NS}-pill{position:absolute;z-index:30;display:inline-flex;align-items:center;border-radius:8px;background:rgba(15,15,15,.78);color:#f1f1f1;font-family:Roboto,Arial,sans-serif;font-size:12px;line-height:1;box-shadow:0 2px 10px rgba(0,0,0,.35);pointer-events:auto;backdrop-filter:blur(4px)}
+.${NS}-pill.pos-top-right{top:48px;right:12px}
+.${NS}-pill.pos-top-left{top:48px;left:12px}
+.${NS}-pill.pos-top-center{top:48px;left:50%;transform:translateX(-50%)}
+.${NS}-pill.pos-bottom-right{bottom:72px;right:12px}
+.${NS}-pill.pos-bottom-left{bottom:72px;left:12px}
+.${NS}-pill.pos-bottom-center{bottom:72px;left:50%;transform:translateX(-50%)}
+html.${NS}-hide-meta .${NS}-pill.pos-bottom-right,
+html.${NS}-hide-meta .${NS}-pill.pos-bottom-left,
+html.${NS}-hide-meta .${NS}-pill.pos-bottom-center{bottom:18px}
+.${NS}-pill-seg{display:inline-flex;align-items:center;justify-content:center;height:28px;border:0;background:transparent;color:#f1f1f1;font:inherit;padding:0;margin:0;position:relative}
+.${NS}-pill-seg+.${NS}-pill-seg{border-left:1px solid rgba(255,255,255,.18)}
+.${NS}-time{width:92px;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;pointer-events:none;user-select:none}
+.${NS}-speed-btn{width:52px;cursor:pointer;font-weight:600;font-variant-numeric:tabular-nums}
+.${NS}-speed-btn::before{content:'';position:absolute;left:-4px;right:-4px;top:-8px;bottom:-8px}
+.${NS}-speed-btn.is-active{color:#3ea6ff}
+.${NS}-loop-btn{width:34px;cursor:pointer}
+.${NS}-loop-btn::before{content:'';position:absolute;left:-5px;right:-5px;top:-8px;bottom:-8px}
+.${NS}-loop-btn svg{width:15px;height:15px}
+.${NS}-loop-btn[aria-pressed="true"]{color:#3ea6ff}
+.${NS}-speed-btn:focus-visible,.${NS}-loop-btn:focus-visible,.${NS}-watch-btn:focus-visible,.${NS}-desc-btn:focus-visible,.${NS}-nav-btn:focus-visible,.${NS}-wb-play:focus-visible{outline:2px solid #3ea6ff;outline-offset:1px;box-shadow:0 0 0 3px rgba(0,0,0,.65);border-radius:6px}
+.${NS}-progress-wrap{position:absolute;left:0;right:0;z-index:28;height:12px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.${NS}-progress-wrap.pos-top{top:0}
+.${NS}-progress-wrap.pos-below{bottom:-12px}
+.${NS}-progress-track{width:100%;height:4px;background:rgba(255,255,255,.28);border-radius:2px;overflow:hidden;position:relative}
+.${NS}-progress-fill{height:100%;width:0%;background:#ff0033;pointer-events:none}
+.${NS}-watch-bar{position:absolute;left:0;right:0;bottom:0;z-index:32;display:flex;flex-direction:column;background:linear-gradient(transparent,rgba(15,15,15,.88) 28%);padding:4px 10px 6px;box-sizing:border-box;font-family:Roboto,Arial,sans-serif;color:#f1f1f1}
+.${NS}-wb-scrub{width:100%;height:12px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.${NS}-wb-row{display:flex;align-items:center;gap:8px;min-height:32px}
+.${NS}-wb-play{width:32px;height:32px;border:0;background:transparent;color:#f1f1f1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.${NS}-wb-play svg{width:18px;height:18px}
+.${NS}-wb-spacer{flex:1 1 auto}
+.${NS}-hud{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:35;padding:8px 14px;border-radius:10px;background:rgba(15,15,15,.82);color:#f1f1f1;font:600 14px/1.2 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none;opacity:1;transition:opacity 140ms ease,transform 140ms ease}
+.${NS}-hud.is-hiding{opacity:0;transition-duration:90ms}
+@media (prefers-reduced-motion:reduce){.${NS}-hud{transition:none!important}}
+.${NS}-action-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;margin:4px 0}
+.${NS}-action-btn{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:var(--yt-spec-text-primary,#f1f1f1);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background 140ms ease,color 140ms ease}
+html:not([dark]) .${NS}-action-btn{background:rgba(0,0,0,.06);color:#0f0f0f}
+.${NS}-action-btn:hover:not(:disabled){background:rgba(62,166,255,.22);color:#3ea6ff}
+.${NS}-action-btn[aria-pressed="true"]{background:rgba(62,166,255,.24);color:#3ea6ff}
+.${NS}-action-btn:disabled{opacity:.72;cursor:default}
+.${NS}-action-btn svg{width:20px;height:20px}
+.${NS}-action-lbl{font-size:11px;line-height:1.2;color:var(--yt-spec-text-primary,#f1f1f1);font-family:Roboto,Arial,sans-serif;text-align:center}
+html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
+.${NS}-nav-group{display:flex;flex-direction:column;align-items:center;gap:6px;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.16))}
+`;
+
+    function ensureShortsStyle() {
+      if (document.getElementById(`${NS}-style`)) return;
+      const st = document.createElement('style');
+      st.id = `${NS}-style`;
+      st.textContent = SHORTS_CSS;
+      document.head.append(st);
+    }
+
+    let attachedVideo = null;
+    let attachedReel = null;
+    let attachedShortId = null;
+    let videoLoopObserver = null;
+    let settingLoopInternally = false;
+    let settingRateInternally = false;
+    let lastAdvanceAt = 0;
+    let advanceCountdownTimer = 0;
+    let advanceRemaining = 0;
+    let hudTimer = 0;
+    let hudFadeTimer = 0;
+    let layoutAppliedSession = false;
+    let lastAppliedLayoutPreset = null;
+    let manualPanelState = null;
+
+    const isOnShorts = () => Boolean(shortIdFromPath(location.pathname));
+    const getActiveReel = () => document.querySelector('ytd-reel-video-renderer[is-active]') || document.querySelector('ytd-reel-video-renderer') || document.querySelector('#shorts-player') || null;
+    const getActiveVideo = (reel = getActiveReel()) => (reel && reel.querySelector('video')) || document.querySelector('#shorts-player video') || document.querySelector('ytd-shorts video') || null;
+    const getOverlayHost = (reel = getActiveReel()) => (reel && (reel.querySelector('#player-container') || reel.querySelector('.html5-video-player') || reel.querySelector('#shorts-player') || reel)) || null;
+
+    function isAdShowing(reel = getActiveReel()) {
+      if (!isOnShorts()) return true;
+      const p = document.querySelector('#shorts-player, .html5-video-player');
+      if (p && p.classList.contains('ad-showing')) return true;
+      if (reel && (reel.classList.contains('ad-showing') || reel.hasAttribute('is-ad') || reel.querySelector('ytd-ad-slot-renderer, .ad-showing'))) return true;
+      return false;
+    }
+
+    function isCommentsOpen() {
+      if (sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) === 'three-col' && window.innerWidth >= 1280) return true;
+      return Boolean(document.querySelector('ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"], [data-comments-panel][data-open="true"]'));
+    }
+
+    function isModalOpen() {
+      return Boolean(document.getElementById('ytc-backdrop') || document.querySelector('tp-yt-paper-dialog[opened], [role="dialog"][aria-modal="true"]'));
+    }
+
+    function isEditableTarget(el) {
+      let cur = el;
+      while (cur) {
+        if (cur instanceof Element) {
+          const tag = cur.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+          if (cur.isContentEditable || cur.getAttribute('contenteditable') === 'true') return true;
+        }
+        if (cur && cur.shadowRoot && cur.shadowRoot.activeElement) { cur = cur.shadowRoot.activeElement; continue; }
+        cur = cur instanceof Element ? cur.parentElement : null;
+      }
+      return false;
+    }
+
+    function showHud(text, persistMs = 700) {
+      const host = getOverlayHost();
+      if (!host) return;
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+      let hud = host.querySelector(`[data-${NS}-hud]`);
+      if (!hud) {
+        hud = document.createElement('div');
+        hud.setAttribute(`data-${NS}-hud`, '');
+        hud.className = `${NS}-hud`;
+        hud.setAttribute('role', 'status');
+        hud.setAttribute('aria-live', 'polite');
+        host.append(hud);
+      }
+      clearTimeout(hudTimer);
+      clearTimeout(hudFadeTimer);
+      hud.classList.remove('is-hiding');
+      hud.textContent = text;
+      if (persistMs > 0) {
+        hudTimer = setTimeout(() => {
+          if (!hud.isConnected) return;
+          hud.classList.add('is-hiding');
+          hudFadeTimer = setTimeout(() => hud.remove(), 110);
+        }, persistMs);
+      }
+    }
+
+    function clearHud() {
+      clearTimeout(hudTimer); clearTimeout(hudFadeTimer); hudTimer = 0; hudFadeTimer = 0;
+      for (const el of document.querySelectorAll(`[data-${NS}-hud]`)) el.remove();
+    }
+
+    function cancelAdvanceCountdown() {
+      if (advanceCountdownTimer) { clearInterval(advanceCountdownTimer); advanceCountdownTimer = 0; }
+      if (advanceRemaining > 0) { advanceRemaining = 0; clearHud(); }
+    }
+
+    function triggerNextShort() {
+      const btn = document.querySelector('#navigation-button-down button') || document.querySelector('#navigation-button-down [aria-label*="Next" i]');
+      if (btn && typeof btn.click === 'function') { btn.click(); return; }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
+    }
+
+    function triggerPrevShort() {
+      const btn = document.querySelector('#navigation-button-up button') || document.querySelector('#navigation-button-up [aria-label*="Previous" i]');
+      if (btn && typeof btn.click === 'function') { btn.click(); return; }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true }));
+    }
+
+    function updateLoopButtons() {
+      const on = sBool('shortsLoop', true);
+      for (const btn of document.querySelectorAll(`[data-${NS}-loop-btn]`)) {
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.title = on ? 'Loop: On' : 'Loop: Off';
+      }
+    }
+
+    function updateSpeedButtons() {
+      const sp = sChoice('shortsSpeed', 1, SHORTS_SPEEDS);
+      for (const btn of document.querySelectorAll(`[data-${NS}-speed-btn]`)) {
+        btn.textContent = `${sp}x`;
+        btn.classList.toggle('is-active', sp !== 1);
+      }
+    }
+
+    function updateTimeAndProgress(video = attachedVideo) {
+      if (!video) return;
+      const hasDur = Number.isFinite(video.duration) && video.duration > 0;
+      const txt = hasDur ? `${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}` : '0:00 / --:--';
+      for (const el of document.querySelectorAll(`[data-${NS}-time]`)) el.textContent = txt;
+      const pct = hasDur ? Math.max(0, Math.min(100, (video.currentTime / video.duration) * 100)) : 0;
+      for (const fill of document.querySelectorAll(`[data-${NS}-progress-fill]`)) fill.style.width = `${pct}%`;
+      for (const btn of document.querySelectorAll(`[data-${NS}-wb-play]`)) {
+        btn.textContent = '';
+        btn.append(sSvg(video.paused ? S_ICONS.play : S_ICONS.pause));
+        btn.setAttribute('aria-label', video.paused ? 'Play' : 'Pause');
+      }
+    }
+
+    function applyLoopState(video = attachedVideo) {
+      if (!video || !playerActive() || isAdShowing()) return;
+      const wantLoop = sBool('shortsLoop', true);
+      settingLoopInternally = true;
+      try { video.loop = wantLoop; } finally { settingLoopInternally = false; }
+      if (wantLoop) cancelAdvanceCountdown();
+      updateLoopButtons();
+    }
+
+    function applySpeedState(video = attachedVideo) {
+      if (!video || !playerActive() || isAdShowing()) return;
+      const wantSpeed = sChoice('shortsSpeed', 1, SHORTS_SPEEDS);
+      if (video.playbackRate !== wantSpeed) {
+        settingRateInternally = true;
+        try { video.playbackRate = wantSpeed; } finally { settingRateInternally = false; }
+      }
+      updateSpeedButtons();
+    }
+
+    function toggleLoopFromUi() {
+      const next = !sBool('shortsLoop', true);
+      put('shortsLoop', next);
+      applyLoopState();
+      showHud(next ? 'Loop ON' : (sBool('shortsAutoAdvance', false) ? 'Loop OFF (Auto-next)' : 'Loop OFF (Stop at end)'), 900);
+      if (document.getElementById('ytc-panel')) render();
+    }
+
+    function cycleSpeedFromUi(backward = false) {
+      const cur = sChoice('shortsSpeed', 1, SHORTS_SPEEDS);
+      const full = SHORTS_SPEEDS.map(([v]) => v);
+      const next = backward
+        ? full[full.indexOf(cur) > 0 ? full.indexOf(cur) - 1 : full.length - 1]
+        : CYCLE_SPEEDS[(CYCLE_SPEEDS.indexOf(cur) + 1) % CYCLE_SPEEDS.length];
+      put('shortsSpeed', next);
+      applySpeedState();
+      showHud(`${next}x`, 700);
+      if (document.getElementById('ytc-panel')) render();
+    }
+
+    function stepSpeed(delta) {
+      const full = SHORTS_SPEEDS.map(([v]) => v);
+      const idx = Math.max(0, full.indexOf(sChoice('shortsSpeed', 1, SHORTS_SPEEDS)));
+      const next = full[Math.max(0, Math.min(full.length - 1, idx + delta))];
+      put('shortsSpeed', next);
+      applySpeedState();
+      showHud(`${next}x`, 700);
+      if (document.getElementById('ytc-panel')) render();
+    }
+
+    function makeScrubber(cls) {
+      const wrap = document.createElement('div');
+      wrap.className = cls;
+      wrap.setAttribute(`data-${NS}-progress`, '');
+      const track = document.createElement('div');
+      track.className = `${NS}-progress-track`;
+      const fill = document.createElement('div');
+      fill.className = `${NS}-progress-fill`;
+      fill.setAttribute(`data-${NS}-progress-fill`, '');
+      track.append(fill);
+      wrap.append(track);
+      wrap.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        const v = attachedVideo;
+        if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+        const rect = track.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        cancelAdvanceCountdown();
+        v.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * v.duration;
+        updateTimeAndProgress(v);
+      });
+      return wrap;
+    }
+
+    function buildSpeedButton() {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `${NS}-pill-seg ${NS}-speed-btn`;
+      btn.setAttribute(`data-${NS}-speed-btn`, '');
+      btn.setAttribute('aria-label', 'Shorts playback speed');
+      btn.addEventListener('click', (e) => { e.stopPropagation(); cycleSpeedFromUi(e.shiftKey); });
+      return btn;
+    }
+
+    function buildLoopButton() {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `${NS}-pill-seg ${NS}-loop-btn`;
+      btn.setAttribute(`data-${NS}-loop-btn`, '');
+      btn.setAttribute('aria-label', 'Toggle Short loop');
+      btn.setAttribute('aria-pressed', sBool('shortsLoop', true) ? 'true' : 'false');
+      btn.append(sSvg(S_ICONS.loop));
+      btn.addEventListener('click', (e) => { e.stopPropagation(); toggleLoopFromUi(); });
+      return btn;
+    }
+
+    function buildTimeSpan() {
+      const span = document.createElement('span');
+      span.className = `${NS}-pill-seg ${NS}-time`;
+      span.setAttribute(`data-${NS}-time`, '');
+      span.textContent = '0:00 / --:--';
+      return span;
+    }
+
+    function restoreCommentLabels() {
+      for (const el of document.querySelectorAll(`[data-${NS}-orig-comment]`)) {
+        el.textContent = el.getAttribute(`data-${NS}-orig-comment`) || '';
+        el.removeAttribute(`data-${NS}-orig-comment`);
+      }
+    }
+
+    function removeOverlays() {
+      for (const sel of [
+        `[data-${NS}-pill]`,
+        `[data-${NS}-progress]`,
+        `[data-${NS}-watch-bar]`,
+        `[data-${NS}-watch-btn]`,
+        `[data-${NS}-desc-btn]`,
+        `[data-${NS}-nav-beside]`,
+        `[data-${NS}-desc-card]`,
+      ]) {
+        for (const el of document.querySelectorAll(sel)) el.remove();
+      }
+      restoreCommentLabels();
+    }
+
+    function applyPanelVisibility(mode) {
+      const commentsPanel = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]');
+      const descPanel = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]');
+      const setOpen = (el, open) => {
+        if (!el) return;
+        el.setAttribute('visibility', open ? 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' : 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+        el.setAttribute('data-open', open ? 'true' : 'false');
+      };
+      if (mode === 'none') { setOpen(commentsPanel, false); setOpen(descPanel, false); }
+      else if (mode === 'comments' || mode === 'three-col') { setOpen(commentsPanel, true); setOpen(descPanel, false); }
+      else if (mode === 'description') { setOpen(commentsPanel, false); setOpen(descPanel, true); }
+    }
+
+    function syncOverlays() {
+      removeOverlays();
+      if (!playerActive() || !isOnShorts() || isAdShowing()) return;
+      const reel = getActiveReel();
+      const host = getOverlayHost(reel);
+      if (!host) return;
+      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+
+      const styleMode = sChoice('shortsControlsStyle', 'floating', SHORTS_CONTROLS_STYLES);
+      const progPos = sChoice('shortsProgressPos', 'bottom', SHORTS_PROGRESS_POS);
+      const showTime = sBool('shortsTimestamp', true);
+      const showSpeed = sBool('shortsSpeedBadge', true);
+      const showLoop = sBool('shortsLoopBtn', true);
+
+      if (styleMode === 'watch-bar') {
+        const bar = document.createElement('div');
+        bar.className = `${NS}-watch-bar`;
+        bar.setAttribute(`data-${NS}-watch-bar`, '');
+        const scrub = makeScrubber(`${NS}-wb-scrub`);
+        const row = document.createElement('div');
+        row.className = `${NS}-wb-row`;
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = `${NS}-wb-play`;
+        playBtn.setAttribute(`data-${NS}-wb-play`, '');
+        playBtn.setAttribute('aria-label', 'Play or Pause');
+        playBtn.append(sSvg(attachedVideo && !attachedVideo.paused ? S_ICONS.pause : S_ICONS.play));
+        playBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!attachedVideo) return;
+          cancelAdvanceCountdown();
+          if (attachedVideo.paused) attachedVideo.play?.().catch(() => {});
+          else attachedVideo.pause?.();
+          updateTimeAndProgress();
+        });
+        row.append(playBtn);
+        if (showTime) row.append(buildTimeSpan());
+        const spacer = document.createElement('span');
+        spacer.className = `${NS}-wb-spacer`;
+        row.append(spacer);
+        if (showSpeed) row.append(buildSpeedButton());
+        if (showLoop) row.append(buildLoopButton());
+        bar.append(scrub, row);
+        host.append(bar);
+      } else {
+        if (showTime || showSpeed || showLoop) {
+          const pill = document.createElement('div');
+          pill.className = `${NS}-pill pos-${sChoice('shortsOverlayPos', 'top-right', SHORTS_OVERLAY_POS)}`;
+          pill.setAttribute(`data-${NS}-pill`, '');
+          if (showTime) pill.append(buildTimeSpan());
+          if (showSpeed) pill.append(buildSpeedButton());
+          if (showLoop) pill.append(buildLoopButton());
+          host.append(pill);
+        }
+        if (progPos === 'top' || progPos === 'below') host.append(makeScrubber(`${NS}-progress-wrap pos-${progPos}`));
+      }
+
+      const actions = reel && reel.querySelector('#actions');
+      if (sBool('shortsNavBesideVideo', false) && actions) {
+        const group = document.createElement('div');
+        group.className = `${NS}-nav-group`;
+        group.setAttribute(`data-${NS}-nav-beside`, '');
+        const up = document.createElement('button');
+        up.type = 'button'; up.className = `${NS}-action-btn ${NS}-nav-btn`; up.setAttribute('aria-label', 'Previous Short'); up.title = 'Previous Short';
+        up.append(sSvg(S_ICONS.up));
+        up.addEventListener('click', (e) => { e.stopPropagation(); cancelAdvanceCountdown(); triggerPrevShort(); });
+        const dn = document.createElement('button');
+        dn.type = 'button'; dn.className = `${NS}-action-btn ${NS}-nav-btn`; dn.setAttribute('aria-label', 'Next Short'); dn.title = 'Next Short';
+        dn.append(sSvg(S_ICONS.down));
+        dn.addEventListener('click', (e) => { e.stopPropagation(); cancelAdvanceCountdown(); triggerNextShort(); });
+        group.append(up, dn);
+        actions.prepend(group);
+      }
+
+      const layout = sChoice('shortsLayout', 'off', SHORTS_LAYOUTS);
+      if ((sBool('shortsDescBtn', false) || layout === 'comments') && actions) {
+        const wrap = document.createElement('div');
+        wrap.className = `${NS}-action-wrap`;
+        wrap.setAttribute(`data-${NS}-desc-btn`, '');
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = `${NS}-action-btn ${NS}-desc-btn`; btn.setAttribute('aria-label', 'Description'); btn.title = 'Description';
+        const lockedThreeCol = layout === 'three-col' && window.innerWidth >= 1280;
+        btn.setAttribute('aria-pressed', (lockedThreeCol || manualPanelState === 'description') ? 'true' : 'false');
+        if (lockedThreeCol) btn.disabled = true;
+        btn.append(sSvg(S_ICONS.desc));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (lockedThreeCol) return;
+          manualPanelState = manualPanelState === 'description' ? (layout === 'comments' ? 'comments' : 'none') : 'description';
+          applyPanelVisibility(manualPanelState);
+          btn.setAttribute('aria-pressed', manualPanelState === 'description' ? 'true' : 'false');
+        });
+        const lbl = document.createElement('span'); lbl.className = `${NS}-action-lbl`; lbl.textContent = 'Desc';
+        wrap.append(btn, lbl);
+        actions.append(wrap);
+      }
+
+      if (sBool('shortsWatchBtn', true)) {
+        const id = shortIdFromPath();
+        if (id) {
+          const wrap = document.createElement('div');
+          wrap.className = `${NS}-action-wrap`;
+          wrap.setAttribute(`data-${NS}-watch-btn`, '');
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = `${NS}-action-btn ${NS}-watch-btn`; btn.setAttribute('aria-label', 'Open in Watch Page'); btn.title = 'Open in Watch Page';
+          btn.append(sSvg(S_ICONS.watch));
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            cancelAdvanceCountdown();
+            const v = attachedVideo;
+            const sec = v && Number.isFinite(v.currentTime) ? Math.floor(v.currentTime) : 0;
+            if (v && typeof v.pause === 'function') v.pause();
+            location.assign(sec >= 1 ? `/watch?v=${id}&t=${sec}s` : `/watch?v=${id}`);
+          });
+          const lbl = document.createElement('span'); lbl.className = `${NS}-action-lbl`; lbl.textContent = 'Watch';
+          wrap.append(btn, lbl);
+          if (actions) actions.append(wrap);
+          else { wrap.style.cssText = 'position:absolute;top:12px;right:12px;z-index:31'; host.append(wrap); }
+        }
+      }
+
+      if (layout === 'three-col' && window.innerWidth >= 1280) {
+        const shell = document.querySelector('ytd-shorts #shorts-inner-container, [data-shorts-shell]');
+        if (shell) {
+          const card = document.createElement('aside');
+          card.className = `${NS}-desc-card`;
+          card.setAttribute(`data-${NS}-desc-card`, '');
+          card.setAttribute('aria-label', 'Short description');
+          const chName = (reel && reel.querySelector('[data-short-channel], ytd-channel-name a, #channel-name a')?.textContent || '').trim() || 'Channel';
+          const titleTxt = (reel && reel.querySelector('[data-short-title], h2.title, .title')?.textContent || '').trim() || document.title.replace(/ - YouTube$/, '') || 'YouTube Short';
+          const likesTxt = (reel && reel.querySelector('[data-short-likes], #like-button .yt-spec-button-shape-with-label__label')?.textContent || '').trim() || '-';
+          const viewsTxt = (reel && reel.querySelector('[data-short-views]')?.textContent || '').trim() || '-';
+          const dateTxt = (reel && reel.querySelector('[data-short-date]')?.textContent || '').trim() || '-';
+          const descTxt = (reel && reel.querySelector('[data-short-desc]')?.textContent || '').trim() || 'No description available.';
+          const head = document.createElement('div'); head.className = `${NS}-desc-head`; head.textContent = chName;
+          const body = document.createElement('div'); body.className = `${NS}-desc-body`;
+          const h3 = document.createElement('h3'); h3.className = `${NS}-desc-title`; h3.textContent = titleTxt;
+          const stats = document.createElement('div'); stats.className = `${NS}-desc-stats`;
+          for (const [val, lbl] of [[likesTxt, 'Likes'], [viewsTxt, 'Views'], [dateTxt, 'Date']]) {
+            const box = document.createElement('div');
+            const v = document.createElement('div'); v.className = `${NS}-desc-stat-val`; v.textContent = val;
+            const l = document.createElement('div'); l.className = `${NS}-desc-stat-lbl`; l.textContent = lbl;
+            box.append(v, l); stats.append(box);
+          }
+          const p = document.createElement('p'); p.className = `${NS}-desc-text`; p.textContent = descTxt;
+          body.append(h3, stats, p); card.append(head, body); shell.prepend(card);
+        }
+      }
+
+      if (sBool('shortsCommentLabel', false) && reel) {
+        const labelEl = reel.querySelector('#comments-button .yt-spec-button-shape-with-label__label, #comments-button [data-comment-count]');
+        if (labelEl) {
+          if (!labelEl.hasAttribute(`data-${NS}-orig-comment`)) labelEl.setAttribute(`data-${NS}-orig-comment`, labelEl.textContent || '');
+          labelEl.textContent = 'Comment';
+        }
+      }
+
+      updateSpeedButtons();
+      updateLoopButtons();
+      updateTimeAndProgress();
+    }
+
+    function applyRootClasses(forcePreset = false) {
+      const root = document.documentElement;
+      const active = playerActive() && isOnShorts();
+      const layout = active ? sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) : 'off';
+      const styleMode = active ? sChoice('shortsControlsStyle', 'floating', SHORTS_CONTROLS_STYLES) : 'floating';
+      const progPos = active ? sChoice('shortsProgressPos', 'bottom', SHORTS_PROGRESS_POS) : 'bottom';
+      root.classList.toggle(`${NS}-no-ambient`, active && sBool('shortsNoAmbient', false));
+      root.classList.toggle(`${NS}-hide-meta`, active && sBool('shortsHideVideoMeta', false));
+      root.classList.toggle(`${NS}-nav-beside`, active && sBool('shortsNavBesideVideo', false));
+      root.classList.toggle(`${NS}-watch-bar-on`, active && styleMode === 'watch-bar');
+      root.classList.toggle(`${NS}-hide-native-progress`, active && (styleMode === 'watch-bar' || progPos !== 'bottom'));
+      root.classList.toggle(`${NS}-layout-video`, active && layout === 'video');
+      root.classList.toggle(`${NS}-layout-description`, active && layout === 'description');
+      root.classList.toggle(`${NS}-layout-comments`, active && layout === 'comments');
+      root.classList.toggle(`${NS}-layout-three-col`, active && layout === 'three-col');
+      if (!active) { layoutAppliedSession = false; lastAppliedLayoutPreset = null; manualPanelState = null; return; }
+      if (forcePreset || !layoutAppliedSession || lastAppliedLayoutPreset !== layout) {
+        layoutAppliedSession = true;
+        lastAppliedLayoutPreset = layout;
+        if (layout === 'video') { manualPanelState = 'none'; applyPanelVisibility('none'); }
+        else if (layout === 'description') { manualPanelState = 'description'; applyPanelVisibility('description'); }
+        else if (layout === 'comments') { manualPanelState = 'comments'; applyPanelVisibility('comments'); }
+        else if (layout === 'three-col') { manualPanelState = 'three-col'; applyPanelVisibility('three-col'); }
+        else manualPanelState = null;
+      }
+    }
+
+    function onVideoEnded() {
+      if (!playerActive() || !isOnShorts() || isAdShowing()) return;
+      if (sBool('shortsLoop', true)) { applyLoopState(); return; }
+      if (!sBool('shortsAutoAdvance', false)) { applyLoopState(); return; }
+      if (document.hidden || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) return;
+      const now = Date.now();
+      if (now - lastAdvanceAt < 800) return;
+      lastAdvanceAt = now;
+      const delay = sChoice('shortsAutoAdvanceDelay', 3, SHORTS_ADVANCE_DELAYS);
+      if (delay <= 0) { triggerNextShort(); return; }
+      cancelAdvanceCountdown();
+      advanceRemaining = delay;
+      showHud(`Next in ${advanceRemaining}s`, 0);
+      advanceCountdownTimer = setInterval(() => {
+        if (!playerActive() || !isOnShorts() || sBool('shortsLoop', true) || !sBool('shortsAutoAdvance', false) || document.hidden || isAdShowing() || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) {
+          cancelAdvanceCountdown();
+          return;
+        }
+        advanceRemaining--;
+        if (advanceRemaining <= 0) { cancelAdvanceCountdown(); triggerNextShort(); }
+        else showHud(`Next in ${advanceRemaining}s`, 0);
+      }, 1000);
+    }
+
+    function onVideoMetaOrPlay() {
+      if (!playerActive() || !isOnShorts() || isAdShowing()) return;
+      cancelAdvanceCountdown();
+      applyLoopState();
+      applySpeedState();
+      updateTimeAndProgress();
+    }
+
+    function onVideoRateChange() {
+      if (settingRateInternally || !playerActive() || !isOnShorts() || isAdShowing()) return;
+      const want = sChoice('shortsSpeed', 1, SHORTS_SPEEDS);
+      if (attachedVideo && attachedVideo.playbackRate !== want && attachedVideo.playbackRate === 1) applySpeedState();
+    }
+
+    function onVideoTimeUpdate() { updateTimeAndProgress(); }
+    function onVideoSeeking() { cancelAdvanceCountdown(); updateTimeAndProgress(); }
+
+    function detachVideo(restoreDefaults = false) {
+      cancelAdvanceCountdown();
+      if (videoLoopObserver) { videoLoopObserver.disconnect(); videoLoopObserver = null; }
+      if (attachedVideo) {
+        attachedVideo.removeEventListener('ended', onVideoEnded);
+        attachedVideo.removeEventListener('loadedmetadata', onVideoMetaOrPlay);
+        attachedVideo.removeEventListener('durationchange', onVideoTimeUpdate);
+        attachedVideo.removeEventListener('play', onVideoMetaOrPlay);
+        attachedVideo.removeEventListener('pause', onVideoTimeUpdate);
+        attachedVideo.removeEventListener('ratechange', onVideoRateChange);
+        attachedVideo.removeEventListener('timeupdate', onVideoTimeUpdate);
+        attachedVideo.removeEventListener('seeking', onVideoSeeking);
+        if (restoreDefaults) {
+          settingLoopInternally = true; settingRateInternally = true;
+          try { attachedVideo.loop = true; attachedVideo.playbackRate = 1; } finally { settingLoopInternally = false; settingRateInternally = false; }
+        }
+        attachedVideo = null;
+      }
+      attachedReel = null;
+      attachedShortId = null;
+    }
+
+    function attachActiveShort(forcePreset = false) {
+      if (!playerActive() || !isOnShorts()) {
+        detachVideo(!playerActive());
+        removeOverlays();
+        clearHud();
+        applyRootClasses(false);
         return;
       }
-      rewrite();
-      rewriteLinks();
+      ensureShortsStyle();
+      applyRootClasses(forcePreset);
+      const reel = getActiveReel();
+      const video = getActiveVideo(reel);
+      const id = shortIdFromPath();
+      if (video !== attachedVideo || reel !== attachedReel || id !== attachedShortId) {
+        detachVideo(false);
+        attachedReel = reel; attachedVideo = video; attachedShortId = id;
+        if (video) {
+          video.addEventListener('ended', onVideoEnded);
+          video.addEventListener('loadedmetadata', onVideoMetaOrPlay);
+          video.addEventListener('durationchange', onVideoTimeUpdate);
+          video.addEventListener('play', onVideoMetaOrPlay);
+          video.addEventListener('pause', onVideoTimeUpdate);
+          video.addEventListener('ratechange', onVideoRateChange);
+          video.addEventListener('timeupdate', onVideoTimeUpdate);
+          video.addEventListener('seeking', onVideoSeeking);
+          videoLoopObserver = new MutationObserver(() => {
+            if (settingLoopInternally || !playerActive() || isAdShowing()) return;
+            const curLoop = Boolean(video.loop);
+            if (curLoop !== sBool('shortsLoop', true)) {
+              put('shortsLoop', curLoop);
+              if (curLoop) cancelAdvanceCountdown();
+              updateLoopButtons();
+              if (document.getElementById('ytc-panel')) render();
+            }
+          });
+          videoLoopObserver.observe(video, { attributes: true, attributeFilter: ['loop'] });
+        }
+      }
+      if (!isAdShowing()) { applyLoopState(); applySpeedState(); }
+      syncOverlays();
+    }
+
+    function syncShorts(forcePreset = false) {
+      if (redirectOn()) {
+        detachVideo(true);
+        removeOverlays();
+        clearHud();
+        applyRootClasses(false);
+        if (rewritePage()) return;
+        rewriteLinks();
+        return;
+      }
+      restoreLinks();
+      attachActiveShort(forcePreset);
     }
 
     if (isTop) {
-      let linkRaf = 0;
-      const linkQueue = new Set();
-      const flushLinks = () => {
-        linkRaf = 0;
-        const batch = [...linkQueue];
-        linkQueue.clear();
-        for (const node of batch) rewriteLinks(node);
-      };
-      new MutationObserver((list) => {
-        if (!enabled()) return;
-        for (const m of list) {
-          for (const n of m.addedNodes) {
-            if (n.nodeType === 1) linkQueue.add(n);
+      document.addEventListener('keydown', (e) => {
+        if (!playerActive() || !isOnShorts() || isAdShowing()) return;
+        if (e.ctrlKey || e.altKey || e.metaKey || isModalOpen()) return;
+        if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+        const video = attachedVideo || getActiveVideo();
+        if (!video) return;
+        if (sBool('shortsSpeedHotkeys', true)) {
+          if (e.key === '<') { e.preventDefault(); e.stopImmediatePropagation(); stepSpeed(-1); return; }
+          if (e.key === '>') { e.preventDefault(); e.stopImmediatePropagation(); stepSpeed(1); return; }
+        }
+        if (sBool('shortsSeekHotkeys', true)) {
+          const dur = video.duration;
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault(); e.stopImmediatePropagation();
+            const step = sChoice('shortsSeekStep', 5, SHORTS_SEEK_STEPS);
+            const delta = e.key === 'ArrowLeft' ? -step : step;
+            cancelAdvanceCountdown();
+            video.currentTime = Number.isFinite(dur) && dur > 0 ? Math.max(0, Math.min(dur, video.currentTime + delta)) : Math.max(0, video.currentTime + delta);
+            updateTimeAndProgress(video);
+            showHud(`${delta > 0 ? '+' : ''}${delta}s`, 700);
+            return;
+          }
+          if (e.key >= '0' && e.key <= '9' && !e.shiftKey) {
+            e.preventDefault(); e.stopImmediatePropagation();
+            const d = Number(e.key);
+            cancelAdvanceCountdown();
+            if (Number.isFinite(dur) && dur > 0) video.currentTime = (d / 10) * dur;
+            updateTimeAndProgress(video);
+            showHud(`${d * 10}%`, 700);
           }
         }
-        if (linkQueue.size && !linkRaf) linkRaf = requestAnimationFrame(flushLinks);
-      }).observe(document.documentElement, { childList: true, subtree: true });
+      }, true);
+
+      let mutRaf = 0;
+      const linkQueue = new Set();
+      new MutationObserver((list) => {
+        const watchRedirect = redirectOn();
+        const watchPlayer = playerActive() && isOnShorts();
+        if (!watchRedirect && !watchPlayer) return;
+        let shouldSyncPlayer = false;
+        for (const m of list) {
+          if (m.type === 'attributes' && m.attributeName === 'is-active' && watchPlayer) shouldSyncPlayer = true;
+          if (m.type === 'childList') {
+            for (const n of m.addedNodes) {
+              if (n.nodeType !== 1) continue;
+              if (watchRedirect) linkQueue.add(n);
+              if (watchPlayer && (n.matches?.('ytd-reel-video-renderer, video, #actions') || n.querySelector?.('ytd-reel-video-renderer, video'))) shouldSyncPlayer = true;
+            }
+          }
+        }
+        if (!linkQueue.size && !shouldSyncPlayer) return;
+        if (mutRaf) return;
+        mutRaf = requestAnimationFrame(() => {
+          mutRaf = 0;
+          if (linkQueue.size) {
+            const batch = [...linkQueue]; linkQueue.clear();
+            for (const node of batch) rewriteLinks(node);
+          }
+          if (shouldSyncPlayer && playerActive() && isOnShorts()) attachActiveShort(false);
+        });
+      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['is-active'] });
     }
 
-    document.addEventListener('yt-navigate-start', rewrite);
-    document.addEventListener('yt-navigate-finish', syncShorts);
-    window.addEventListener('popstate', syncShorts);
-    document.addEventListener('ytc-change', syncShorts);
-    syncShorts();
+    document.addEventListener('yt-navigate-start', () => {
+      if (redirectOn()) { rewritePage(); return; }
+      if (!isOnShorts()) { detachVideo(false); removeOverlays(); clearHud(); applyRootClasses(false); }
+    });
+    document.addEventListener('yt-navigate-finish', () => syncShorts(false));
+    window.addEventListener('popstate', () => syncShorts(false));
+    document.addEventListener('ytc-change', () => syncShorts(false));
+    document.addEventListener('ytc-reapply', () => syncShorts(true));
+    window.addEventListener('resize', () => {
+      if (playerActive() && isOnShorts() && sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) === 'three-col') syncOverlays();
+    });
+    syncShorts(true);
   }
 
   // ---------- playlist length ----------
@@ -10531,6 +11411,18 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
     if (feature.id === 'quiet') {
       return `${quietOn()} on`;
+    }
+    if (feature.id === 'shorts') {
+      if (get('shortsToWatch', false) === true) return 'Auto-redirect';
+      const l = get('shortsLayout', 'off');
+      if (l === 'three-col') return '3-Column';
+      if (l === 'comments') return 'Video + Comments';
+      if (l === 'description') return 'Video + Desc';
+      if (l === 'video') return 'Video only';
+      if (get('shortsControlsStyle', 'floating') === 'watch-bar') return 'Watch bar';
+      if (get('shortsAutoAdvance', false) === true && get('shortsLoop', true) !== true) return 'Auto-next';
+      if (get('shortsWatchBtn', true) === true) return 'Quick button';
+      return 'On';
     }
     if (feature.id === 'videoFilter') {
       const n = Object.keys(vfReadVideos()).length;

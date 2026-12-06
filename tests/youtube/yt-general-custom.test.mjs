@@ -108,16 +108,11 @@ async function setup(script, url = `${base}/`) {
   await page.evaluate(() => window.__menu[0].cb());
   await page.waitForTimeout(60);
   const homeRect = await page.locator('#ytgc-panel').boundingBox();
-  await page.getByRole('button', { name: /Shorts/ }).click();
+  await page.getByRole('button', { name: /Share Link/ }).click();
   await page.waitForTimeout(60);
   const subRect = await page.locator('#ytgc-panel').boundingBox();
   check('standalone: panel keeps identical fixed size across views',
     Math.round(homeRect.width) === Math.round(subRect.width) && Math.round(homeRect.height) === Math.round(subRect.height));
-
-  await page.getByRole('button', { name: /Open Shorts in Watch Page/ }).click();
-  await page.waitForTimeout(60);
-  check('standalone: Open Shorts in Watch Page rewrites DOM link',
-    (await page.locator('#short-link').getAttribute('href')) === '/watch?v=abcdef12345&t=12');
 
   await page.getByRole('button', { name: 'Back' }).click();
   await page.waitForTimeout(60);
@@ -127,7 +122,7 @@ async function setup(script, url = `${base}/`) {
     await page.evaluate(() => {
       const subs = [...document.querySelectorAll('#ytgc-panel .ytp-group button')];
       const reset = document.querySelector('#ytgc-panel .ytp-reset');
-      return subs.length === 3 && subs.every((b) => b.disabled) && reset && !reset.disabled;
+      return subs.length === 2 && subs.every((b) => b.disabled) && reset && !reset.disabled;
     }));
   const rowOff = await measureRow(page, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
   check('standalone: disabling reverts grid to 2 per row', rowOff.count === 2);

@@ -57,8 +57,8 @@ check('menu has Settings, Video Bookmark, Playlist Tools, Refresh Buffer, Reappl
 await openHub();
 await page.waitForTimeout(80);
 check('hub opens from its entry', (await title()) === 'YouTube: Custom Collection');
-check('hub lists 5 consolidated modules plus backup, diagnostics, reapply, reset and close', (await page.locator('#ytc-panel button').count()) === 10);
-check('hub rows carry chevrons', (await page.locator('#ytc-panel .ytc-chevron').count()) === 8);
+check('hub lists 6 consolidated modules plus backup, diagnostics, reapply, reset and close', (await page.locator('#ytc-panel button').count()) === 11);
+check('hub rows carry chevrons', (await page.locator('#ytc-panel .ytc-chevron').count()) === 9);
 
 await page.getByRole('button', { name: /Playback Custom/ }).click();
 await page.waitForTimeout(80);
@@ -87,7 +87,7 @@ check('second click clears every key', (await page.evaluate(() => Object.keys(wi
 await page.getByRole('button', { name: 'Diagnostics' }).click();
 await page.waitForTimeout(80);
 const info = await page.locator('#ytc-panel .ytc-info').allTextContents();
-check('diagnostics shows 5 of 5 enabled modules', info.some((t) => t.includes('Enabled features 5 of 5')));
+check('diagnostics shows 6 of 6 enabled modules', info.some((t) => t.includes('Enabled features 6 of 6')));
 
 // Dynamic playlist menu label adapts to WL, LL, and other pages
 await page.evaluate(() => {
