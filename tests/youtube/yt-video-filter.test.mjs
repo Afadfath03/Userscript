@@ -498,6 +498,88 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await ctx.close();
 }
 
+// 3. Mutual exclusion with native YouTube Settings menu (standalone + collection)
+for (const { label, script, btnId, popId } of [
+  { label: 'standalone', script: STANDALONE, btnId: 'ytvf-btn', popId: 'ytvf-popover' },
+  { label: 'collection', script: COLLECTION, btnId: 'ytc-vf-btn', popId: 'ytc-vf-popover' },
+]) {
+  const { ctx, page } = await setup(script);
+
+  await page.evaluate(() => {
+    const player = document.getElementById('movie_player');
+    const menu = document.createElement('div');
+    menu.className = 'ytp-popup ytp-settings-menu';
+    menu.style.display = 'none';
+    player.append(menu);
+    const settingsBtn = player.querySelector('.ytp-settings-button');
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    settingsBtn.addEventListener('click', () => {
+      const open = settingsBtn.getAttribute('aria-expanded') === 'true';
+      settingsBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      menu.style.display = open ? 'none' : 'block';
+    });
+  });
+
+  // Case A: Settings menu open -> clicking Video Filter button closes Settings menu and opens popover
+  await page.click('.ytp-settings-button');
+  await page.click(`#${btnId}`);
+  await page.waitForTimeout(40);
+  check(`${label}: opening Video Filter closes open YouTube Settings menu`,
+    await page.evaluate((id) => {
+      const settingsBtn = document.querySelector('.ytp-settings-button');
+      const menu = document.querySelector('.ytp-settings-menu');
+      return (
+        !!document.getElementById(id) &&
+        settingsBtn.getAttribute('aria-expanded') === 'false' &&
+        getComputedStyle(menu).display === 'none'
+      );
+    }, popId));
+
+  // Case B: Video Filter open -> clicking Settings button closes Video Filter and opens Settings menu
+  await page.click('.ytp-settings-button');
+  await page.waitForTimeout(40);
+  check(`${label}: clicking Settings button closes Video Filter popover`,
+    await page.evaluate((id) => {
+      const settingsBtn = document.querySelector('.ytp-settings-button');
+      const menu = document.querySelector('.ytp-settings-menu');
+      return (
+        !document.getElementById(id) &&
+        settingsBtn.getAttribute('aria-expanded') === 'true' &&
+        getComputedStyle(menu).display !== 'none'
+      );
+    }, popId));
+
+  // Case C: Video Filter open -> keyboard click on Settings button (no pointerdown) closes Video Filter
+  await page.click(`#${btnId}`);
+  await page.waitForTimeout(40);
+  await page.evaluate(() => {
+    document.querySelector('.ytp-settings-button').click();
+  });
+  await page.waitForTimeout(40);
+  check(`${label}: keyboard click on Settings button closes Video Filter popover`,
+    await page.evaluate((id) => {
+      const settingsBtn = document.querySelector('.ytp-settings-button');
+      return !document.getElementById(id) && settingsBtn.getAttribute('aria-expanded') === 'true';
+    }, popId));
+
+  // Case D: Settings menu closing (aria-expanded="false" while menu still fading out) -> opening Video Filter does not re-open Settings
+  await page.evaluate(() => {
+    const settingsBtn = document.querySelector('.ytp-settings-button');
+    const menu = document.querySelector('.ytp-settings-menu');
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    menu.style.display = 'block';
+  });
+  await page.click(`#${btnId}`);
+  await page.waitForTimeout(40);
+  check(`${label}: opening Video Filter while Settings is fading out does not re-open Settings`,
+    await page.evaluate((id) => {
+      const settingsBtn = document.querySelector('.ytp-settings-button');
+      return !!document.getElementById(id) && settingsBtn.getAttribute('aria-expanded') === 'false';
+    }, popId));
+
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');

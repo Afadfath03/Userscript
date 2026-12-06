@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      6.0
+// @version      6.1
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -10769,7 +10769,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 #ytc-vf-btn .ytc-vf-dot{position:absolute;top:10px;right:10px;width:6px;height:6px;border-radius:50%;background:#3ea6ff;pointer-events:none}
 #ytc-vf-btn .ytc-vf-dot[hidden]{display:none}
 #ytc-vf-popover,#ytc-vf-popover *{box-sizing:border-box}
-#ytc-vf-popover{position:absolute;right:12px;bottom:56px;z-index:2050;width:310px;max-height:min(70vh,460px);display:flex;flex-direction:column;border-radius:12px;background:rgba(28,28,28,.95);color:#f1f1f1;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 32px rgba(0,0,0,.6);font-family:Roboto,Arial,sans-serif;font-size:13px;line-height:1.4;backdrop-filter:blur(8px);overflow:hidden}
+#ytc-vf-popover{position:absolute;right:12px;bottom:56px;z-index:2200;width:310px;max-height:min(70vh,460px);display:flex;flex-direction:column;border-radius:12px;background:rgba(28,28,28,.95);color:#f1f1f1;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 32px rgba(0,0,0,.6);font-family:Roboto,Arial,sans-serif;font-size:13px;line-height:1.4;backdrop-filter:blur(8px);overflow:hidden}
 #ytc-vf-popover .ytc-vf-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
 #ytc-vf-popover .ytc-vf-title{font-weight:600;font-size:13.5px}
 #ytc-vf-popover .ytc-vf-pill{font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:#ccc}
@@ -10995,9 +10995,32 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
   let vfDeleteArmed = false;
 
+  function vfCloseNativePlayerPopups(player, ownBtn) {
+    if (!player) return;
+    let clickedSettings = false;
+    for (const el of player.querySelectorAll('.ytp-chrome-bottom button[aria-expanded="true"]')) {
+      if (el === ownBtn) continue;
+      if (el.classList.contains('ytp-settings-button')) clickedSettings = true;
+      el.click();
+    }
+    if (!clickedSettings) {
+      const menu = player.querySelector('.ytp-settings-menu');
+      const settingsBtn = player.querySelector('.ytp-settings-button');
+      if (
+        menu &&
+        settingsBtn &&
+        !settingsBtn.hasAttribute('aria-expanded') &&
+        getComputedStyle(menu).display !== 'none'
+      ) {
+        settingsBtn.click();
+      }
+    }
+  }
+
   function vfClosePopover() {
     vfDeleteArmed = false;
     document.removeEventListener('pointerdown', vfOutsidePointer, true);
+    document.removeEventListener('click', vfOutsidePointer, true);
     document.removeEventListener('keydown', vfPopoverKey, true);
     window.removeEventListener('resize', vfPositionPopover);
     document.getElementById('ytc-vf-popover')?.remove();
@@ -11331,9 +11354,11 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
           vfClosePopover();
           return;
         }
+        vfCloseNativePlayerPopups(playerEl(), btn);
         if (videoIdFromUrl() !== vfLive.videoId) vfLoadCurrent();
         vfRenderPopover();
         document.addEventListener('pointerdown', vfOutsidePointer, true);
+        document.addEventListener('click', vfOutsidePointer, true);
         document.addEventListener('keydown', vfPopoverKey, true);
         window.addEventListener('resize', vfPositionPopover);
       });
