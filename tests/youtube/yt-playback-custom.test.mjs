@@ -2,7 +2,6 @@ import { chromium, scriptPath } from '../harness.mjs';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
-const STANDALONE = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
 const FIXTURE = `<!doctype html><html><body>
@@ -46,55 +45,13 @@ async function setup(script, store = {}) {
   return { ctx, page };
 }
 
-// Standalone
-{
-  const { ctx, page } = await setup(STANDALONE, { 'ytpc.speed': 1.5, 'ytpc.bookmarksOn': true });
-  check('standalone: auto-expands description by default', await page.evaluate(() => document.getElementById('expand').hidden === true));
-  check('standalone: applies playback speed', await page.evaluate(() => document.getElementById('v').playbackRate === 1.5));
-
-  await page.evaluate(() => window.__menu[0].cb());
-  await page.waitForTimeout(60);
-  const subs = await page.locator('#ytpc-panel .ytp-group button span:first-child').allTextContents();
-  check('standalone: has 5 split sub-sections (Video & Audio, Autoplay, Watch Page, Video Bookmarks, Buffer Recovery)',
-    JSON.stringify(subs) === JSON.stringify(['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks', 'Buffer Recovery']));
-
-  await page.getByRole('button', { name: /^Video Bookmarks/ }).click();
-  await page.waitForTimeout(60);
-  await page.getByRole('button', { name: /^Show video bookmarks/ }).click();
-  await page.waitForTimeout(60);
-  check('standalone: bookmark list shows Bookmarks header and breadcrumb',
-    (await page.locator('#ytpc-panel h2').textContent()) === 'Bookmarks' &&
-    (await page.locator('#ytpc-panel .ytp-crumb').textContent()) === 'Playback Custom \u203a Video Bookmarks');
-  await page.locator('#ytpc-panel .ytp-bm-cta').click();
-  await page.waitForTimeout(60);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(60);
-  check('standalone: Escape from inline Add bookmark returns to Bookmarks list',
-    (await page.locator('#ytpc-panel h2').textContent()) === 'Bookmarks' &&
-    (await page.locator('#ytpc-edit-time').count()) === 0);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.waitForTimeout(60);
-  check('standalone: back from bookmark list returns to Video Bookmarks',
-    (await page.locator('#ytpc-panel h2').textContent()) === 'Video Bookmarks');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.waitForTimeout(60);
-
-  await page.getByRole('button', { name: /Enabled/ }).click();
-  await page.waitForTimeout(60);
-  check('standalone: disabling greys out sub-sections and keeps Reset clickable',
-    await page.evaluate(() => {
-      const b = [...document.querySelectorAll('#ytpc-panel .ytp-group button')];
-      const r = document.querySelector('#ytpc-panel .ytp-reset');
-      return b.every((x) => x.disabled) && r && !r.disabled;
-    }));
-  await ctx.close();
-}
-
-// Collection
+// Collection Playback Custom
 {
   const { ctx, page } = await setup(COLLECTION, { 'ytc.speed': 1.25 });
   check('collection: auto-expands description and applies speed',
     await page.evaluate(() => document.getElementById('expand').hidden === true && document.getElementById('v').playbackRate === 1.25));
+  check('collection: Video Bookmark menu hidden when bookmarksOn is false',
+    await page.evaluate(() => !window.__menu.some((m) => m.name === 'Video Bookmark')));
   await page.evaluate(() => window.__menu[0].cb());
   await page.waitForTimeout(60);
   await page.getByRole('button', { name: /Playback Custom/ }).click();

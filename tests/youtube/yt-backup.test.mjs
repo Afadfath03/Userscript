@@ -44,10 +44,21 @@ await page.addScriptTag({ content: SCRIPT });
 await page.waitForTimeout(150);
 
 const menuNames = await page.evaluate(() => window.__menu.map((m) => m.name));
-check('menu has Settings, Video Bookmark, Playlist Tools, Refresh Buffer, Reapply Settings, and Reapply Settings Now', menuNames.length === 6);
+check('menu has Settings, Playlist Tools, Refresh Buffer, Reapply Settings, and Reapply Settings Now (Video Bookmark hidden when bookmarksOn is off)',
+  JSON.stringify(menuNames) === JSON.stringify(['Settings', 'Playlist Tools', 'Refresh Buffer', 'Reapply Settings', 'Reapply Settings Now']));
 
 await page.evaluate(() => window.__menu[0].cb());
 await page.waitForTimeout(100);
+const utilOrder = await page.evaluate(() => {
+  const btns = [...document.querySelectorAll('#ytc-panel button')].map((b) => b.textContent.trim());
+  const d = btns.findIndex((t) => t.startsWith('Diagnostics'));
+  const bk = btns.findIndex((t) => t.startsWith('Backup'));
+  const ra = btns.findIndex((t) => t.startsWith('Reapply Settings'));
+  const rs = btns.findIndex((t) => t.startsWith('Reset all settings'));
+  return { d, bk, ra, rs };
+});
+check('Hub utility rows ordered Diagnostics -> Backup -> Reapply Settings -> Reset',
+  utilOrder.d >= 0 && utilOrder.d < utilOrder.bk && utilOrder.bk < utilOrder.ra && utilOrder.ra < utilOrder.rs);
 await page.getByRole('button', { name: 'Backup' }).click();
 await page.waitForTimeout(80);
 check('panel opens on Backup home with Export and Import sub-sections',
@@ -121,28 +132,50 @@ check('import skips invalid values and unknown keys',
 await page.click('#ytc-backup-paste-clear');
 check('clearing paste re-enables file button', !(await page.locator('#ytc-backup-file-btn').isDisabled()));
 
-// Select .json file (cross-import from standalone Video Filter) -> disables paste textarea
+// Select .json file (same-script partial import) -> disables paste textarea
 await page.setInputFiles('#ytc-backup-file', {
   name: 'vf-backup.json',
   mimeType: 'application/json',
   buffer: Buffer.from(JSON.stringify({
-    script: 'youtube-video-filter',
+    script: 'youtube-custom-collection',
     format: 1,
-    settings: { on: true, global: { brightness: 115 } },
+    settings: { videoFilterOn: true, vfGlobal: { brightness: 115 } },
   })),
 });
 await page.waitForTimeout(80);
 check('loading a file disables paste textarea', await page.locator('#ytc-backup').isDisabled());
-check('file load renders cross-import preview', (await page.locator('#ytc-import').textContent()) === 'Apply 2 checked settings');
+check('file load renders partial import preview', (await page.locator('#ytc-import').textContent()) === 'Apply 2 checked settings');
 await page.locator('#ytc-import').click();
 await page.waitForTimeout(80);
-const afterCross = await page.evaluate(() => window.__store);
-check('cross-import applies Video Filter and keeps other modules intact',
-  afterCross['ytc.videoFilterOn'] === true && afterCross['ytc.vfGlobal']?.brightness === 115 && afterCross['ytc.speed'] === 2);
+const afterFile = await page.evaluate(() => window.__store);
+check('file import applies Video Filter and keeps other modules intact',
+  afterFile['ytc.videoFilterOn'] === true && afterFile['ytc.vfGlobal']?.brightness === 115 && afterFile['ytc.speed'] === 2);
 
 // Clear file -> re-enables paste textarea
 await page.click('#ytc-backup-file-clear');
 check('clearing file re-enables paste textarea', !(await page.locator('#ytc-backup').isDisabled()));
+
+// Clipboard-blocked Export Copy renders pre-selected fallback textarea
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: /^Export/ }).click();
+await page.waitForTimeout(60);
+await page.evaluate(() => {
+  window.GM_setClipboard = () => { throw new Error('blocked'); };
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: () => Promise.reject(new Error('blocked')) },
+  });
+});
+await page.click('#ytc-export-copy');
+await page.waitForTimeout(80);
+check('clipboard-blocked Export Copy renders pre-filled #ytc-export-fallback textarea',
+  (await page.locator('#ytc-export-fallback').count()) === 1 &&
+  (await page.locator('#ytc-export-fallback').inputValue()).includes('"youtube-custom-collection"'));
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: /^Import/ }).click();
+await page.waitForTimeout(60);
 
 // Wrong script and broken JSON show inline errors without apply button
 await page.locator('#ytc-backup').fill('{"script":"other-script","settings":{"speed":1.5}}');

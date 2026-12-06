@@ -4,12 +4,6 @@ import http from 'node:http';
 
 const CASES = [
   { file: 'youtube-custom-collection.user.js', menu: 'Settings', backdrop: '#ytc-backdrop', scroller: '#ytc-panel' },
-  { file: 'youtube-general-custom.user.js', menu: 'Settings', backdrop: '#ytgc-backdrop', scroller: '#ytgc-panel .ytp-body' },
-  { file: 'youtube-playback-custom.user.js', menu: 'Settings', backdrop: '#ytpc-backdrop', scroller: '#ytpc-panel .ytp-body' },
-  { file: 'youtube-playlist-tools.user.js', menu: 'Settings', backdrop: '#ytpt-cfg-backdrop', scroller: '#ytpt-cfg-panel .ytp-body' },
-  { file: 'youtube-quiet-page.user.js', menu: 'Settings', backdrop: '#ytqp-backdrop', scroller: '#ytqp-panel .ytp-body' },
-  { file: 'youtube-shorts-custom.user.js', menu: 'Settings', backdrop: '#ytsc-backdrop', scroller: '#ytsc-panel .ytp-body' },
-  { file: 'youtube-video-filter.user.js', menu: 'Settings', backdrop: '#ytvf-backdrop', scroller: '#ytvf-panel .ytp-body' },
 ];
 
 const server = http.createServer((req, res) => {

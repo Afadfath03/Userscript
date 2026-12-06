@@ -2,7 +2,6 @@ import { chromium, scriptPath } from '../harness.mjs';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
-const STANDALONE = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
 const FIXTURE = `<!doctype html><html><body>
@@ -80,7 +79,8 @@ async function setup(script, store = {}, urlPath = '/watch?v=abc12345') {
     el.getCurrentTime = () => window.__currentTime;
     el.getVideoData = () => ({ isLive: window.__isLive });
     el.getAvailableQualityLevels = () => ['hd1080', 'hd720'];
-    el.getPlaybackQuality = () => 'auto';
+    el.getPlaybackQuality = () => 'hd1080';
+    el.getPlaybackQualityLabel = () => '1080p';
     el.setPlaybackQualityRange = (q) => { window.__calls.push({ fn: 'setPlaybackQualityRange', arg: q }); };
     el.setPlaybackQuality = (q) => { window.__calls.push({ fn: 'setPlaybackQuality', arg: q }); };
   });
@@ -116,13 +116,15 @@ async function runSuite(label, script, prefix, ids) {
       afterPlayClick.calls[0].fn === 'seekTo' &&
       afterPlayClick.calls[0].arg.t === 125.75 &&
       afterPlayClick.calls[0].arg.allow === true);
-    check(`${label}: bottom-right fixed floating notification appears`,
+    check(`${label}: bottom-right fixed floating notification appears with quality and speed metadata`,
       afterPlayClick.hasFloat &&
       afterPlayClick.pos === 'fixed' &&
       afterPlayClick.right === '18px' &&
       afterPlayClick.bottom === '18px' &&
       afterPlayClick.role === 'region' &&
-      afterPlayClick.text.includes('2:05'));
+      afterPlayClick.text.includes('2:05') &&
+      afterPlayClick.text.includes('1080p') &&
+      afterPlayClick.text.includes('1.25x'));
 
     check(`${label}: player button mounts right before Video Filter or settings button`,
       await page.evaluate((id) => {
@@ -379,7 +381,6 @@ async function runSuite(label, script, prefix, ids) {
   }
 }
 
-await runSuite('standalone', STANDALONE, 'ytpc', { btn: 'ytpc-buf-refresh', float: 'ytpc-buf-float', panel: 'ytpc-panel' });
 await runSuite('collection', COLLECTION, 'ytc', { btn: 'ytc-buf-refresh', float: 'ytc-buf-float', panel: 'ytc-panel' });
 
 await browser.close();

@@ -4,7 +4,6 @@ import http from 'node:http';
 
 const CASES = [
   { file: 'youtube-music-custom-collection.user.js', menu: 'YouTube Music: Custom Collection', backdrop: '#ytmc-backdrop', scroller: '#ytmc-panel' },
-  { file: 'youtube-music-skip-by-keyword.user.js', menu: 'Backup', backdrop: '#ytsk-backdrop', scroller: '#ytsk-panel .ytp-body' },
 ];
 
 const server = http.createServer((req, res) => {

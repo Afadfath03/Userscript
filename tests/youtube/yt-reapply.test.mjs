@@ -122,6 +122,10 @@ async function makePage(initialStore = {}) {
     (await page.locator('#ytc-ra-float').count()) === 1 &&
     (await page.locator('#ytc-panel').count()) === 0);
   const floatText = await page.locator('#ytc-ra-float').textContent();
+  const floatRole = await page.locator('#ytc-ra-float').getAttribute('role');
+  const floatAria = await page.locator('#ytc-ra-float').getAttribute('aria-label');
+  check('collection: floating overlay uses role="region" and aria-label="Reapply Settings"',
+    floatRole === 'region' && floatAria === 'Reapply Settings');
   check('collection: floating overlay has What list, no Why/How, no footer buttons',
     floatText.includes('Settings applied') &&
     floatText.includes('Playback Custom') &&
@@ -144,94 +148,9 @@ async function makePage(initialStore = {}) {
   await ctx.close();
 }
 
-// ---------- 2. All 5 YouTube standalone scripts ----------
-const STANDALONES = [
-  {
-    file: 'youtube-general-custom.user.js',
-    panelId: 'ytgc-panel',
-    floatId: 'ytgc-ra-float',
-    seed: { 'ytgc.on': true, 'ytgc.gridOn': true, 'ytgc.gridColumns': 4 },
-    drift: () => { document.documentElement.classList.remove('ytgc-home'); },
-    restored: () => document.documentElement.classList.contains('ytgc-home'),
-  },
-  {
-    file: 'youtube-playback-custom.user.js',
-    panelId: 'ytpc-panel',
-    floatId: 'ytpc-ra-float',
-    seed: { 'ytpc.on': true, 'ytpc.quality': 'hd1080' },
-    drift: () => { window.__quality = 'auto'; },
-    restored: () => window.__quality === 'hd1080',
-  },
-  {
-    file: 'youtube-playlist-tools.user.js',
-    panelId: 'ytpt-cfg-panel',
-    floatId: 'ytpt-ra-float',
-    seed: { 'ytpt.on': true },
-    drift: () => {
-      window.__ytptChanged = 0;
-      document.addEventListener('ytpt-change', () => { window.__ytptChanged++; }, { once: true });
-    },
-    restored: () => window.__ytptChanged >= 1,
-  },
-  {
-    file: 'youtube-quiet-page.user.js',
-    panelId: 'ytqp-panel',
-    floatId: 'ytqp-ra-float',
-    seed: { 'ytqp.on': true, 'ytqp.previews': true },
-    drift: () => { document.getElementById('ytqp-style-rules')?.remove(); document.documentElement.removeAttribute('data-ytqp-previews'); },
-    restored: () => document.documentElement.hasAttribute('data-ytqp-previews') || !!document.querySelector('style[id^="ytqp"]'),
-  },
-  {
-    file: 'youtube-video-filter.user.js',
-    panelId: 'ytvf-panel',
-    floatId: 'ytvf-ra-float',
-    seed: { 'ytvf.on': true, 'ytvf.global': { brightness: 120, contrast: 100, saturate: 100, grayscale: 0, sepia: 0, hue: 0, invert: 0 } },
-    drift: () => { document.querySelector('video').style.filter = ''; },
-    restored: () => document.querySelector('video').style.filter.includes('brightness(120%)'),
-  },
-];
-
-for (const s of STANDALONES) {
-  const { ctx, page } = await makePage(s.seed);
-  await page.addScriptTag({ content: readFileSync(scriptPath(s.file), 'utf8') });
-  await page.waitForTimeout(500);
-
-  const menu = await page.evaluate(() => window.__menu.map((m) => m.name));
-  check(`${s.file}: menu ends with Reapply Settings and Reapply Settings Now`,
-    menu[menu.length - 2] === 'Reapply Settings' && menu[menu.length - 1] === 'Reapply Settings Now');
-
-  // Reapply Settings panel flow
-  await page.evaluate(s.drift);
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Settings').cb());
-  await page.waitForTimeout(80);
-  const footBefore = await page.locator(`#${s.panelId} .ytp-ra-foot button`).allTextContents();
-  check(`${s.file}: Reapply Settings opens with single Reapply button`,
-    footBefore.length === 1 && footBefore[0] === 'Reapply');
-
-  await page.locator(`#${s.panelId} .ytp-ra-btn.is-primary`).click();
-  await page.waitForTimeout(500);
-  const footAfter = await page.locator(`#${s.panelId} .ytp-ra-foot button`).allTextContents();
-  check(`${s.file}: clicking Reapply restores state and shows Close + Reapply again`,
-    (await page.evaluate(s.restored)) &&
-    footAfter.length === 2 && footAfter[0] === 'Close' && footAfter[1] === 'Reapply again');
-  await page.locator(`#${s.panelId} .ytp-ra-foot button`, { hasText: 'Close' }).click();
-
-  // Reapply Settings Now compact floating overlay flow
-  await page.evaluate(s.drift);
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Settings Now').cb());
-  await page.waitForTimeout(500);
-  check(`${s.file}: Reapply Settings Now restores state and opens compact float with 1 close button`,
-    (await page.evaluate(s.restored)) &&
-    (await page.locator(`#${s.floatId}`).count()) === 1 &&
-    (await page.locator(`#${s.floatId} button`).count()) === 1);
-
-  await ctx.close();
-}
-
-// ---------- 3. Lock quality out of Auto even when Auto already streams target resolution ----------
+// ---------- 2. Lock quality out of Auto even when Auto already streams target resolution ----------
 for (const tc of [
   { file: 'youtube-custom-collection.user.js', seed: { 'ytc.quality': 'hd720' } },
-  { file: 'youtube-playback-custom.user.js', seed: { 'ytpc.on': true, 'ytpc.quality': 'hd720' } },
 ]) {
   const { ctx, page } = await makePage(tc.seed);
   // Auto (720p): getPlaybackQuality() already reports hd720 before any lock call

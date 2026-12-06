@@ -2,9 +2,7 @@ import { chromium, scriptPath } from '../harness.mjs';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
-const STANDALONE = readFileSync(scriptPath('youtube-shorts-custom.user.js'), 'utf8');
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
-const GENERAL = readFileSync(scriptPath('youtube-general-custom.user.js'), 'utf8');
 
 const SHORTS_HTML = `<!doctype html>
 <html dark>
@@ -28,6 +26,7 @@ video{width:100%;height:100%}
             <video id="short-video"></video>
             <div id="scrubber" data-native-progress></div>
             <div class="metadata-container" data-shorts-meta>
+              <img id="img" class="yt-img-shadow" src="https://yt3.ggpht.com/avatar.jpg" />
               <a id="channel-name" data-short-channel>@Creator</a>
               <h2 class="title" data-short-title>Test Short Title</h2>
               <span data-short-likes>12K</span>
@@ -38,13 +37,15 @@ video{width:100%;height:100%}
           </div>
         </div>
         <div id="actions">
-          <div id="comments-button"><span data-comment-count>420</span></div>
+          <div id="comments-button"><button type="button"><span data-comment-count>420</span></button></div>
         </div>
       </ytd-reel-video-renderer>
       <div data-comments-panel visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN" data-open="false">
         <button data-close-comments>x</button>
       </div>
-      <div data-desc-panel visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN" data-open="false"></div>
+      <div data-desc-panel visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN" data-open="false">
+        <div data-short-how-made>Altered or synthetic content</div>
+      </div>
     </div>
   </ytd-shorts>
   <div id="navigation-button-up"><button id="nav-up" aria-label="Previous video">Up</button></div>
@@ -72,7 +73,7 @@ const check = (name, ok) => {
   if (!ok) failures++;
 };
 
-async function openFixture(source, store = {}, path = '/shorts/abcdefghijk', opts = {}) {
+async function openFixture(store = {}, path = '/shorts/abcdefghijk', opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1360, height: 860 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => check(`no page error (${e.message})`, false));
@@ -88,7 +89,7 @@ async function openFixture(source, store = {}, path = '/shorts/abcdefghijk', opt
     let nextId = 0;
     window.GM_registerMenuCommand = (name, cb) => { const id = ++nextId; window.__menu.push({ id, name, cb }); return id; };
     window.GM_unregisterMenuCommand = (id) => { window.__menu = window.__menu.filter((m) => m.id !== id); };
-    window.GM_info = { script: { version: '1.0' } };
+    window.GM_info = { script: { version: '7.0' } };
     if (blockClipboard) {
       window.GM_setClipboard = () => { throw new Error('blocked'); };
       Object.defineProperty(navigator, 'clipboard', {
@@ -117,18 +118,17 @@ async function openFixture(source, store = {}, path = '/shorts/abcdefghijk', opt
     document.getElementById('nav-down')?.addEventListener('click', () => { window.__nextClicks++; });
     document.getElementById('nav-up')?.addEventListener('click', () => { window.__prevClicks++; });
   });
-  await page.addScriptTag({ content: source });
+  await page.addScriptTag({ content: COLLECTION });
   await page.waitForTimeout(180);
   return { ctx, page };
 }
 
 // 0. Trusted Types static check (no innerHTML / outerHTML / insertAdjacentHTML)
-check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(STANDALONE));
+check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(COLLECTION));
 
 // 1. Independent Loop & Auto-Advance (Loop > Auto-Advance > Stop at end) + Delay + Comments override
 {
-  // Loop ON takes priority over Auto-Advance ON
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsLoop': true, 'ytsc.shortsAutoAdvance': true, 'ytsc.shortsAutoAdvanceDelay': 0 });
+  const { ctx, page } = await openFixture({ 'ytc.shortsLoop': true, 'ytc.shortsAutoAdvance': true, 'ytc.shortsAutoAdvanceDelay': 0 });
   const res = await page.evaluate(() => {
     const v = document.getElementById('short-video');
     v.dispatchEvent(new Event('ended'));
@@ -138,8 +138,7 @@ check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await ctx.close();
 }
 {
-  // Loop OFF + Auto-Advance ON (Instant 0s) advances immediately
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsLoop': false, 'ytsc.shortsAutoAdvance': true, 'ytsc.shortsAutoAdvanceDelay': 0 });
+  const { ctx, page } = await openFixture({ 'ytc.shortsLoop': false, 'ytc.shortsAutoAdvance': true, 'ytc.shortsAutoAdvanceDelay': 0 });
   const res = await page.evaluate(() => {
     const v = document.getElementById('short-video');
     v.dispatchEvent(new Event('ended'));
@@ -149,25 +148,23 @@ check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await ctx.close();
 }
 {
-  // Auto-Advance with delay shows countdown HUD and cancels on user seek
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsLoop': false, 'ytsc.shortsAutoAdvance': true, 'ytsc.shortsAutoAdvanceDelay': 3 });
+  const { ctx, page } = await openFixture({ 'ytc.shortsLoop': false, 'ytc.shortsAutoAdvance': true, 'ytc.shortsAutoAdvanceDelay': 3 });
   await page.evaluate(() => document.getElementById('short-video').dispatchEvent(new Event('ended')));
   await page.waitForTimeout(60);
-  const hudText = await page.locator('[data-ytsc-hud]').textContent();
+  const hudText = await page.locator('[data-ytc-shorts-hud]').textContent();
   await page.evaluate(() => document.getElementById('short-video').dispatchEvent(new Event('seeking')));
   await page.waitForTimeout(60);
-  const hudAfterCancel = await page.locator('[data-ytsc-hud]').count();
+  const hudAfterCancel = await page.locator('[data-ytc-shorts-hud]').count();
   check('Auto-Advance delay shows Next in 3s HUD and cancels on seeking', hudText === 'Next in 3s' && hudAfterCancel === 0);
   await ctx.close();
 }
 {
-  // Comments pause vs override in 3-Column layout
-  const { ctx, page } = await openFixture(STANDALONE, {
-    'ytsc.shortsLoop': false,
-    'ytsc.shortsAutoAdvance': true,
-    'ytsc.shortsAutoAdvanceDelay': 0,
-    'ytsc.shortsLayout': 'three-col',
-    'ytsc.shortsPauseAdvanceComments': true,
+  const { ctx, page } = await openFixture({
+    'ytc.shortsLoop': false,
+    'ytc.shortsAutoAdvance': true,
+    'ytc.shortsAutoAdvanceDelay': 0,
+    'ytc.shortsLayout': 'three-col',
+    'ytc.shortsPauseAdvanceComments': true,
   });
   const pausedClicks = await page.evaluate(() => {
     document.getElementById('short-video').dispatchEvent(new Event('ended'));
@@ -176,12 +173,12 @@ check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   check('Auto-Advance pauses in 3-Column when Pause while comments open is ON', pausedClicks === 0);
   await ctx.close();
 
-  const { ctx: ctx2, page: page2 } = await openFixture(STANDALONE, {
-    'ytsc.shortsLoop': false,
-    'ytsc.shortsAutoAdvance': true,
-    'ytsc.shortsAutoAdvanceDelay': 0,
-    'ytsc.shortsLayout': 'three-col',
-    'ytsc.shortsPauseAdvanceComments': false,
+  const { ctx: ctx2, page: page2 } = await openFixture({
+    'ytc.shortsLoop': false,
+    'ytc.shortsAutoAdvance': true,
+    'ytc.shortsAutoAdvanceDelay': 0,
+    'ytc.shortsLayout': 'three-col',
+    'ytc.shortsPauseAdvanceComments': false,
   });
   const overrideClicks = await page2.evaluate(() => {
     document.getElementById('short-video').dispatchEvent(new Event('ended'));
@@ -191,8 +188,7 @@ check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await ctx2.close();
 }
 {
-  // Both Loop OFF and Auto-Advance OFF -> Stop at end
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsLoop': false, 'ytsc.shortsAutoAdvance': false });
+  const { ctx, page } = await openFixture({ 'ytc.shortsLoop': false, 'ytc.shortsAutoAdvance': false });
   const res = await page.evaluate(() => {
     const v = document.getElementById('short-video');
     v.dispatchEvent(new Event('ended'));
@@ -202,24 +198,36 @@ check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await ctx.close();
 }
 
-// 2 & 3 & 4. Timestamp, seek hotkeys, editable guard, speed control, and Watch button
+// 2. Timestamp, seek hotkeys, editable guard, speed control, Watch button & clearHud on disable
 {
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsSpeed': 1.25 });
+  const { ctx, page } = await openFixture({ 'ytc.shortsSpeed': 1.25 });
   await page.evaluate(() => document.getElementById('short-video').dispatchEvent(new Event('timeupdate')));
   await page.waitForTimeout(40);
-  const ts = await page.locator('[data-ytsc-time]').textContent();
+  const ts = await page.locator('[data-ytc-shorts-time]').textContent();
   const rate = await page.evaluate(() => document.getElementById('short-video').playbackRate);
   check('timestamp renders 0:10 / 0:40 and saved speed 1.25x is applied', ts === '0:10 / 0:40' && rate === 1.25);
 
-  // Seek ArrowRight (+5s -> 15s) and digit 5 (50% -> 20s)
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(40);
   const t1 = await page.evaluate(() => document.getElementById('short-video').currentTime);
   await page.keyboard.press('5');
   await page.waitForTimeout(40);
   const t2 = await page.evaluate(() => document.getElementById('short-video').currentTime);
-  const hudCount = await page.locator('[data-ytsc-hud]').count();
+  const hudCount = await page.locator('[data-ytc-shorts-hud]').count();
   check('seek hotkeys update currentTime and keep single HUD instance', t1 === 15 && t2 === 20 && hudCount === 1);
+
+  // Disabling shortsSeekHotkeys calls clearHud() immediately
+  await page.evaluate(() => {
+    window.__store['ytc.shortsSeekHotkeys'] = false;
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+  });
+  await page.waitForTimeout(40);
+  check('disabling shortsSeekHotkeys clears visible seek HUD immediately',
+    (await page.locator('[data-ytc-shorts-hud]').count()) === 0);
+  await page.evaluate(() => {
+    window.__store['ytc.shortsSeekHotkeys'] = true;
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+  });
 
   // Hotkeys ignored inside <input> and [contenteditable]
   await page.locator('#comment-input').focus();
@@ -233,169 +241,118 @@ check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   // Speed hotkey '>' steps 1.25 -> 1.5 and persists
   await page.keyboard.press('>');
   await page.waitForTimeout(40);
-  const spAfterKey = await page.evaluate(() => ({ rate: document.getElementById('short-video').playbackRate, saved: window.__store['ytsc.shortsSpeed'] }));
+  const spAfterKey = await page.evaluate(() => ({ rate: document.getElementById('short-video').playbackRate, saved: window.__store['ytc.shortsSpeed'] }));
   check('speed hotkey > steps speed and persists to storage', spAfterKey.rate === 1.5 && spAfterKey.saved === 1.5);
 
-  // Quick Watch button renders once in #actions and has no duplicate on re-sync
-  const watchBtns = await page.locator('#actions [data-ytsc-watch-btn]').count();
+  // Quick Watch button renders once in #actions
+  const watchBtns = await page.locator('#actions [data-ytc-shorts-watch-btn]').count();
   check('Quick Open in Watch button renders once in #actions', watchBtns === 1);
   await ctx.close();
 }
 
-// 5. shortsToWatch redirects /shorts/ to /watch, disables other groups, and is removed from General Custom
+// 3. shortsToWatch redirects /shorts/ to /watch & disables other groups
 {
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsToWatch': true }, '/shorts/abcdefghijk?t=15');
+  const { ctx, page } = await openFixture({ 'ytc.shortsToWatch': true }, '/shorts/abcdefghijk?t=15');
   const url = new URL(page.url());
-  check('standalone shortsToWatch redirects /shorts/ to /watch preserving t', url.pathname === '/watch' && url.searchParams.get('v') === 'abcdefghijk' && url.searchParams.get('t') === '15');
+  check('shortsToWatch redirects /shorts/ to /watch preserving t', url.pathname === '/watch' && url.searchParams.get('v') === 'abcdefghijk' && url.searchParams.get('t') === '15');
 
-  await page.addScriptTag({ content: STANDALONE });
+  await page.addScriptTag({ content: COLLECTION });
   await page.waitForTimeout(80);
   await page.evaluate(() => window.__menu[0].cb());
   await page.waitForTimeout(80);
-  const layoutBtnDisabled = await page.locator('#ytsc-panel button', { hasText: 'Layout' }).isDisabled();
-  const layoutText = await page.locator('#ytsc-panel button', { hasText: 'Layout' }).textContent();
+  await page.locator('#ytc-panel button', { hasText: 'Shorts Custom' }).click();
+  await page.waitForTimeout(80);
+  const layoutBtnDisabled = await page.locator('#ytc-panel button', { hasText: 'Layout' }).isDisabled();
+  const layoutText = await page.locator('#ytc-panel button', { hasText: 'Layout' }).textContent();
   check('shortsToWatch disables Layout/Controls/Playback rows with Redirected summary', layoutBtnDisabled && layoutText.includes('Redirected'));
   await ctx.close();
 }
+
+// 4. Collection Shorts Settings UI (inline <select>, fixed-height sub-notes, Mini Layout & Mini Controls previews, Seek (Ns) summary)
 {
-  // General Custom no longer has Shorts subsection or shortsToWatch
-  const { ctx, page } = await openFixture(GENERAL, {}, '/watch?v=abc');
+  const { ctx, page } = await openFixture({
+    'ytc.shortsLoop': false,
+    'ytc.shortsAutoAdvance': false,
+    'ytc.shortsSpeed': 1,
+    'ytc.shortsSeekHotkeys': true,
+    'ytc.shortsSeekStep': 5,
+  }, '/shorts/abcdefghijk', { viewport: { width: 390, height: 844 } });
   await page.evaluate(() => window.__menu[0].cb());
   await page.waitForTimeout(80);
-  const hasShortsRow = await page.locator('#ytgc-panel button', { hasText: 'Shorts' }).count();
-  check('YouTube: General Custom no longer contains Shorts subsection', hasShortsRow === 0);
+  await page.locator('#ytc-panel button', { hasText: 'Shorts Custom' }).click();
+  await page.waitForTimeout(80);
+
+  const playbackSummary = await page.locator('#ytc-panel button', { hasText: 'Playback & Hotkeys' }).textContent();
+  check('Playback & Hotkeys summary includes Seek (5s) when Loop/Auto-Advance off and speed 1x',
+    playbackSummary.includes('Stop at end, Seek (5s)'));
+
+  // Layout sub-view: inline <select> + Mini Layout wireframe preview + zero horizontal overflow at 390px
+  await page.locator('#ytc-panel button', { hasText: /^Layout/ }).click();
+  await page.waitForTimeout(60);
+  const layoutUi = await page.evaluate(() => {
+    const p = document.getElementById('ytc-panel');
+    const sel = document.getElementById('ytc-sh-layout-sel');
+    return {
+      hasSelect: Boolean(sel && sel.tagName === 'SELECT'),
+      hasLabel: Boolean(p.querySelector('label[for="ytc-sh-layout-sel"]')),
+      hasPreview: Boolean(p.querySelector('[aria-hidden="true"].ytc-preview-box')),
+      noOverflow: p.scrollWidth <= p.clientWidth,
+    };
+  });
+  check('Shorts Layout sub-view renders inline <select>, label, Mini Layout preview with zero overflow at 390px',
+    layoutUi.hasSelect && layoutUi.hasLabel && layoutUi.hasPreview && layoutUi.noOverflow);
+
+  // Player Bar & Overlay sub-view: inline <select>s + Mini Controls wireframe preview
+  await page.locator('#ytc-panel .ytc-back').click();
+  await page.waitForTimeout(60);
+  await page.locator('#ytc-panel button', { hasText: /^Player Bar & Overlay/ }).click();
+  await page.waitForTimeout(60);
+  const barUi = await page.evaluate(() => ({
+    hasStyleSel: Boolean(document.getElementById('ytc-sh-style-sel')),
+    hasProgSel: Boolean(document.getElementById('ytc-sh-prog-sel')),
+    hasOvSel: Boolean(document.getElementById('ytc-sh-ov-sel')),
+    hasPreview: Boolean(document.querySelector('#ytc-panel .ytc-preview-box')),
+  }));
+  check('Shorts Player Bar & Overlay sub-view renders inline <select>s and Mini Controls preview',
+    barUi.hasStyleSel && barUi.hasProgSel && barUi.hasOvSel && barUi.hasPreview);
+
   await ctx.close();
 }
 
-// 6 & 8. Cleanup on disable & Non-destructive Reapply Settings Now
+// 5. Cleanup on disable & iframe guard
 {
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsLoop': false, 'ytsc.shortsSpeed': 1.5 });
-  // Non-destructive Reapply Settings Now
-  const beforeReapply = await page.evaluate(() => ({
-    time: document.getElementById('short-video').currentTime,
-    store: JSON.stringify(window.__store),
-  }));
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Reapply Settings Now').cb());
-  await page.waitForTimeout(80);
-  const afterReapply = await page.evaluate(() => ({
-    time: document.getElementById('short-video').currentTime,
-    store: JSON.stringify(window.__store),
-    floatVisible: Boolean(document.getElementById('ytsc-ra-float')),
-  }));
-  check('Reapply Settings Now is non-destructive and shows floating overlay',
-    afterReapply.time === beforeReapply.time && afterReapply.store === beforeReapply.store && afterReapply.floatVisible);
-
-  // Disable script via panel -> cleans up overlays and restores loop=true & playbackRate=1
+  const { ctx, page } = await openFixture({ 'ytc.shortsLoop': false, 'ytc.shortsSpeed': 1.5 });
   await page.evaluate(() => window.__menu[0].cb());
   await page.waitForTimeout(80);
-  await page.locator('#ytsc-panel button', { hasText: 'Enabled' }).click();
+  await page.locator('#ytc-panel button', { hasText: 'Shorts Custom' }).click();
+  await page.waitForTimeout(80);
+  await page.locator('#ytc-panel button', { hasText: 'Enabled' }).click();
   await page.waitForTimeout(80);
   const cleaned = await page.evaluate(() => ({
-    pills: document.querySelectorAll('[data-ytsc-pill]').length,
-    watchBtns: document.querySelectorAll('[data-ytsc-watch-btn]').length,
+    pills: document.querySelectorAll('[data-ytc-shorts-pill]').length,
+    watchBtns: document.querySelectorAll('[data-ytc-shorts-watch-btn]').length,
     loop: document.getElementById('short-video').loop,
     rate: document.getElementById('short-video').playbackRate,
   }));
-  check('disabling script removes overlays and restores video.loop=true and playbackRate=1',
+  check('disabling Shorts Custom removes overlays and restores video.loop=true and playbackRate=1',
     cleaned.pills === 0 && cleaned.watchBtns === 0 && cleaned.loop === true && cleaned.rate === 1);
   await ctx.close();
 }
-
-// 7. Iframe guard
 {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto(`${base}/iframe-host`);
   const frame = page.frames().find((f) => f.url().includes('/shorts/'));
-  await frame.addScriptTag({ content: STANDALONE });
+  await frame.addScriptTag({ content: COLLECTION });
   await page.waitForTimeout(100);
-  const injectedInFrame = await frame.evaluate(() => document.querySelectorAll('[data-ytsc-pill],[data-ytsc-watch-btn]').length);
-  check('iframe guard prevents injection inside embedded frames', injectedInFrame === 0);
+  const injectedInFrame = await frame.evaluate(() => document.querySelectorAll('[data-ytc-shorts-pill],[data-ytc-shorts-watch-btn]').length);
+  check('iframe guard prevents Shorts injection inside embedded frames', injectedInFrame === 0);
   await ctx.close();
 }
 
-// 9. Panel a11y, focus, zero horizontal overflow, two-step Reset, and scroll lock
+// 6. Layout presets: 3-Column avatar/how-made/locked #comments-button + Video+Comments hides #comments-button + restore on off
 {
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsSpeed': 1.5 }, '/shorts/abcdefghijk', { viewport: { width: 390, height: 844 } });
-  const preOverflow = await page.evaluate(() => document.documentElement.style.overflow);
-  check('non-blocking Shorts overlays do not lock host page scroll', preOverflow === '');
-
-  await page.evaluate(() => window.__menu[0].cb());
-  await page.waitForTimeout(80);
-  const panelInfo = await page.evaluate(() => {
-    const p = document.getElementById('ytsc-panel');
-    const b = p.querySelector('.ytp-body');
-    return {
-      activeId: document.activeElement?.id,
-      locked: document.documentElement.style.overflow === 'hidden',
-      noHorizOverflow: b.scrollWidth <= b.clientWidth,
-      ariaLabel: p.getAttribute('aria-label'),
-    };
-  });
-  check('panel focuses container, locks scroll, has dynamic aria-label, and zero horizontal overflow at 390px',
-    panelInfo.activeId === 'ytsc-panel' && panelInfo.locked && panelInfo.noHorizOverflow && panelInfo.ariaLabel === 'YouTube: Shorts Custom');
-
-  // Two-step Reset confirmation
-  await page.locator('#ytsc-panel button', { hasText: 'Reset Shorts Custom' }).click();
-  await page.waitForTimeout(40);
-  const armed = await page.locator('#ytsc-panel button', { hasText: 'Click again to reset Shorts Custom' }).count();
-  const stillSaved = await page.evaluate(() => window.__store['ytsc.shortsSpeed'] === 1.5);
-  await page.locator('#ytsc-panel button', { hasText: 'Click again to reset Shorts Custom' }).click();
-  await page.waitForTimeout(40);
-  const cleared = await page.evaluate(() => !('ytsc.shortsSpeed' in window.__store));
-  check('two-step Reset arms without mutating, then clears on second click', armed === 1 && stillSaved && cleared);
-
-  // Escape closes panel and unlocks host scroll
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(60);
-  const unlocked = await page.evaluate(() => !document.getElementById('ytsc-backdrop') && document.documentElement.style.overflow === '');
-  check('Escape closes panel and restores host scroll', unlocked);
-  await ctx.close();
-}
-
-// 10. Backup cross-import (ytsc -> ytc), clipboard fallback
-{
-  const { ctx, page } = await openFixture(STANDALONE, { 'ytsc.shortsSpeed': 1.75, 'ytsc.shortsLayout': 'three-col' }, '/shorts/abcdefghijk', { blockClipboard: true });
-  await page.evaluate(() => window.__menu[0].cb());
-  await page.waitForTimeout(60);
-  await page.locator('#ytsc-panel button', { hasText: 'Backup' }).click();
-  await page.locator('#ytsc-panel button', { hasText: 'Export' }).click();
-  await page.locator('#ytsc-export-copy').click();
-  await page.waitForTimeout(60);
-  const toastText = await page.locator('#ytsc-toast').textContent();
-  check('clipboard failure shows Clipboard blocked quick feedback toast', toastText === 'Clipboard blocked');
-  await ctx.close();
-
-  // Cross-import standalone payload into Custom Collection
-  const { ctx: cCtx, page: cPage } = await openFixture(COLLECTION, {}, '/watch?v=abc');
-  const payload = JSON.stringify({
-    script: 'youtube-shorts-custom',
-    version: '1.0',
-    format: 1,
-    settings: { on: true, shortsSpeed: 1.75, shortsLayout: 'three-col', bogusKey: 999 },
-  });
-  await cPage.evaluate(() => window.__menu[0].cb());
-  await cPage.waitForTimeout(60);
-  await cPage.locator('#ytc-panel button', { hasText: 'Backup' }).click();
-  await cPage.locator('#ytc-panel button', { hasText: 'Import' }).click();
-  await cPage.locator('#ytc-backup').fill(payload);
-  await cPage.waitForTimeout(80);
-  await cPage.locator('#ytc-import').click();
-  await cPage.waitForTimeout(80);
-  const imported = await cPage.evaluate(() => ({
-    on: window.__store['ytc.shortsOn'],
-    speed: window.__store['ytc.shortsSpeed'],
-    layout: window.__store['ytc.shortsLayout'],
-    bogus: 'ytc.bogusKey' in window.__store,
-  }));
-  check('Collection cross-imports youtube-shorts-custom settings and skips bogus keys',
-    imported.on === true && imported.speed === 1.75 && imported.layout === 'three-col' && !imported.bogus);
-  await cCtx.close();
-}
-
-// 11 & 12. Layout presets, Watch-like bar, Loop button bidirectional sync, and Collection parity
-{
-  const { ctx, page } = await openFixture(COLLECTION, {
+  const { ctx, page } = await openFixture({
     'ytc.shortsLayout': 'three-col',
     'ytc.shortsDescBtn': true,
     'ytc.shortsCommentLabel': true,
@@ -406,20 +363,50 @@ check('standalone has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
     'ytc.shortsLoop': true,
     'ytc.shortsAutoAdvance': true,
   });
-  const colState = await page.evaluate(() => ({
-    descCard: document.querySelectorAll('[data-ytc-shorts-desc-card]').length,
-    watchBar: document.querySelectorAll('[data-ytc-shorts-watch-bar]').length,
-    navBeside: document.querySelectorAll('[data-ytc-shorts-nav-beside]').length,
-    descBtnDisabled: document.querySelector('[data-ytc-shorts-desc-btn] button')?.disabled,
-    commentLbl: document.querySelector('[data-comment-count]')?.textContent,
-    hideMeta: document.documentElement.classList.contains('ytc-shorts-hide-meta'),
-    noAmbient: document.documentElement.classList.contains('ytc-shorts-no-ambient'),
-    hideNativeProg: document.documentElement.classList.contains('ytc-shorts-hide-native-progress'),
-  }));
-  check('Collection Shorts module renders 3-Column, Watch-like bar, beside nav, locked Desc btn, Comment label, and root classes',
-    colState.descCard === 1 && colState.watchBar === 1 && colState.navBeside === 1 &&
+  const colState = await page.evaluate(() => {
+    const card = document.querySelector('[data-ytc-shorts-desc-card]');
+    const commBtn = document.getElementById('comments-button');
+    return {
+      descCard: Boolean(card),
+      hasAvatar: Boolean(card?.querySelector('img[src*="avatar.jpg"]')),
+      hasHowMade: Boolean(card?.textContent?.includes('Altered or synthetic content')),
+      commentsLocked: commBtn?.getAttribute('aria-disabled') === 'true',
+      watchBar: document.querySelectorAll('[data-ytc-shorts-watch-bar]').length,
+      navBeside: document.querySelectorAll('[data-ytc-shorts-nav-beside]').length,
+      descBtnDisabled: document.querySelector('[data-ytc-shorts-desc-btn] button')?.disabled,
+      commentLbl: document.querySelector('[data-comment-count]')?.textContent,
+      hideMeta: document.documentElement.classList.contains('ytc-shorts-hide-meta'),
+      noAmbient: document.documentElement.classList.contains('ytc-shorts-no-ambient'),
+      hideNativeProg: document.documentElement.classList.contains('ytc-shorts-hide-native-progress'),
+      hasBreakpointCss: [...document.querySelectorAll('style')].some((s) => s.textContent?.includes('max-width:959px')),
+    };
+  });
+  check('3-Column renders Left Description Card with avatar & How-this-was-made, locks #comments-button, Watch bar, and <960px breakpoint CSS',
+    colState.descCard && colState.hasAvatar && colState.hasHowMade && colState.commentsLocked &&
+    colState.watchBar === 1 && colState.navBeside === 1 &&
     colState.descBtnDisabled === true && colState.commentLbl === 'Comment' &&
-    colState.hideMeta && colState.noAmbient && colState.hideNativeProg);
+    colState.hideMeta && colState.noAmbient && colState.hideNativeProg && colState.hasBreakpointCss);
+
+  // Switch to 'comments' layout -> hides native #comments-button when Desc button active
+  await page.evaluate(() => {
+    window.__store['ytc.shortsLayout'] = 'comments';
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+  });
+  await page.waitForTimeout(80);
+  check('Video + Comments layout hides native #comments-button when Desc is active',
+    await page.evaluate(() => getComputedStyle(document.getElementById('comments-button')).display === 'none'));
+
+  // Switch back to 'off' -> restores native #comments-button visibility and clears aria-disabled
+  await page.evaluate(() => {
+    window.__store['ytc.shortsLayout'] = 'off';
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+  });
+  await page.waitForTimeout(80);
+  check('switching layout back to off restores #comments-button visibility and interactivity',
+    await page.evaluate(() => {
+      const c = document.getElementById('comments-button');
+      return getComputedStyle(c).display !== 'none' && c.getAttribute('aria-disabled') !== 'true';
+    }));
 
   // Clicking Loop button toggles shortsLoop without mutating shortsAutoAdvance
   await page.locator('[data-ytc-shorts-loop-btn]').click();

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
-const MEMBERS = readFileSync(scriptPath('youtube-quiet-page.user.js'), 'utf8');
 
 const FIXTURE = `<!doctype html><html><body>
   <ytd-rich-item-renderer id="card">
@@ -60,13 +59,7 @@ check('collection leaves frame content alone', frameHidden === false);
 const frameClasses = await frame.evaluate(() => [...document.documentElement.classList].filter((c) => c.startsWith('ytc-quiet-')).length);
 check('collection does not apply quiet classes inside a frame', frameClasses === 0);
 
-// The standalone filter must behave the same way
-await frame.addScriptTag({ content: MEMBERS });
-await frame.waitForTimeout(150);
-const frameMarked = await frame.evaluate(() => document.getElementById('card').hasAttribute('data-ytmp-hidden'));
-check('standalone filter leaves frame content alone', frameMarked === false);
-
-// On the top document the same scripts must still work
+// On the top document the script must still work
 await page.addScriptTag({ content: COLLECTION });
 const topCard = await page.evaluate(() => {
   const card = document.createElement('ytd-rich-item-renderer');

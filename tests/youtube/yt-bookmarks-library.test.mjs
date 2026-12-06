@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
-const STANDALONE = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
 
 const WATCH_HTML = `<!doctype html><html><head><title>Synth Tutorial - YouTube</title></head><body>
   <div id="movie_player">
@@ -232,26 +231,24 @@ async function runSuite(label, script, prefix, marksKey, metaKey, panelSel) {
 }
 
 await runSuite('collection', COLLECTION, 'ytc', 'bookmarks', 'bookmarkMeta', '#ytc-panel');
-await runSuite('standalone', STANDALONE, 'ytpc', 'marks', 'markMeta', '#ytpc-panel');
 
-// 3. Backup cross-import preserves bookmarkMeta <-> markMeta
+// 3. Same-script Backup round-trip preserves bookmarks & bookmarkMeta; foreign standalone payload rejected
 {
-  const { ctx, page } = await openPage(STANDALONE, '/watch?v=syn88k2Pq1A', {
-    'ytpc.bookmarksOn': true,
-    'ytpc.marks': { k9Lm3xQv2Zw: [{ t: 15, n: 'Riff', at: 1 }] },
-    'ytpc.markMeta': { k9Lm3xQv2Zw: { title: 'Live Studio Session', channel: 'North Sound', updatedAt: 1 } },
+  const { ctx, page } = await openPage(COLLECTION, '/watch?v=syn88k2Pq1A', {
+    'ytc.bookmarksOn': true,
+    'ytc.bookmarks': { k9Lm3xQv2Zw: [{ t: 15, n: 'Riff', at: 1 }] },
+    'ytc.bookmarkMeta': { k9Lm3xQv2Zw: { title: 'Live Studio Session', channel: 'North Sound', updatedAt: 1 } },
   });
   await page.evaluate(() => window.__menu[0].cb());
   await page.getByRole('button', { name: 'Backup' }).click();
   await page.getByRole('button', { name: /^Export/ }).click();
-  await page.click('#ytpc-export-copy');
+  await page.click('#ytc-export-copy');
   await page.waitForTimeout(60);
   const exported = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  check('standalone backup exports marks and markMeta',
-    !!exported.settings.marks?.k9Lm3xQv2Zw && exported.settings.markMeta?.k9Lm3xQv2Zw?.title === 'Live Studio Session');
+  check('collection backup exports bookmarks and bookmarkMeta',
+    !!exported.settings.bookmarks?.k9Lm3xQv2Zw && exported.settings.bookmarkMeta?.k9Lm3xQv2Zw?.title === 'Live Studio Session');
   await ctx.close();
 
-  // Import standalone backup into Collection
   const col = await openPage(COLLECTION, '/watch?v=syn88k2Pq1A', {});
   await col.page.evaluate(() => window.__menu[0].cb());
   await col.page.getByRole('button', { name: 'Backup' }).click();
@@ -261,9 +258,19 @@ await runSuite('standalone', STANDALONE, 'ytpc', 'marks', 'markMeta', '#ytpc-pan
   await col.page.locator('#ytc-import').click();
   await col.page.waitForTimeout(60);
   const colStore = await col.page.evaluate(() => window.__store);
-  check('collection cross-imports standalone marks and markMeta',
+  check('collection backup import restores bookmarks and bookmarkMeta',
     colStore['ytc.bookmarks']?.k9Lm3xQv2Zw?.[0]?.n === 'Riff' &&
     colStore['ytc.bookmarkMeta']?.k9Lm3xQv2Zw?.title === 'Live Studio Session');
+
+  await col.page.locator('#ytc-backup').fill(JSON.stringify({
+    script: 'youtube-playback-custom',
+    format: 1,
+    settings: { bookmarksOn: true },
+  }));
+  await col.page.waitForTimeout(60);
+  const foreignErr = await col.page.locator('#ytc-panel .ytc-bk-err').textContent();
+  check('collection rejects legacy standalone youtube-playback-custom backup',
+    (foreignErr || '').includes('This export belongs to "youtube-playback-custom".'));
   await col.ctx.close();
 }
 
