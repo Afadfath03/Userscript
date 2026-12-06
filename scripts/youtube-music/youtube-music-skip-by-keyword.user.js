@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Skip by Keyword
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.5
+// @version      1.6
 // @description  Skips tracks whose title, and optionally artist, contains a word from your list, such as live, remix or sped up
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -121,6 +121,7 @@
 #ytsk-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
 #ytsk-panel,#ytsk-panel *{box-sizing:border-box}
 #ytsk-panel{width:clamp(320px,88vw,420px);max-height:min(80dvh,560px);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:#212121;color:#fff;box-shadow:0 16px 40px rgba(0,0,0,.6);font-family:Roboto,Arial,sans-serif}
+#ytsk-panel:focus{outline:none}
 #ytsk-panel .ytp-head{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;padding:10px 12px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
 #ytsk-panel h2{margin:0;text-align:center;font-size:15px;font-weight:600}
 #ytsk-panel .ytp-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:8px 0 12px}
@@ -451,14 +452,14 @@
     const style = document.createElement('style'); style.id = 'ytsk-style'; style.textContent = BACKUP_CSS; document.head.append(style);
     const backdrop = document.createElement('div'); backdrop.id = 'ytsk-backdrop';
     backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) closeBackup(); });
-    const panel = document.createElement('div'); panel.id = 'ytsk-panel';
+    const panel = document.createElement('div'); panel.id = 'ytsk-panel'; panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', 'Backup');
     backdrop.append(panel); document.body.append(backdrop);
     lockPageScroll();
     document.addEventListener('keydown', onBackupKey, true);
     renderBackupPanel();
     if (!panel.contains(document.activeElement)) {
-      panel.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-head button')?.focus();
+      panel.focus({ preventScroll: true });
     }
   }
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.7
+// @version      1.8
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -152,6 +152,7 @@
 #ytmc-panel,#ytmc-panel *{box-sizing:border-box}
 #ytmc-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.68);overscroll-behavior:contain}
 #ytmc-panel{width:clamp(320px,88vw,420px);height:calc(100vh - 24px);height:min(76dvh,560px);overflow:auto;overscroll-behavior:contain;padding:0 0 10px;border-radius:14px;background:var(--ytmusic-background,#030303);color:var(--ytmusic-text-primary,#fff);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;scroll-padding-top:63px}
+#ytmc-panel:focus{outline:none}
 #ytmc-panel .ytmc-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 20px;background:var(--ytmusic-background,#030303);border-bottom:1px solid rgba(128,128,128,.35)}
 #ytmc-panel .ytmc-header.with-back{padding-left:8px}
 #ytmc-panel h2{flex:1;margin:0;padding:0;font-size:16px;font-weight:600;line-height:1.3}
@@ -500,8 +501,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     });
     panel.append(document.createElement('hr'), reset);
 
-    const first = panel.querySelector('button:not(.ytmc-close):not(.ytmc-back)');
-    (panel.querySelector('[aria-pressed="true"]') || first)?.focus();
+    panel.focus({ preventScroll: true });
   }
 
   function renderHub(panel) {
@@ -566,8 +566,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     });
     panel.append(document.createElement('hr'), reset);
 
-    const first = panel.querySelector('button:not(.ytmc-close)');
-    first?.focus();
+    panel.focus({ preventScroll: true });
   }
 
   function diagnosticsRows() {
@@ -1223,6 +1222,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 
     const panel = document.createElement('div');
     panel.id = 'ytmc-panel';
+    panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', 'YouTube Music: Custom Collection');
