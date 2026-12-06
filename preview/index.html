@@ -1351,16 +1351,12 @@
         </div>
         <div class="vf-toolbar">
           <div class="vf-group">
-            <button type="button" class="chip active" data-vf-source="standalone">Source: Standalone</button>
-            <button type="button" class="chip" data-vf-source="collection">Source: Collection</button>
-          </div>
-          <div class="vf-group">
             <button type="button" class="chip active" data-vf-vid="demoVF001" data-vf-title="Scenic Sunset Demo (Video A)">Video A (demoVF001)</button>
             <button type="button" class="chip" data-vf-vid="demoVF002" data-vf-title="Neon City Demo (Video B)">Video B (demoVF002)</button>
             <button type="button" class="chip" id="vf-toggle-ad">Simulate Ad (.ad-showing)</button>
           </div>
         </div>
-        <div id="movie_player" class="vf-mock-player" data-preview-vid="demoVF001" data-vf-source="standalone">
+        <div id="movie_player" class="vf-mock-player" data-preview-vid="demoVF001" data-vf-source="collection">
           <video id="vf-demo-video" muted playsinline></video>
           <div class="ytp-progress-bar" aria-hidden="true">
             <div class="ytp-progress-buf"></div>
@@ -1559,7 +1555,7 @@
         kind: 'Bundle',
         name: 'YouTube: Custom Collection',
         file: '../scripts/youtube/youtube-custom-collection.user.js',
-        desc: 'All six YouTube modules in one install with hub panel, JSON backup, and diagnostics.',
+        desc: 'All six YouTube modules in one install with hub panel, JSON backup, diagnostics, and reapply tools.',
       },
       {
         id: 'yt-dismiss-search',
@@ -1570,46 +1566,6 @@
         desc: 'Dismisses stuck search suggestion dropdowns after submitting a search, navigating to results, or clicking outside/pressing Escape.',
       },
       {
-        id: 'yt-general',
-        site: 'youtube',
-        kind: 'Standalone',
-        name: 'YouTube: General Custom',
-        file: '../scripts/youtube/youtube-general-custom.user.js',
-        desc: 'Custom video grid columns and Clean Share Link.',
-      },
-      {
-        id: 'yt-playback',
-        site: 'youtube',
-        kind: 'Standalone',
-        name: 'YouTube: Playback Custom',
-        file: '../scripts/youtube/youtube-playback-custom.user.js',
-        desc: 'Preferred resolution, playback defaults, autoplay control, auto-expand description, and bookmarks.',
-      },
-      {
-        id: 'yt-playlist',
-        site: 'youtube',
-        kind: 'Standalone',
-        name: 'YouTube: Playlist Tools',
-        file: '../scripts/youtube/youtube-playlist-tools.user.js',
-        desc: 'Watch Later, Normal Playlists, Liked Videos cleanup/filter/export/import, and Watch Page length.',
-      },
-      {
-        id: 'yt-quiet',
-        site: 'youtube',
-        kind: 'Standalone',
-        name: 'YouTube: Quiet Page',
-        file: '../scripts/youtube/youtube-quiet-page.user.js',
-        desc: 'Stops previews and paused prompts; hides Members-only, People Mentioned, feed, watch, and sidebar clutter.',
-      },
-      {
-        id: 'yt-shorts',
-        site: 'youtube',
-        kind: 'Standalone',
-        name: 'YouTube: Shorts Custom',
-        file: '../scripts/youtube/youtube-shorts-custom.user.js',
-        desc: 'Desktop layout presets, custom player bar, loop, auto-advance, speed/seek hotkeys, and Watch page redirect for Shorts.',
-      },
-      {
         id: 'yt-timer',
         site: 'youtube',
         kind: 'No-UI',
@@ -1618,52 +1574,12 @@
         desc: 'Batches page timers onto the next animation frame while a video plays to cut idle CPU.',
       },
       {
-        id: 'yt-video-filter',
-        site: 'youtube',
-        kind: 'Standalone',
-        name: 'YouTube: Video Filter',
-        file: '../scripts/youtube/youtube-video-filter.user.js',
-        desc: 'Real-time video visual filters (7 CSS + Gamma & Sharpness) with presets, global defaults, and per-video overrides.',
-      },
-      {
         id: 'ytm-collection',
         site: 'youtube-music',
         kind: 'Bundle',
         name: 'YouTube Music: Custom Collection',
         file: '../scripts/youtube-music/youtube-music-custom-collection.user.js',
-        desc: 'All four YouTube Music scripts in one install with per-feature settings, JSON backup, and diagnostics.',
-      },
-      {
-        id: 'ytm-paused',
-        site: 'youtube-music',
-        kind: 'Menu-only',
-        name: 'YouTube Music: Dismiss Paused Prompt',
-        file: '../scripts/youtube-music/youtube-music-dismiss-paused-prompt.user.js',
-        desc: 'Answers Yes to "Are you still listening?" / "Continue watching?" prompts and resumes playback.',
-      },
-      {
-        id: 'ytm-song',
-        site: 'youtube-music',
-        kind: 'Menu-only',
-        name: 'YouTube Music: Prefer Song',
-        file: '../scripts/youtube-music/youtube-music-prefer-song.user.js',
-        desc: 'Keeps playback on the Song version instead of the Music Video and hides the Song/Video toggle.',
-      },
-      {
-        id: 'ytm-quiet',
-        site: 'youtube-music',
-        kind: 'Menu-only',
-        name: 'YouTube Music: Quiet Page',
-        file: '../scripts/youtube-music/youtube-music-quiet-page.user.js',
-        desc: 'Hides Premium promo banners and Shorts shelves on YouTube Music.',
-      },
-      {
-        id: 'ytm-skip',
-        site: 'youtube-music',
-        kind: 'Standalone',
-        name: 'YouTube Music: Skip by Keyword',
-        file: '../scripts/youtube-music/youtube-music-skip-by-keyword.user.js',
-        desc: 'Skips tracks whose title (and optionally artist) contains a configured keyword, with JSON backup.',
+        desc: 'All four YouTube Music features in one install with per-feature settings, JSON backup, and diagnostics.',
       },
     ];
 
@@ -1687,74 +1603,27 @@
           ['04-yt-collection-backup-dark.png', 'Collection -> Backup -> Export'],
           ['04b-yt-collection-backup-import-dark.png', 'Collection -> Backup -> Import Preview'],
           ['05-yt-collection-diagnostics-dark.png', 'Collection -> Diagnostics'],
-        ],
-      },
-      {
-        site: 'youtube',
-        title: 'YouTube: General Custom',
-        items: [
-          ['06-yt-general-home-dark.png', 'General Custom Home'],
-          ['07-yt-general-grid-dark.png', 'General Custom -> Custom Grid'],
-          ['08-yt-shorts-home-dark.png', 'Shorts Custom -> Home'],
-          ['37-yt-shorts-layout-dark.png', 'Shorts Custom -> Layout'],
-          ['09-yt-general-share-dark.png', 'General Custom -> Share Link'],
-          ['35-yt-general-backup-dark.png', 'General Custom -> Backup'],
-        ],
-      },
-      {
-        site: 'youtube',
-        title: 'YouTube: Playback Custom',
-        items: [
-          ['10-yt-playback-home-dark.png', 'Playback Custom Home'],
-          ['11-yt-playback-video-dark.png', 'Playback Custom -> Video & Audio'],
-          ['12-yt-playback-autoplay-dark.png', 'Playback Custom -> Autoplay'],
-          ['13-yt-playback-watch-dark.png', 'Playback Custom -> Watch Page'],
-          ['14-yt-playback-bookmarks-dark.png', 'Playback Custom -> Video Bookmarks'],
-        ],
-      },
-      {
-        site: 'youtube',
-        title: 'YouTube: Playlist Tools',
-        items: [
-          ['15-yt-playlist-settings-dark.png', 'Playlist Tools Settings Home'],
-          ['16-yt-playlist-wl-dialog-dark.png', 'In-Page Dialog: Watch Later Tools (WL)'],
-          ['17-yt-playlist-normal-dialog-dark.png', 'In-Page Dialog: Normal Playlist Tools'],
-          ['18-yt-playlist-liked-dialog-dark.png', 'In-Page Dialog: Liked Videos Tools (LL)'],
-        ],
-      },
-      {
-        site: 'youtube',
-        title: 'YouTube: Quiet Page',
-        items: [
-          ['19-yt-quiet-home-dark.png', 'Quiet Page Home'],
-          ['20-yt-quiet-playback-dark.png', 'Quiet Page -> Playback'],
-          ['21-yt-quiet-feed-dark.png', 'Quiet Page -> Feed & Cards'],
-          ['22-yt-quiet-watch-dark.png', 'Quiet Page -> Watch & Channel'],
-          ['23-yt-quiet-sidebar-dark.png', 'Quiet Page -> Sidebar'],
-        ],
-      },
-      {
-        site: 'youtube',
-        title: 'YouTube: Video Filter',
-        items: [
-          ['32-yt-video-filter-popover-dark.png', 'Video Filter Player Popover (Live Preview)'],
-          ['33-yt-video-filter-settings-dark.png', 'Video Filter Settings Panel'],
-          ['34-yt-collection-video-filter-dark.png', 'Custom Collection -> Video Filter'],
+          ['06-yt-collection-shorts-layout-dark.png', 'Collection -> Shorts Custom -> Layout'],
+          ['07-yt-collection-shorts-bar-dark.png', 'Collection -> Shorts Custom -> Player Bar & Overlay'],
+          ['08-yt-collection-video-filter-dark.png', 'Collection -> Video Filter'],
+          ['09-yt-video-filter-popover-dark.png', 'Video Filter Player Popover (Live Preview)'],
+          ['10-yt-playlist-wl-dialog-dark.png', 'In-Page Dialog: Watch Later Tools (WL)'],
+          ['11-yt-playlist-normal-dialog-dark.png', 'In-Page Dialog: Normal Playlist Tools'],
+          ['12-yt-playlist-liked-dialog-dark.png', 'In-Page Dialog: Liked Videos Tools (LL)'],
         ],
       },
       {
         site: 'youtube-music',
         title: 'YouTube Music: Custom Collection',
         items: [
-          ['24-ytm-collection-hub-dark.png', 'Music Collection Hub (Dark)'],
-          ['25-ytm-collection-hub-light.png', 'Music Collection Hub (Light)'],
-          ['26-ytm-collection-song-dark.png', 'Music Collection -> Prefer Song'],
-          ['27-ytm-collection-quiet-dark.png', 'Music Collection -> Quiet Page'],
-          ['28-ytm-collection-paused-dark.png', 'Music Collection -> Dismiss Paused Prompt'],
-          ['29-ytm-collection-skip-dark.png', 'Music Collection -> Skip by Keyword'],
-          ['30-ytm-collection-backup-dark.png', 'Music Collection -> Backup'],
-          ['31-ytm-collection-diagnostics-dark.png', 'Music Collection -> Diagnostics'],
-          ['36-ytm-skip-backup-dark.png', 'Skip by Keyword -> Backup'],
+          ['20-ytm-collection-hub-dark.png', 'Music Collection Hub (Dark)'],
+          ['21-ytm-collection-hub-light.png', 'Music Collection Hub (Light)'],
+          ['22-ytm-collection-song-dark.png', 'Music Collection -> Prefer Song'],
+          ['23-ytm-collection-quiet-dark.png', 'Music Collection -> Quiet Page'],
+          ['24-ytm-collection-paused-dark.png', 'Music Collection -> Dismiss Paused Prompt'],
+          ['25-ytm-collection-skip-dark.png', 'Music Collection -> Skip by Keyword'],
+          ['26-ytm-collection-backup-dark.png', 'Music Collection -> Backup'],
+          ['27-ytm-collection-diagnostics-dark.png', 'Music Collection -> Diagnostics'],
         ],
       },
     ];
@@ -1834,17 +1703,7 @@
       }
     };
 
-    const STANDALONE_TOGGLE_KEYS = {
-      'yt-general': ['ytgc.on'],
-      'yt-playback': ['ytpc.on'],
-      'yt-playlist': ['ytpt.on'],
-      'yt-quiet': ['ytqp.on'],
-      'yt-video-filter': ['ytvf.on'],
-      'ytm-paused': ['ytmdp.on'],
-      'ytm-song': ['ytso.on'],
-      'ytm-quiet': ['ytq.promos', 'ytq.shorts'],
-      'ytm-skip': ['ytsk.on'],
-    };
+    const STANDALONE_TOGGLE_KEYS = {};
 
     // Render script cards
     for (const script of SCRIPTS) {
@@ -2158,7 +2017,7 @@
     }
 
     document.getElementById('pl-open-settings').addEventListener('click', () => {
-      runScriptMenu('yt-playlist', /^Settings$/);
+      runScriptMenu('yt-collection', /^Settings$/);
     });
 
     const plModalBackdrop = document.getElementById('pl-modal-backdrop');
@@ -2330,7 +2189,8 @@
       const prevUrl = location.pathname + location.search + location.hash;
       try {
         history.replaceState(null, '', `/playlist?list=${meta.listParam}`);
-        runScriptMenu('yt-playlist', meta.menuPattern);
+        document.dispatchEvent(new Event('yt-navigate-finish'));
+        runScriptMenu('yt-collection', meta.menuPattern);
         status.textContent = `Opened live ${meta.label} Tools dialog (/playlist?list=${meta.listParam}).`;
       } finally {
         history.replaceState(null, '', prevUrl);
