@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.8
+// @version      2.0
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -209,6 +209,12 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 #ytmc-panel .ytmc-bk-ta:disabled{opacity:.45;cursor:not-allowed}
 #ytmc-panel .ytmc-bk-hint{margin:0;font-size:12px;color:var(--ytmusic-text-secondary,#aaa)}
 #ytmc-panel .ytmc-bk-err{margin:0;font-size:12px;color:#ff6b6b}
+#ytmc-panel .ytmc-title-group{flex:1;min-width:0;display:flex;flex-direction:column}
+#ytmc-panel .ytmc-crumb{font-size:11px;line-height:1.2;color:var(--ytmusic-text-secondary,#aaa);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytmc-panel .ytmc-bk-fallback{display:flex;flex-direction:column;gap:4px}
+#ytmc-panel .ytmc-bk-fallback[hidden]{display:none}
+#ytmc-panel .ytmc-bk-fallback label{font-size:12px;color:var(--ytmusic-text-secondary,#aaa)}
+#ytmc-panel .ytmc-bk-fallback textarea{width:100%;height:92px;margin:0;padding:8px 10px;box-sizing:border-box}
 @media (prefers-reduced-motion:reduce){#ytmc-panel .ytmc-switch,#ytmc-panel .ytmc-switch::after{transition:none}}
 `;
 
@@ -370,7 +376,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     return button;
   }
 
-  function panelHeader(titleText, onBack) {
+  function panelHeader(titleText, onBack, crumbText) {
     const bar = document.createElement('div');
     bar.className = onBack ? 'ytmc-header with-back' : 'ytmc-header';
     if (onBack) {
@@ -384,13 +390,23 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     }
     const title = document.createElement('h2');
     title.textContent = titleText;
+    let titleSlot = title;
+    if (crumbText) {
+      const group = document.createElement('div');
+      group.className = 'ytmc-title-group';
+      const crumb = document.createElement('span');
+      crumb.className = 'ytmc-crumb';
+      crumb.textContent = crumbText;
+      group.append(crumb, title);
+      titleSlot = group;
+    }
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'ytmc-close';
     close.setAttribute('aria-label', 'Close');
     close.textContent = '\u00d7';
     close.addEventListener('click', closePanel);
-    bar.append(title, close);
+    bar.append(titleSlot, close);
     return bar;
   }
 
@@ -623,13 +639,6 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
   }
 
   const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
-  const STANDALONE_IMPORTS = {
-    'youtube-music-skip-by-keyword': {
-      label: 'Skip by Keyword',
-      keys: new Set(['skipOn', 'skipWords', 'skipArtist']),
-      mapKey: (k) => (k === 'on' ? 'skipOn' : k === 'words' ? 'skipWords' : k === 'artist' ? 'skipArtist' : k),
-    },
-  };
 
   function downloadJsonFile(filename, content) {
     const blob = new Blob([content], { type: 'application/json' });
@@ -680,27 +689,23 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       return { error: 'That JSON has no settings object.' };
     }
     const src = typeof data.script === 'string' ? data.script.trim() : '';
-    let cross = null;
     if (src && src !== 'youtube-music-custom-collection') {
-      cross = STANDALONE_IMPORTS[src] || null;
-      if (!cross) return { error: `This export belongs to "${src}".` };
+      return { error: `This export belongs to "${src}".` };
     }
-    const allowedKeys = cross ? cross.keys : null;
     const valid = [];
     const skipped = [];
     const presentKeys = new Set();
-    for (const [rawKey, value] of Object.entries(settings)) {
-      const key = cross ? cross.mapKey(rawKey) : rawKey;
+    for (const [key, value] of Object.entries(settings)) {
       presentKeys.add(key);
       // Keys and values outside the current features are ignored, not trusted
-      if ((!allowedKeys || allowedKeys.has(key)) && validValue(key, value)) {
+      if (validValue(key, value)) {
         const normalized = rowOf(key)?.type === 'words' ? cleanWords(value) : value;
         valid.push([key, normalized]);
       } else {
-        skipped.push(rawKey);
+        skipped.push(key);
       }
     }
-    return { valid, skipped, cross, presentKeys, replaceKeys: allowedKeys || settingKeys() };
+    return { valid, skipped, cross: null, presentKeys, replaceKeys: settingKeys() };
   }
 
   function importSettings(text) {
@@ -788,7 +793,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     if (typeof GM_deleteValue === 'function') {
       for (const g of groups) {
         for (const key of g.keys) {
-          if (parsed.cross && BACKUP_LIBRARY_KEYS.has(key) && !parsed.presentKeys?.has(key)) continue;
+          if (BACKUP_LIBRARY_KEYS.has(key) && !parsed.presentKeys?.has(key)) continue;
           GM_deleteValue(`${PREFIX}${key}`);
         }
       }
@@ -865,7 +870,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     panel.textContent = '';
 
     if (panelState && panelState.sub === 'export') {
-      const bar = panelHeader('Export', () => { panelState.sub = null; render(); });
+      const bar = panelHeader('Export', () => { panelState.sub = null; render(); }, 'YouTube Music \u203a Backup');
       panel.append(bar);
       panel.setAttribute('aria-label', 'Export');
 
@@ -919,12 +924,29 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       status.className = 'ytmc-status';
       status.setAttribute('role', 'status');
 
+      const fbWrap = document.createElement('div');
+      fbWrap.className = 'ytmc-bk-fallback';
+      fbWrap.hidden = true;
+      const fbLab = document.createElement('label');
+      fbLab.htmlFor = 'ytmc-export-fallback';
+      fbLab.textContent = 'Select and copy backup';
+      const fbBox = document.createElement('textarea');
+      fbBox.id = 'ytmc-export-fallback';
+      fbBox.readOnly = true;
+      fbWrap.append(fbLab, fbBox);
+
+      const hideFallback = () => {
+        fbWrap.hidden = true;
+        fbBox.value = '';
+      };
+
       const syncExport = () => {
         toggleAll.textContent = selected.size === groups.length ? 'Deselect all' : 'Select all';
         const empty = selected.size === 0;
         copyBtn.disabled = empty;
         dlBtn.disabled = empty;
         dlBtn.textContent = fmtSel.value === 'txt' ? 'Download .txt' : 'Download .json';
+        hideFallback();
       };
 
       const listEl = renderChecklist(groups, selected, syncExport, 'ytmc-exp');
@@ -940,13 +962,19 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       let copyTimer = 0;
       copyBtn.addEventListener('click', async () => {
         clearTimeout(copyTimer);
+        const payload = exportSelected(selected, fmtSel.value);
         try {
-          await navigator.clipboard.writeText(exportSelected(selected, fmtSel.value));
+          await navigator.clipboard.writeText(payload);
+          hideFallback();
           copyBtn.textContent = 'Copied';
           status.textContent = '';
           copyTimer = setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
         } catch {
-          status.textContent = 'Clipboard blocked. Use Download instead.';
+          status.textContent = 'Clipboard blocked. Select and copy below, or use Download.';
+          fbBox.value = payload;
+          fbWrap.hidden = false;
+          fbBox.focus();
+          fbBox.select();
         }
       });
 
@@ -969,7 +997,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
         dlTimer = setTimeout(() => { if (dlBtn.isConnected) syncExport(); }, 1500);
       });
 
-      card.append(fmtField, head, listEl, actions);
+      card.append(fmtField, head, listEl, actions, fbWrap);
       panel.append(card, status);
       syncExport();
       fmtSel.focus();
@@ -977,7 +1005,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     }
 
     if (panelState && panelState.sub === 'import') {
-      const bar = panelHeader('Import', () => { panelState.sub = null; render(); });
+      const bar = panelHeader('Import', () => { panelState.sub = null; render(); }, 'YouTube Music \u203a Backup');
       panel.append(bar);
       panel.setAttribute('aria-label', 'Import');
 

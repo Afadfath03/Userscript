@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      6.1
+// @version      7.0
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -537,6 +537,7 @@
                 ['txt', 'Plain URLs (.txt)'],
               ],
             },
+            { key: 'playlistWatchedThreshold', label: 'Watched threshold (%)', type: 'number', min: 10, max: 100, def: 80 },
             { key: 'playlistResolveTitles', label: 'Resolve unavailable titles', type: 'toggle', def: false },
             { key: 'playlistImportSkipExisting', label: 'Skip existing on import', type: 'toggle', def: true },
           ],
@@ -760,6 +761,9 @@
             const sp = `${get('shortsSpeed', 1)}x`;
             if (get('shortsLoop', true) === true) return `Loop, ${sp}`;
             if (get('shortsAutoAdvance', false) === true) return `Auto-next (${get('shortsAutoAdvanceDelay', 3)}s), ${sp}`;
+            if (get('shortsSpeed', 1) === 1 && get('shortsSeekHotkeys', true) === true) {
+              return `Stop at end, Seek (${get('shortsSeekStep', 5)}s)`;
+            }
             return `Stop at end, ${sp}`;
           },
         },
@@ -799,7 +803,7 @@
     return null;
   };
 
-  // Maps legacy per-feature checks onto the 4 consolidated modules + sub-toggles
+  // Maps legacy per-feature checks onto the 6 consolidated modules + sub-toggles
   const moduleOn = (id) => {
     const feature = featureById(id);
     return get(`${id}On`, feature ? feature.def : true) === true;
@@ -1033,6 +1037,33 @@ html:not([dark]) #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#137333
 #ytc-panel .ytc-ra-btn:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
 #ytc-panel .ytc-ra-btn:active{background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.22))}
 #ytc-panel .ytc-ra-btn.is-primary{min-width:120px;border:0;background:var(--yt-spec-call-to-action,#3ea6ff);color:var(--yt-spec-text-primary-inverse,#0f0f0f)}
+#ytc-panel .ytc-bk-fallback{display:flex;flex-direction:column;gap:4px}
+#ytc-panel .ytc-bk-fallback[hidden]{display:none}
+#ytc-panel .ytc-bk-fallback label{font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bk-fallback textarea{width:100%;height:92px;margin:0;padding:8px 10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.35));border-radius:8px;background:var(--yt-spec-base-background,#121212);color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;box-sizing:border-box}
+#ytc-panel .ytc-sh-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:8px 20px;box-sizing:border-box}
+#ytc-panel .ytc-sh-row.is-disabled{opacity:.42;pointer-events:none;user-select:none}
+#ytc-panel .ytc-sh-row>label{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35;cursor:pointer}
+#ytc-panel .ytc-sh-tlabel{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+#ytc-panel .ytc-sh-sub{display:block;font-size:11.5px;line-height:1.35;min-height:16px;color:var(--yt-spec-text-secondary,#aaa)}
+html:not([dark]) #ytc-panel .ytc-sh-sub{color:#606060}
+#ytc-panel .ytc-sh-select{flex:0 0 auto;max-width:168px;min-height:34px;padding:5px 8px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-base-background,#181818);color:inherit;font:inherit;font-size:12.5px;cursor:pointer;color-scheme:light dark}
+#ytc-panel .ytc-sh-select.is-uniform{width:152px}
+html:not([dark]) #ytc-panel .ytc-sh-select{background:#fff;color:#0f0f0f}
+#ytc-panel .ytc-sh-select:focus-visible{outline:2px solid #065fd4;outline-offset:-1px}
+html[dark] #ytc-panel .ytc-sh-select:focus-visible{outline-color:#3ea6ff}
+#ytc-panel .ytc-preview-box{margin:6px 20px 10px;height:98px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));background:rgba(128,128,128,.08);display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;position:relative;overflow:hidden}
+#ytc-panel .ytc-pv-panel{width:54px;height:78px;border-radius:6px;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.3);display:flex;flex-direction:column;gap:4px;padding:6px 5px;font-size:9px;color:var(--yt-spec-text-secondary,#aaa)}
+#ytc-panel .ytc-pv-line{height:4px;border-radius:2px;background:rgba(128,128,128,.45)}
+#ytc-panel .ytc-pv-video{width:52px;height:82px;border-radius:7px;background:#111;border:1px solid rgba(255,255,255,.18);position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;flex-shrink:0}
+#ytc-panel .ytc-pv-video.is-ambient{box-shadow:0 0 14px rgba(62,166,255,.45)}
+#ytc-panel .ytc-pv-meta{height:10px;margin:0 4px 5px;border-radius:2px;background:rgba(255,255,255,.32)}
+#ytc-panel .ytc-pv-acts{display:flex;flex-direction:column;gap:3px;align-items:center}
+#ytc-panel .ytc-pv-dot{width:8px;height:8px;border-radius:50%;background:rgba(128,128,128,.55)}
+#ytc-panel .ytc-pv-dot.is-accent{background:#3ea6ff}
+#ytc-panel .ytc-pv-bar{position:absolute;left:3px;right:3px;height:3px;border-radius:2px;background:#ff0033}
+#ytc-panel .ytc-pv-pill{position:absolute;padding:1px 4px;border-radius:4px;background:rgba(15,15,15,.85);color:#fff;font-size:8px;line-height:1.2;white-space:nowrap}
+#ytc-panel .ytc-pv-wb{position:absolute;left:0;right:0;bottom:0;height:14px;background:rgba(15,15,15,.85);border-top:2px solid #ff0033;display:flex;align-items:center;justify-content:space-between;padding:0 3px;font-size:7px;color:#fff}
 #ytc-panel .ytc-ra-btn.is-primary:hover{opacity:.92}
 #ytc-panel .ytc-ra-btn.is-primary:active{opacity:.82}
 @media (prefers-reduced-motion:reduce){#ytc-panel .ytc-switch,#ytc-panel .ytc-switch::after{transition:none}}
@@ -1666,6 +1697,286 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           panel.append(document.createElement('hr'), clearAll);
         }
         return;
+      }
+
+      if (feature.id === 'shorts') {
+        const shToggle = (label, pressed, onClick, opts = {}) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('aria-pressed', String(pressed));
+          if (opts.disabled) {
+            btn.disabled = true;
+            btn.classList.add('is-disabled');
+          }
+          const wrap = document.createElement('span');
+          wrap.className = 'ytc-sh-tlabel';
+          const main = document.createElement('span');
+          main.textContent = label;
+          wrap.append(main);
+          if (opts.sub !== undefined) {
+            const subEl = document.createElement('span');
+            subEl.className = 'ytc-sh-sub';
+            subEl.textContent = opts.sub;
+            wrap.append(subEl);
+          }
+          const sw = document.createElement('span');
+          sw.className = 'ytc-switch';
+          sw.setAttribute('aria-hidden', 'true');
+          btn.append(wrap, sw);
+          btn.addEventListener('click', onClick);
+          return btn;
+        };
+        const shSelect = (id, label, value, options, onChange, opts = {}) => {
+          const row = document.createElement('div');
+          row.className = `ytc-sh-row${opts.disabled ? ' is-disabled' : ''}`;
+          if (opts.disabled) row.setAttribute('inert', '');
+          const lab = document.createElement('label');
+          lab.htmlFor = id;
+          const main = document.createElement('span');
+          main.textContent = label;
+          lab.append(main);
+          if (opts.sub !== undefined) {
+            const subEl = document.createElement('span');
+            subEl.className = 'ytc-sh-sub';
+            subEl.textContent = opts.sub;
+            lab.append(subEl);
+          }
+          const sel = document.createElement('select');
+          sel.id = id;
+          sel.className = `ytc-sh-select${opts.uniform ? ' is-uniform' : ''}`;
+          if (opts.disabled) sel.disabled = true;
+          for (const [v, text] of options) {
+            const o = document.createElement('option');
+            o.value = String(v);
+            o.textContent = text;
+            if (v === value) o.selected = true;
+            sel.append(o);
+          }
+          sel.addEventListener('change', () => {
+            const hit = options.find(([v]) => String(v) === sel.value);
+            if (hit) onChange(hit[0]);
+          });
+          row.append(lab, sel);
+          return row;
+        };
+        const shSec = (text) => {
+          const p = document.createElement('p');
+          p.className = 'ytc-section';
+          p.textContent = text;
+          return p;
+        };
+        const buildShortsLayoutPreview = () => {
+          const box = document.createElement('div');
+          box.className = 'ytc-preview-box';
+          box.setAttribute('aria-hidden', 'true');
+          const layout = get('shortsLayout', 'off');
+          const hideMeta = get('shortsHideVideoMeta', false) === true;
+          const noAmbient = get('shortsNoAmbient', false) === true;
+          const navBeside = get('shortsNavBesideVideo', false) === true;
+          const descBtn = get('shortsDescBtn', false) === true;
+          const makeP = (title) => {
+            const p = document.createElement('div');
+            p.className = 'ytc-pv-panel';
+            const t = document.createElement('span');
+            t.textContent = title;
+            const l1 = document.createElement('span'); l1.className = 'ytc-pv-line';
+            const l2 = document.createElement('span'); l2.className = 'ytc-pv-line'; l2.style.width = '75%';
+            p.append(t, l1, l2);
+            return p;
+          };
+          if (layout === 'three-col') box.append(makeP('Desc'));
+          const vid = document.createElement('div');
+          vid.className = `ytc-pv-video${noAmbient ? '' : ' is-ambient'}`;
+          if (!hideMeta) {
+            const m = document.createElement('div');
+            m.className = 'ytc-pv-meta';
+            vid.append(m);
+          }
+          box.append(vid);
+          const acts = document.createElement('div');
+          acts.className = 'ytc-pv-acts';
+          if (navBeside) {
+            const u = document.createElement('span'); u.className = 'ytc-pv-dot is-accent';
+            const d = document.createElement('span'); d.className = 'ytc-pv-dot is-accent';
+            acts.append(u, d);
+          }
+          for (let i = 0; i < 3; i++) {
+            const dot = document.createElement('span');
+            dot.className = `ytc-pv-dot${(i === 1 && (descBtn || layout === 'comments' || layout === 'three-col')) ? ' is-accent' : ''}`;
+            acts.append(dot);
+          }
+          box.append(acts);
+          if (layout === 'description') box.append(makeP('Desc'));
+          if (layout === 'comments' || layout === 'three-col') box.append(makeP('Comm'));
+          return box;
+        };
+        const buildShortsControlsPreview = () => {
+          const box = document.createElement('div');
+          box.className = 'ytc-preview-box';
+          box.setAttribute('aria-hidden', 'true');
+          const styleMode = get('shortsControlsStyle', 'floating');
+          const progPos = get('shortsProgressPos', 'bottom');
+          const ovPos = get('shortsOverlayPos', 'top-right');
+          const showTime = get('shortsTimestamp', true) === true;
+          const showSpeed = get('shortsSpeedBadge', true) === true;
+          const showLoop = get('shortsLoopBtn', true) === true;
+          const vid = document.createElement('div');
+          vid.className = 'ytc-pv-video';
+          vid.style.width = '112px';
+          if (styleMode === 'watch-bar') {
+            const wb = document.createElement('div');
+            wb.className = 'ytc-pv-wb';
+            const left = document.createElement('span');
+            left.textContent = showTime ? '\u25b6 0:12' : '\u25b6';
+            const right = document.createElement('span');
+            right.textContent = [showSpeed ? '1x' : '', showLoop ? '\u21bb' : ''].filter(Boolean).join(' ');
+            wb.append(left, right);
+            vid.append(wb);
+          } else {
+            const segs = [showTime ? '0:12' : '', showSpeed ? '1x' : '', showLoop ? '\u21bb' : ''].filter(Boolean);
+            if (segs.length) {
+              const pill = document.createElement('span');
+              pill.className = 'ytc-pv-pill';
+              pill.textContent = segs.join(' | ');
+              if (ovPos.startsWith('top')) pill.style.top = '10px';
+              else pill.style.bottom = '14px';
+              if (ovPos.endsWith('right')) pill.style.right = '4px';
+              else if (ovPos.endsWith('left')) pill.style.left = '4px';
+              else { pill.style.left = '50%'; pill.style.transform = 'translateX(-50%)'; }
+              vid.append(pill);
+            }
+            if (progPos !== 'hidden') {
+              const bar = document.createElement('span');
+              bar.className = 'ytc-pv-bar';
+              if (progPos === 'top') bar.style.top = '2px';
+              else if (progPos === 'below') { bar.style.bottom = '-6px'; vid.style.overflow = 'visible'; }
+              else bar.style.bottom = '3px';
+              vid.append(bar);
+            }
+          }
+          box.append(vid);
+          return box;
+        };
+
+        if (sub.id === 'shorts-watch') {
+          const toWatch = get('shortsToWatch', false) === true;
+          panel.append(
+            shToggle('Open Shorts in Watch Page', toWatch, () => {
+              put('shortsToWatch', !toWatch); notifyChange(); render();
+            }, { sub: 'Redirects all Shorts to /watch and pauses all Shorts player settings.' }),
+            shToggle('Quick "Open in Watch" button', get('shortsWatchBtn', true) === true, () => {
+              put('shortsWatchBtn', !(get('shortsWatchBtn', true) === true)); notifyChange(); render();
+            }, { disabled: toWatch })
+          );
+          return;
+        }
+        if (sub.id === 'shorts-layout') {
+          const curLayout = get('shortsLayout', 'off');
+          const layoutSubs = {
+            off: 'Keeps YouTube Shorts default layout.',
+            video: 'Starts with side panels closed on /shorts/.',
+            description: 'Starts with Description open on the right.',
+            comments: 'Starts with Comments open on the right.',
+            'three-col': 'Description left, Video center, Comments right (>= 1280px).',
+          };
+          panel.append(
+            shSelect('ytc-sh-layout-sel', 'Shorts layout', curLayout, SHORTS_LAYOUTS, (v) => {
+              put('shortsLayout', v); notifyChange(); render();
+            }, { sub: layoutSubs[curLayout] || layoutSubs.off }),
+            shSec('Player & Action Bar'),
+            shToggle('Show Description button in action bar', get('shortsDescBtn', false) === true, () => {
+              put('shortsDescBtn', !(get('shortsDescBtn', false) === true)); notifyChange(); render();
+            }, { sub: curLayout === 'three-col' ? 'Locked active in 3-Column layout.' : 'Shows Desc and Comments side by side.' }),
+            shToggle('Replace comment count with "Comment"', get('shortsCommentLabel', false) === true, () => {
+              put('shortsCommentLabel', !(get('shortsCommentLabel', false) === true)); notifyChange(); render();
+            }),
+            shToggle('Hide video info overlay', get('shortsHideVideoMeta', false) === true, () => {
+              put('shortsHideVideoMeta', !(get('shortsHideVideoMeta', false) === true)); notifyChange(); render();
+            }, { sub: 'Hide channel & title shown at the bottom of the video.' }),
+            shToggle('Disable Ambient mode', get('shortsNoAmbient', false) === true, () => {
+              put('shortsNoAmbient', !(get('shortsNoAmbient', false) === true)); notifyChange(); render();
+            }, { sub: 'Remove colored glow behind the Shorts player.' }),
+            shToggle('Move Next/Prev buttons beside video', get('shortsNavBesideVideo', false) === true, () => {
+              put('shortsNavBesideVideo', !(get('shortsNavBesideVideo', false) === true)); notifyChange(); render();
+            }),
+            shSec('Preview below'),
+            buildShortsLayoutPreview()
+          );
+          return;
+        }
+        if (sub.id === 'shorts-controls') {
+          const styleMode = get('shortsControlsStyle', 'floating');
+          const showTime = get('shortsTimestamp', true) === true;
+          const showSpeed = get('shortsSpeedBadge', true) === true;
+          const showLoop = get('shortsLoopBtn', true) === true;
+          const isWatchBar = styleMode === 'watch-bar';
+          const overlayDisabled = isWatchBar || (!showTime && !showSpeed && !showLoop);
+          panel.append(
+            shSec('Visible Elements'),
+            shToggle('Show timestamp (current / duration)', showTime, () => {
+              put('shortsTimestamp', !showTime); notifyChange(); render();
+            }),
+            shToggle('Show speed badge', showSpeed, () => {
+              put('shortsSpeedBadge', !showSpeed); notifyChange(); render();
+            }),
+            shToggle('Show loop button', showLoop, () => {
+              put('shortsLoopBtn', !showLoop); notifyChange(); render();
+            }, { sub: 'Synced with YouTube loop (priority over Auto-Advance).' }),
+            shSec('Style & Position'),
+            shSelect('ytc-sh-style-sel', 'Controls style', styleMode, SHORTS_CONTROLS_STYLES, (v) => {
+              put('shortsControlsStyle', v); notifyChange(); render();
+            }, { uniform: true, sub: isWatchBar ? 'Docks a Watch-style control bar at the bottom.' : 'Compact translucent pill over the video.' }),
+            shSelect('ytc-sh-prog-sel', 'Progress bar position', get('shortsProgressPos', 'bottom'), SHORTS_PROGRESS_POS, (v) => {
+              put('shortsProgressPos', v); notifyChange(); render();
+            }, { uniform: true, disabled: isWatchBar }),
+            shSelect('ytc-sh-ov-sel', 'Overlay pill position', get('shortsOverlayPos', 'top-right'), SHORTS_OVERLAY_POS, (v) => {
+              put('shortsOverlayPos', v); notifyChange(); render();
+            }, { uniform: true, disabled: overlayDisabled }),
+            shSec('Preview below'),
+            buildShortsControlsPreview()
+          );
+          return;
+        }
+        if (sub.id === 'shorts-playback') {
+          const loopOn = get('shortsLoop', true) === true;
+          const autoOn = get('shortsAutoAdvance', false) === true;
+          const pauseComm = get('shortsPauseAdvanceComments', true) === true;
+          const seekOn = get('shortsSeekHotkeys', true) === true;
+          const autoSub = !autoOn
+            ? 'Advance automatically when a Short ends.'
+            : loopOn
+              ? 'Paused while Loop is ON (Loop takes priority).'
+              : 'Active when Loop is OFF.';
+          panel.append(
+            shSec('Loop & Auto-Advance'),
+            shToggle('Loop Short', loopOn, () => {
+              put('shortsLoop', !loopOn); notifyChange(); render();
+            }, { sub: 'Priority over Auto-Advance; when both off, video stops at end.' }),
+            shToggle('Auto-advance to next Short', autoOn, () => {
+              put('shortsAutoAdvance', !autoOn); notifyChange(); render();
+            }, { sub: autoSub }),
+            shSelect('ytc-sh-delay-sel', 'Auto-advance delay', get('shortsAutoAdvanceDelay', 3), SHORTS_ADVANCE_DELAYS, (v) => {
+              put('shortsAutoAdvanceDelay', v); notifyChange(); render();
+            }, { disabled: !autoOn }),
+            shToggle('Pause while comments open', pauseComm, () => {
+              put('shortsPauseAdvanceComments', !pauseComm); notifyChange(); render();
+            }, { disabled: !autoOn, sub: 'Includes Video + Comments and 3-Column layouts; turn off to override.' }),
+            shSec('Speed & Seek'),
+            shSelect('ytc-sh-speed-sel', 'Default Shorts speed', get('shortsSpeed', 1), SHORTS_SPEEDS, (v) => {
+              put('shortsSpeed', v); notifyChange(); render();
+            }),
+            shToggle('Enable speed hotkeys (< / >)', get('shortsSpeedHotkeys', true) === true, () => {
+              put('shortsSpeedHotkeys', !(get('shortsSpeedHotkeys', true) === true)); notifyChange(); render();
+            }),
+            shToggle('Enable seek hotkeys (Left/Right, 0-9)', seekOn, () => {
+              put('shortsSeekHotkeys', !seekOn); notifyChange(); render();
+            }),
+            shSelect('ytc-sh-seek-sel', 'Arrow key seek step', get('shortsSeekStep', 5), SHORTS_SEEK_STEPS, (v) => {
+              put('shortsSeekStep', v); notifyChange(); render();
+            }, { disabled: !seekOn })
+          );
+          return;
+        }
       }
 
       let group = null;
@@ -3007,7 +3318,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
               const retryTarget = Math.max(targetTime, Number(nowTime.toFixed(2)));
               hardReloadStream(p, v, id, retryTarget, false);
               document.dispatchEvent(new CustomEvent('ytc-buffer-recovered'));
-              showBufferFloat('Stream reloaded', `${formatBufClock(retryTarget)} \u00b7 ${reason}`);
+              showBufferFloat('Stream reloaded', formatBufDetail(p, v, formatBufClock(retryTarget), reason));
             }
           }, 2500);
         }
@@ -3026,8 +3337,22 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       document.dispatchEvent(new CustomEvent('ytc-buffer-recovered'));
 
       const ts = formatBufClock(targetTime);
-      showBufferFloat(usedHard ? 'Stream reloaded' : 'Stream refreshed', `${ts} \u00b7 ${reason}`);
+      showBufferFloat(usedHard ? 'Stream reloaded' : 'Stream refreshed', formatBufDetail(el, video, ts, reason));
       return true;
+    }
+
+    function formatBufDetail(playerEl, videoEl, ts, reason) {
+      const parts = [];
+      try {
+        const q =
+          (typeof playerEl?.getPlaybackQualityLabel === 'function' && playerEl.getPlaybackQualityLabel()) ||
+          (typeof playerEl?.getPlaybackQuality === 'function' && playerEl.getPlaybackQuality()) ||
+          '';
+        if (q && q !== 'unknown' && q !== 'auto') parts.push(String(q));
+      } catch (_) {}
+      const rate = Number(videoEl?.playbackRate);
+      if (Number.isFinite(rate) && rate > 0) parts.push(`${Number(rate.toFixed(2))}x`);
+      return parts.length ? `${ts} \u00b7 ${reason} \u00b7 ${parts.join(', ')}` : `${ts} \u00b7 ${reason}`;
     }
 
     function startStallTimer() {
@@ -3618,65 +3943,6 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
   }
 
   const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
-  const STANDALONE_IMPORTS = {
-    'youtube-general-custom': {
-      moduleId: 'general',
-      label: 'General Custom',
-      mapKey: (k) => (k === 'on' ? 'generalOn' : k === 'cleanAddress' ? 'shareAddress' : k),
-    },
-    'youtube-playback-custom': {
-      moduleId: 'playback',
-      label: 'Playback Custom',
-      mapKey: (k) => (k === 'on' ? 'playbackOn' : k === 'marks' ? 'bookmarks' : k === 'markMeta' ? 'bookmarkMeta' : k),
-    },
-    'youtube-playlist-tools': {
-      moduleId: 'playlistTools',
-      label: 'Playlist Tools',
-      mapKey: (k) => {
-        const table = {
-          'ytpt.on': 'playlistToolsOn',
-          'ytpt.wlOn': 'wlOn',
-          'ytpt.normalOn': 'normalOn',
-          'ytpt.likedOn': 'likedOn',
-          'ytpt.playlistLength': 'playlistLength',
-          'ytpt.clearMode': 'playlistClearMode',
-          'ytpt.watchedThreshold': 'playlistWatchedThreshold',
-          'ytpt.showFilterBar': 'playlistShowFilterBar',
-          'ytpt.showDuration': 'playlistShowDuration',
-          'ytpt.exportScope': 'playlistExportScope',
-          'ytpt.exportFormat': 'playlistExportFormat',
-          'ytpt.resolveTitles': 'playlistResolveTitles',
-          'ytpt.importSkipExisting': 'playlistImportSkipExisting',
-          'ytlt.clearMode': 'likedClearMode',
-          'ytlt.watchedThreshold': 'likedWatchedThreshold',
-          'ytlt.exportFormat': 'likedExportFormat',
-          'ytlt.resolveTitles': 'likedResolveTitles',
-          'ytlt.showDuration': 'likedShowDuration',
-          'ytlt.showFilterBar': 'likedShowFilterBar',
-        };
-        return table[k] || k;
-      },
-    },
-    'youtube-quiet-page': {
-      moduleId: 'quiet',
-      label: 'Quiet Page',
-      mapKey: (k) => {
-        if (k === 'on') return 'quietOn';
-        if (k === 'answer') return 'answer';
-        return k ? `quiet${k[0].toUpperCase()}${k.slice(1)}` : k;
-      },
-    },
-    'youtube-shorts-custom': {
-      moduleId: 'shorts',
-      label: 'Shorts Custom',
-      mapKey: (k) => (k === 'on' ? 'shortsOn' : k),
-    },
-    'youtube-video-filter': {
-      moduleId: 'videoFilter',
-      label: 'Video Filter',
-      mapKey: (k) => (k === 'on' ? 'videoFilterOn' : k === 'global' ? 'vfGlobal' : k === 'videos' ? 'vfVideos' : k),
-    },
-  };
 
   function moduleKeysFor(moduleId) {
     const keys = new Set([`${moduleId}On`]);
@@ -3743,23 +4009,19 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       return { error: 'That JSON has no settings object.' };
     }
     const src = typeof data.script === 'string' ? data.script.trim() : '';
-    let cross = null;
     if (src && src !== 'youtube-custom-collection') {
-      cross = STANDALONE_IMPORTS[src] || null;
-      if (!cross) return { error: `This export belongs to "${src}".` };
+      return { error: `This export belongs to "${src}".` };
     }
-    const allowedKeys = cross ? moduleKeysFor(cross.moduleId) : null;
     const valid = [];
     const skipped = [];
     const presentKeys = new Set();
-    for (const [rawKey, value] of Object.entries(settings)) {
-      const key = cross ? cross.mapKey(rawKey) : rawKey;
+    for (const [key, value] of Object.entries(settings)) {
       presentKeys.add(key);
       // Keys and values outside the current features are ignored, not trusted
-      if ((!allowedKeys || allowedKeys.has(key)) && validValue(key, value)) valid.push([key, value]);
-      else skipped.push(rawKey);
+      if (validValue(key, value)) valid.push([key, value]);
+      else skipped.push(key);
     }
-    return { valid, skipped, cross, presentKeys, replaceKeys: allowedKeys || settingKeys() };
+    return { valid, skipped, cross: null, presentKeys, replaceKeys: settingKeys() };
   }
 
   function importSettings(text) {
@@ -3854,7 +4116,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     if (typeof GM_deleteValue === 'function') {
       for (const g of groups) {
         for (const key of g.keys) {
-          if (parsed.cross && BACKUP_LIBRARY_KEYS.has(key) && !parsed.presentKeys?.has(key)) continue;
+          if (BACKUP_LIBRARY_KEYS.has(key) && !parsed.presentKeys?.has(key)) continue;
           GM_deleteValue(`ytc.${key}`);
         }
       }
@@ -3993,6 +4255,22 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       status.className = 'ytc-status';
       status.setAttribute('role', 'status');
 
+      const fbWrap = document.createElement('div');
+      fbWrap.className = 'ytc-bk-fallback';
+      fbWrap.hidden = true;
+      const fbLab = document.createElement('label');
+      fbLab.htmlFor = 'ytc-export-fallback';
+      fbLab.textContent = 'Select and copy backup';
+      const fbBox = document.createElement('textarea');
+      fbBox.id = 'ytc-export-fallback';
+      fbBox.readOnly = true;
+      fbWrap.append(fbLab, fbBox);
+
+      const hideFallback = () => {
+        fbWrap.hidden = true;
+        fbBox.value = '';
+      };
+
       const syncExport = () => {
         const allChecked = selected.size === groups.length;
         toggleAll.textContent = allChecked ? 'Deselect all' : 'Select all';
@@ -4000,6 +4278,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         copyBtn.disabled = empty;
         dlBtn.disabled = empty;
         dlBtn.textContent = fmtSel.value === 'txt' ? 'Download .txt' : 'Download .json';
+        hideFallback();
       };
 
       const listEl = renderChecklist(groups, selected, syncExport, 'ytc-exp');
@@ -4020,11 +4299,16 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         const content = exportSelected(selected, fmtSel.value);
         try {
           await navigator.clipboard.writeText(content);
+          hideFallback();
           copyBtn.textContent = 'Copied';
           status.textContent = '';
           copyTimer = setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
         } catch {
-          status.textContent = 'Clipboard blocked. Use Download instead.';
+          status.textContent = 'Clipboard blocked. Select and copy below, or use Download.';
+          fbBox.value = content;
+          fbWrap.hidden = false;
+          fbBox.focus();
+          fbBox.select();
         }
       });
 
@@ -4047,7 +4331,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         dlTimer = setTimeout(() => { if (dlBtn.isConnected) syncExport(); }, 1500);
       });
 
-      card.append(fmtField, head, listEl, actions);
+      card.append(fmtField, head, listEl, actions, fbWrap);
       panel.append(card, status);
       syncExport();
       fmtSel.focus();
@@ -4439,7 +4723,19 @@ html.${NS}-layout-three-col [data-shorts-shell]{padding:16px 24px!important;box-
   html.${NS}-layout-three-col ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button,
   html.${NS}-layout-three-col [data-comments-panel] [data-close-comments]{display:none!important}
 }
-@media (max-width:1279px){.${NS}-desc-card{display:none!important}}
+@media (max-width:1279px) and (min-width:960px){
+  .${NS}-desc-card{display:none!important}
+  html.${NS}-layout-three-col ytd-shorts #shorts-inner-container,
+  html.${NS}-layout-three-col [data-shorts-shell]{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:16px!important}
+}
+@media (max-width:959px){
+  .${NS}-desc-card{display:none!important}
+  html.${NS}-layout-three-col ytd-shorts #shorts-inner-container,
+  html.${NS}-layout-three-col [data-shorts-shell]{display:block!important}
+}
+.${NS}-desc-avatar{width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;background:rgba(128,128,128,.2)}
+.${NS}-desc-extra{padding-top:10px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));font-size:12px;color:var(--yt-spec-text-secondary,#aaa)}
+.${NS}-desc-extra strong{display:block;margin-bottom:4px;color:var(--yt-spec-text-primary,#f1f1f1);font-size:12.5px}
 .${NS}-desc-card{width:clamp(300px,25vw,360px);max-height:min(82vh,640px);border-radius:12px;border:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.14));background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);display:flex;flex-direction:column;overflow:hidden;font-family:Roboto,Arial,sans-serif;flex-shrink:0;box-sizing:border-box}
 .${NS}-desc-head{padding:14px 16px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
 .${NS}-desc-body{padding:14px 16px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.48}
@@ -4755,6 +5051,26 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         for (const el of document.querySelectorAll(sel)) el.remove();
       }
       restoreCommentLabels();
+      restoreCommentsButton();
+    }
+
+    function restoreCommentsButton() {
+      for (const el of document.querySelectorAll(`[data-${NS}-comm-hidden]`)) {
+        el.style.display = el.getAttribute(`data-${NS}-comm-prev-display`) || '';
+        el.removeAttribute(`data-${NS}-comm-hidden`);
+        el.removeAttribute(`data-${NS}-comm-prev-display`);
+      }
+      for (const el of document.querySelectorAll(`[data-${NS}-comm-locked]`)) {
+        el.removeAttribute(`data-${NS}-comm-locked`);
+        el.removeAttribute('aria-disabled');
+        el.style.pointerEvents = '';
+        el.style.opacity = '';
+        const innerBtn = el.querySelector('button');
+        if (innerBtn) {
+          innerBtn.disabled = false;
+          innerBtn.removeAttribute('aria-disabled');
+        }
+      }
     }
 
     function applyPanelVisibility(mode) {
@@ -4867,6 +5183,27 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         actions.append(wrap);
       }
 
+      if (reel) {
+        const commBtn = reel.querySelector('#comments-button');
+        if (commBtn) {
+          if (layout === 'comments') {
+            commBtn.setAttribute(`data-${NS}-comm-prev-display`, commBtn.style.display || '');
+            commBtn.setAttribute(`data-${NS}-comm-hidden`, '1');
+            commBtn.style.display = 'none';
+          } else if (layout === 'three-col') {
+            commBtn.setAttribute(`data-${NS}-comm-locked`, '1');
+            commBtn.setAttribute('aria-disabled', 'true');
+            commBtn.style.pointerEvents = 'none';
+            commBtn.style.opacity = '.72';
+            const innerBtn = commBtn.querySelector('button');
+            if (innerBtn) {
+              innerBtn.disabled = true;
+              innerBtn.setAttribute('aria-disabled', 'true');
+            }
+          }
+        }
+      }
+
       if (sBool('shortsWatchBtn', true)) {
         const id = shortIdFromPath();
         if (id) {
@@ -4898,13 +5235,25 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
           card.className = `${NS}-desc-card`;
           card.setAttribute(`data-${NS}-desc-card`, '');
           card.setAttribute('aria-label', 'Short description');
-          const chName = (reel && reel.querySelector('[data-short-channel], ytd-channel-name a, #channel-name a')?.textContent || '').trim() || 'Channel';
-          const titleTxt = (reel && reel.querySelector('[data-short-title], h2.title, .title')?.textContent || '').trim() || document.title.replace(/ - YouTube$/, '') || 'YouTube Short';
+          const descPanelEl = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]');
+          const chName = (reel && reel.querySelector('[data-short-channel], ytd-channel-name a, #channel-name a')?.textContent || descPanelEl?.querySelector('#channel-name')?.textContent || '').trim() || 'Channel';
+          const titleTxt = (reel && reel.querySelector('[data-short-title], h2.title, .title')?.textContent || descPanelEl?.querySelector('#title')?.textContent || '').trim() || document.title.replace(/ - YouTube$/, '') || 'YouTube Short';
           const likesTxt = (reel && reel.querySelector('[data-short-likes], #like-button .yt-spec-button-shape-with-label__label')?.textContent || '').trim() || '-';
           const viewsTxt = (reel && reel.querySelector('[data-short-views]')?.textContent || '').trim() || '-';
           const dateTxt = (reel && reel.querySelector('[data-short-date]')?.textContent || '').trim() || '-';
-          const descTxt = (reel && reel.querySelector('[data-short-desc]')?.textContent || '').trim() || 'No description available.';
-          const head = document.createElement('div'); head.className = `${NS}-desc-head`; head.textContent = chName;
+          const descTxt = (reel && reel.querySelector('[data-short-desc]')?.textContent || descPanelEl?.querySelector('#description')?.textContent || '').trim() || 'No description available.';
+          const avatarSrc = (descPanelEl?.querySelector('img#img, img.yt-img-shadow')?.getAttribute('src') || reel?.querySelector('img#img, img.yt-img-shadow')?.getAttribute('src') || '').trim();
+          const howMadeTxt = (descPanelEl?.querySelector('ytd-how-this-was-made-section-view-model, [data-short-how-made]')?.textContent || '').trim();
+          const head = document.createElement('div'); head.className = `${NS}-desc-head`;
+          if (/^(https?:|data:image\/)/i.test(avatarSrc)) {
+            const av = document.createElement('img');
+            av.className = `${NS}-desc-avatar`;
+            av.alt = '';
+            av.src = avatarSrc;
+            head.append(av);
+          }
+          const chSpan = document.createElement('span'); chSpan.textContent = chName;
+          head.append(chSpan);
           const body = document.createElement('div'); body.className = `${NS}-desc-body`;
           const h3 = document.createElement('h3'); h3.className = `${NS}-desc-title`; h3.textContent = titleTxt;
           const stats = document.createElement('div'); stats.className = `${NS}-desc-stats`;
@@ -4915,7 +5264,18 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
             box.append(v, l); stats.append(box);
           }
           const p = document.createElement('p'); p.className = `${NS}-desc-text`; p.textContent = descTxt;
-          body.append(h3, stats, p); card.append(head, body); shell.prepend(card);
+          body.append(h3, stats, p);
+          if (howMadeTxt) {
+            const extra = document.createElement('div');
+            extra.className = `${NS}-desc-extra`;
+            const extraTitle = document.createElement('strong');
+            extraTitle.textContent = 'How this was made';
+            const extraBody = document.createElement('span');
+            extraBody.textContent = howMadeTxt;
+            extra.append(extraTitle, extraBody);
+            body.append(extra);
+          }
+          card.append(head, body); shell.prepend(card);
         }
       }
 
@@ -5148,7 +5508,10 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     });
     document.addEventListener('yt-navigate-finish', () => syncShorts(false));
     window.addEventListener('popstate', () => syncShorts(false));
-    document.addEventListener('ytc-change', () => syncShorts(false));
+    document.addEventListener('ytc-change', () => {
+      if (!sBool('shortsSeekHotkeys', true)) clearHud();
+      syncShorts(false);
+    });
     document.addEventListener('ytc-reapply', () => syncShorts(true));
     window.addEventListener('resize', () => {
       if (playerActive() && isOnShorts() && sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) === 'three-col') syncOverlays();
@@ -6572,11 +6935,17 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       input.type = 'search';
       input.placeholder = 'Search title or channel...';
       input.value = filterState.query;
+      let searchDebounce = 0;
       const runSearch = () => {
+        clearTimeout(searchDebounce);
         filterState.query = input.value;
         filterState.target = 'both';
         applyFilter();
       };
+      input.addEventListener('input', () => {
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(runSearch, 180);
+      });
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -6592,6 +6961,35 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       searchBtn.textContent = 'Search';
       searchBtn.addEventListener('click', runSearch);
 
+      const exportFilteredBtn = document.createElement('button');
+      exportFilteredBtn.type = 'button';
+      exportFilteredBtn.className = 'ytc-pt-fbtn';
+      exportFilteredBtn.dataset.act = 'export-filtered';
+      exportFilteredBtn.textContent = 'Export Filtered';
+      exportFilteredBtn.style.display = 'none';
+      exportFilteredBtn.addEventListener('click', () => openDialog('export', null, 'filtered'));
+
+      const removeFilteredBtn = document.createElement('button');
+      removeFilteredBtn.type = 'button';
+      removeFilteredBtn.className = 'ytc-pt-fbtn';
+      removeFilteredBtn.dataset.act = 'remove-filtered';
+      removeFilteredBtn.textContent = 'Remove Filtered';
+      removeFilteredBtn.style.display = 'none';
+      removeFilteredBtn.addEventListener('click', () => {
+        const targets = getAllItems().filter((i) => !i.row.hasAttribute(HIDDEN_ATTR) && !isHiddenByMembers(i.row));
+        if (!targets.length) {
+          showToast({ text: 'No filtered videos to remove.', duration: 2500 });
+          return;
+        }
+        openDialog('cleanup', {
+          title: 'Remove Filtered',
+          summary: `Remove ${targets.length} currently filtered video(s). Hidden videos stay untouched.`,
+          warning: '',
+          confirmLabel: 'Remove Filtered',
+          onConfirm: () => runRemoval(targets, 0),
+        });
+      });
+
       const resetBtn = document.createElement('button');
       resetBtn.type = 'button';
       resetBtn.className = 'ytc-pt-fbtn';
@@ -6601,7 +6999,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
       const counter = document.createElement('span');
       counter.className = 'ytc-pt-counter';
-      topRow.append(searchLabel, searchWrap, searchBtn, resetBtn, counter);
+      topRow.append(searchLabel, searchWrap, searchBtn, exportFilteredBtn, removeFilteredBtn, resetBtn, counter);
 
       const chips = document.createElement('div');
       chips.className = 'ytc-pt-chips';
@@ -6736,7 +7134,17 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         top.append(loadBtn);
       }
 
+      const speedEstText = (sec) =>
+        sec > 0
+          ? `1.25x: ${formatDuration(Math.round(sec / 1.25))} \u00b7 1.5x: ${formatDuration(Math.round(sec / 1.5))} \u00b7 2x: ${formatDuration(Math.round(sec / 2))}`
+          : '';
+      const speeds = document.createElement('div');
+      speeds.className = 'ytc-pt-dur-meta';
+      speeds.style.marginTop = '2px';
+      speeds.textContent = speedEstText(s);
+
       badge.append(top);
+      if (speeds.textContent) badge.append(speeds);
     }
 
     function mountHeaderButton() {
@@ -6808,7 +7216,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       }
     }
 
-    function openDialog(initialTab = 'cleanup', pendingConfirm = null) {
+    function openDialog(initialTab = 'cleanup', pendingConfirm = null, initialExportScope = null) {
       if (document.getElementById(BACKDROP_ID)) closeDialog();
       lastTrigger = document.activeElement;
       ensureStyle();
@@ -6822,8 +7230,13 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
       const backdrop = document.createElement('div');
       backdrop.id = BACKDROP_ID;
+      let bdDown = false;
       backdrop.addEventListener('mousedown', (e) => {
-        if (e.target === backdrop) closeDialog();
+        bdDown = e.target === backdrop;
+      });
+      backdrop.addEventListener('click', (e) => {
+        if (bdDown && e.target === backdrop) closeDialog();
+        bdDown = false;
       });
 
       const dialog = document.createElement('div');
@@ -6972,7 +7385,11 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         const total = computeDurationSummary(items);
         const summary = document.createElement('p');
         summary.className = 'ytc-pt-note';
-        summary.textContent = `Loaded: ${items.length} videos · Total duration: ${formatDuration(total.totalSec)}`;
+        const speedStr =
+          total.totalSec > 0
+            ? ` (1.25x: ${formatDuration(Math.round(total.totalSec / 1.25))}, 1.5x: ${formatDuration(Math.round(total.totalSec / 1.5))}, 2x: ${formatDuration(Math.round(total.totalSec / 2))})`
+            : '';
+        summary.textContent = `Loaded: ${items.length} videos \u00b7 Total duration: ${formatDuration(total.totalSec)}${speedStr}`;
         body.append(summary);
 
         const clearCard = document.createElement('div');
@@ -7269,7 +7686,8 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         scopeLbl.textContent = 'Scope';
         const scopeSel = document.createElement('select');
         scopeSel.id = 'ytc-pt-export-scope';
-        const storedScope = get('playlistExportScope', 'unavailable-all');
+        const storedScope = initialExportScope || get('playlistExportScope', 'unavailable-all');
+        initialExportScope = null;
         for (const [val, label] of EXPORT_SCOPES) {
           if (val === 'filtered' && !isFilterActive()) continue;
           const opt = document.createElement('option');
@@ -8811,7 +9229,17 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         top.append(loadBtn);
       }
 
+      const speedEstText = (sec) =>
+        sec > 0
+          ? `1.25x: ${formatDuration(Math.round(sec / 1.25))} \u00b7 1.5x: ${formatDuration(Math.round(sec / 1.5))} \u00b7 2x: ${formatDuration(Math.round(sec / 2))}`
+          : '';
+      const speeds = document.createElement('div');
+      speeds.className = 'ytc-pt-dur-meta';
+      speeds.style.marginTop = '2px';
+      speeds.textContent = speedEstText(s);
+
       badge.append(top);
+      if (speeds.textContent) badge.append(speeds);
     }
 
     function mountHeaderButton() {
@@ -11482,8 +11910,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
 
     for (const [label, value, view] of [
-      ['Backup', 'JSON', 'backup'],
       ['Diagnostics', version(), 'diagnostics'],
+      ['Backup', 'JSON', 'backup'],
       ['Reapply Settings', 'Checkpoint', 'reapply'],
     ]) {
       const button = settingRow(label, value, () => {
@@ -11673,11 +12101,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     const snap = reapplySnapshot();
     const box = document.createElement('aside');
     box.id = 'ytc-ra-float';
-    box.setAttribute('role', 'status');
-    box.setAttribute('aria-live', 'polite');
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Reapply Settings');
 
     const head = document.createElement('div');
     head.className = `ytc-raf-head${snap.active ? '' : ' is-disabled'}`;
+    head.setAttribute('role', 'status');
+    head.setAttribute('aria-live', 'polite');
     const textWrap = document.createElement('div');
     textWrap.className = 'ytc-raf-text';
     const title = document.createElement('p');
@@ -11888,8 +12318,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
     const id = GM_registerMenuCommand('Settings', () => openPanel('hub'));
     if (id !== undefined && id !== null) menuIds.push(id);
-    const marks = GM_registerMenuCommand('Video Bookmark', () => openPanel('playback', 'list', { openedFrom: 'menu' }));
-    if (marks !== undefined && marks !== null) menuIds.push(marks);
+    if (featureOn('bookmarks')) {
+      const marks = GM_registerMenuCommand('Video Bookmark', () => openPanel('playback', 'list', { openedFrom: 'menu' }));
+      if (marks !== undefined && marks !== null) menuIds.push(marks);
+    }
     const playlist = playlistMenuEntry();
     if (playlist) {
       const plTools = GM_registerMenuCommand(playlist.label, playlist.action);
