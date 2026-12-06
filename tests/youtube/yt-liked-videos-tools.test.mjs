@@ -2,7 +2,6 @@ import { chromium, scriptPath } from '../harness.mjs';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
-const STANDALONE = readFileSync(scriptPath('youtube-playlist-tools.user.js'), 'utf8');
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
 function likedFixtureHtml({ listTotal = 4028, hiddenBanner = false } = {}) {
@@ -138,20 +137,6 @@ async function openTab(scriptSource, urlPath, { store = {} } = {}) {
 }
 
 for (const [name, script, ids] of [
-  ['standalone', STANDALONE, {
-    btn: '#ytlt-open-btn',
-    dur: '#ytlt-duration-badge',
-    filter: '#ytlt-filter-bar',
-    dialog: '#ytlt-dialog',
-    toast: '#ytlt-toast',
-    hiddenAttr: 'data-ytlt-hidden',
-    clearMode: '#ytlt-clear-mode',
-    kwInput: '#ytlt-kw-input',
-    kwTarget: '#ytlt-kw-target',
-    showFilter: '#ytlt-show-filter',
-    showDur: '#ytlt-show-dur',
-    warn: '.ytlt-warn',
-  }],
   ['collection', COLLECTION, {
     btn: '#ytc-lt-open-btn',
     dur: '#ytc-lt-duration-badge',
@@ -179,8 +164,8 @@ for (const [name, script, ids] of [
   check(`${name}: mounts Liked Videos Tools button on /playlist?list=LL`, (await tab.locator(ids.btn).count()) === 1);
   check(`${name}: duration reads badge-shape times (29m 57s) and loaded/total (4/4028)`,
     durText.includes('29m 57s') && durText.includes('4/4028 loaded'));
-  check(`${name}: duration hides 1.25x/1.5x/2x speed estimates`,
-    !durText.includes('1.25x') && !durText.includes('1.5x') && !durText.includes('2x'));
+  check(`${name}: duration shows 1.25x/1.5x/2x speed estimates`,
+    durText.includes('1.25x:') && durText.includes('1.5x:') && durText.includes('2x:'));
   check(`${name}: filter bar mounts above item-section contents`, (await tab.locator(ids.filter).count()) === 1);
 
   // 2. Filter chips & explicit Search button in filter bar (no action buttons in filter bar)
@@ -324,15 +309,6 @@ for (const [name, script, ids] of [
   check(`${name}: DOM fallback removes row via menu when InnerTube API fails`,
     (await tab.locator('#ll-row-2').count()) === 0);
 
-  if (name === 'standalone') {
-    await tab.evaluate(() => {
-      window.__store['ytpt.likedOn'] = false;
-      document.dispatchEvent(new CustomEvent('ytpt-change'));
-    });
-    await tab.waitForTimeout(80);
-    check(`${name}: disabling ytpt.likedOn unmounts Liked Videos Tools live`,
-      (await tab.locator(`${ids.btn}, ${ids.dur}, ${ids.filter}`).count()) === 0);
-  }
   await ctx.close();
 
   // 6. Zero Liked Videos Tools UI on regular playlists (/playlist?list=WL)

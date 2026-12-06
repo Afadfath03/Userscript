@@ -3,12 +3,6 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
-const RESOLUTION = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
-const SHORTS = readFileSync(scriptPath('youtube-shorts-custom.user.js'), 'utf8');
-const EXPAND = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
-const PEOPLE = readFileSync(scriptPath('youtube-quiet-page.user.js'), 'utf8');
-const PAUSED = readFileSync(scriptPath('youtube-quiet-page.user.js'), 'utf8');
-const PLAYBACK = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
 const TIMER_TAMER = readFileSync(scriptPath('youtube-timer-tamer.user.js'), 'utf8');
 
 const server = http.createServer((req, res) => {
@@ -175,103 +169,7 @@ async function openPage(script, store = {}, path = '/watch?v=vidA', html = '') {
   await ctx.close();
 }
 
-// 5. Standalone: preferred-resolution waits through ad-showing
-{
-  const html = `<!doctype html><html><body><div id="movie_player" class="ad-showing"></div></body></html>`;
-  const { ctx, page } = await openPage(RESOLUTION, { 'ytpc.quality': 'hd1080' }, '/watch?v=vidA', html);
-  await page.evaluate(() => {
-    window.__setQ = null;
-    const p = document.getElementById('movie_player');
-    p.getAvailableQualityLevels = () => ['hd1080', 'hd720'];
-    p.getPlaybackQuality = () => window.__setQ || 'hd720';
-    p.setPlaybackQualityRange = (q) => { window.__setQ = q; };
-  });
-  await page.waitForTimeout(5200);
-  await page.evaluate(() => document.getElementById('movie_player').classList.remove('ad-showing'));
-  await page.waitForTimeout(600);
-  check('standalone resolution: applies after ad > 4.8s ends', await page.evaluate(() => window.__setQ === 'hd1080'));
-  await ctx.close();
-}
-
-// 6. Standalone: shorts-to-watch DOM link rewriting
-{
-  const html = `<!doctype html><html><body><a id="slink" href="/shorts/abcdefghijk?t=15">short</a></body></html>`;
-  const { ctx, page } = await openPage(SHORTS, { 'ytsc.shortsToWatch': true }, '/feed/subscriptions', html);
-  check('standalone shorts: rewrites DOM link href when enabled', await page.evaluate(() => document.getElementById('slink').getAttribute('href') === '/watch?v=abcdefghijk&t=15'));
-  await ctx.close();
-}
-
-// 7. Standalone: expand-description round-trip
-{
-  const html = `<!doctype html><html><body><div id="description-inline-expander"><button id="expand">more</button></div></body></html>`;
-  const { ctx, page } = await openPage(EXPAND, {}, '/watch?v=vidA', html);
-  await page.evaluate(() => {
-    const btn = document.getElementById('expand');
-    btn.addEventListener('click', () => { btn.hidden = true; });
-    window.dispatchEvent(new Event('yt-navigate-finish'));
-  });
-  await page.waitForTimeout(100);
-  await page.evaluate(() => {
-    history.pushState({}, '', '/');
-    window.dispatchEvent(new Event('yt-navigate-finish'));
-  });
-  await page.waitForTimeout(60);
-  await page.evaluate(() => {
-    document.getElementById('expand').hidden = false;
-    history.pushState({}, '', '/watch?v=vidA');
-    window.dispatchEvent(new Event('yt-navigate-finish'));
-  });
-  await page.waitForTimeout(100);
-  check('standalone expand: re-expands on SPA round-trip', await page.evaluate(() => document.getElementById('expand').hidden));
-  await ctx.close();
-}
-
-// 8. Standalone: hide-people-mentioned
-{
-  const html = `<!doctype html><html><body><div id="below">
-    <ytd-horizontal-card-list-renderer id="people"><span>These people are mentioned in the video</span></ytd-horizontal-card-list-renderer>
-  </div></body></html>`;
-  const { ctx, page } = await openPage(PEOPLE, {}, '/watch?v=vidA', html);
-  await page.waitForTimeout(100);
-  check('standalone people: hides mentioned shelf', await page.evaluate(() => getComputedStyle(document.getElementById('people')).display === 'none'));
-  await ctx.close();
-}
-
-// 9. Standalone: dismiss-paused-prompt
-{
-  const html = `<!doctype html><html><body>
-    <tp-yt-paper-dialog><div>Video paused. Continue watching?</div><button id="yes">Yes</button></tp-yt-paper-dialog>
-  </body></html>`;
-  const { ctx, page } = await openPage(PAUSED, {}, '/watch?v=vidA', html);
-  await page.evaluate(() => {
-    window.__yesClicked = false;
-    document.getElementById('yes').addEventListener('click', () => { window.__yesClicked = true; });
-    const d = document.createElement('tp-yt-paper-dialog');
-    d.innerHTML = '<div>Video paused. Continue watching?</div><button id="yes2">Yes</button>';
-    d.querySelector('#yes2').addEventListener('click', () => { window.__yesClicked = true; });
-    document.body.append(d);
-  });
-  await page.waitForTimeout(100);
-  check('standalone paused: clicks Yes on prompt', await page.evaluate(() => window.__yesClicked));
-  await ctx.close();
-}
-
-// 10. Standalone: playback-defaults pauseBlur
-{
-  const html = `<!doctype html><html><body><div id="movie_player"><video></video></div></body></html>`;
-  const { ctx, page } = await openPage(PLAYBACK, { 'ytpc.pauseBlur': true }, '/watch?v=vidA', html);
-  await page.evaluate(() => {
-    const v = document.querySelector('video');
-    window.__paused = false;
-    Object.defineProperty(v, 'paused', { get: () => window.__paused, configurable: true });
-    v.pause = () => { window.__paused = true; };
-    window.dispatchEvent(new Event('blur'));
-  });
-  check('standalone playback: pauseBlur pauses video on window blur', await page.evaluate(() => window.__paused));
-  await ctx.close();
-}
-
-// 11. Standalone: timer-tamer startup timers before timeupdate run directly
+// 5. Standalone: timer-tamer startup timers before timeupdate run directly
 {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();

@@ -3,12 +3,6 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
-const GENERAL = readFileSync(scriptPath('youtube-general-custom.user.js'), 'utf8');
-const SHORTS_STANDALONE = readFileSync(scriptPath('youtube-shorts-custom.user.js'), 'utf8');
-const QUIET = readFileSync(scriptPath('youtube-quiet-page.user.js'), 'utf8');
-const PLAYBACK = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
-const PLAYLIST = readFileSync(scriptPath('youtube-playlist-tools.user.js'), 'utf8');
-const VIDEO_FILTER = readFileSync(scriptPath('youtube-video-filter.user.js'), 'utf8');
 const TIMER_TAMER = readFileSync(scriptPath('youtube-timer-tamer.user.js'), 'utf8');
 const SEARCH = readFileSync(scriptPath('youtube-dismiss-search-suggestions.user.js'), 'utf8');
 
@@ -61,7 +55,6 @@ async function openPage(script, seed = {}, path = '/watch?v=vidAAA11111', html =
 
 // 1. Liked Videos: no 150ms self-triggering observer loop wiping filter input focus/value
 for (const [label, script, seed, inpSel] of [
-  ['standalone', PLAYLIST, { 'ytpt.on': true, 'ytpt.likedOn': true, 'ytlt.showFilterBar': true, 'ytlt.showDuration': true }, '#ytlt-filter-input'],
   ['collection', COLLECTION, { 'ytc.playlistToolsOn': true, 'ytc.likedOn': true, 'ytc.likedShowFilterBar': true, 'ytc.likedShowDuration': true }, '#ytc-lt-filter-input'],
 ]) {
   const html = `<!doctype html><html><body>
@@ -90,7 +83,6 @@ for (const [label, script, seed, inpSel] of [
 
 // 2. Playlist Tools SPA delayed mount + Collection menu updates on yt-navigate-finish
 for (const [label, script, seed, btnSel] of [
-  ['standalone', PLAYLIST, { 'ytpt.on': true, 'ytpt.wlOn': true }, '#ytpt-open-btn'],
   ['collection', COLLECTION, { 'ytc.playlistToolsOn': true, 'ytc.wlOn': true }, '#ytc-pt-open-btn'],
 ]) {
   const { ctx, page } = await openPage(script, seed, '/playlist?list=WL', '<!doctype html><html><body><div id="mount"></div></body></html>');
@@ -123,7 +115,6 @@ for (const [label, script, seed, btnSel] of [
 
 // 3. Disabling showFilterBar clears active filter and unhides rows
 for (const [label, script, seed, inpSel, hiddenAttr, key, evName] of [
-  ['standalone', PLAYLIST, { 'ytpt.on': true, 'ytpt.wlOn': true, 'ytpt.showFilterBar': true }, '#ytpt-filter-bar input', 'data-ytpt-hidden', 'ytpt.showFilterBar', 'ytpt-change'],
   ['collection', COLLECTION, { 'ytc.playlistToolsOn': true, 'ytc.wlOn': true, 'ytc.playlistShowFilterBar': true }, '#ytc-pt-filter-bar input', 'data-ytc-pl-hidden', 'ytc.playlistShowFilterBar', 'ytc-change'],
 ]) {
   const html = `<!doctype html><html><body>
@@ -153,7 +144,6 @@ for (const [label, script, seed, inpSel, hiddenAttr, key, evName] of [
 
 // 4. Watch Page Playlist Length prefers visible panel over hidden miniplayer
 for (const [label, script, seed, badgeSel] of [
-  ['standalone', PLAYLIST, { 'ytpt.on': true, 'ytpt.playlistLength': true }, '#ytpt-watch-length'],
   ['collection', COLLECTION, { 'ytc.playlistToolsOn': true, 'ytc.playlistLength': true }, '#ytc-playlist-length'],
 ]) {
   const html = `<!doctype html><html><body>
@@ -192,7 +182,6 @@ for (const [label, script, seed, badgeSel] of [
 
 // 5. Dismiss Paused Prompt: ignores hidden dialog, avoids double-click, catches 2nd prompt
 for (const [label, script, seed] of [
-  ['standalone', QUIET, { 'ytqp.on': true, 'ytqp.answer': 'yes' }],
   ['collection', COLLECTION, { 'ytc.quietOn': true, 'ytc.answer': 'yes' }],
 ]) {
   const html = `<!doctype html><html><body>
@@ -233,7 +222,6 @@ for (const [label, script, seed] of [
 
 // 6. Stop Thumbnail Previews: pauses ytd-video-preview and resets attempt cap on src change
 for (const [label, script, seed] of [
-  ['standalone', QUIET, { 'ytqp.on': true, 'ytqp.previews': true }],
   ['collection', COLLECTION, { 'ytc.quietOn': true, 'ytc.quietPreviews': true }],
 ]) {
   const html = `<!doctype html><html><body>
@@ -266,7 +254,6 @@ for (const [label, script, seed] of [
 // 7. shortsToWatch + Hide Shorts shelves compatibility & href restore on disable
 for (const [label, scripts, seed, attr, toggleKey, evName] of [
   ['collection', [COLLECTION], { 'ytc.shortsOn': true, 'ytc.shortsToWatch': true, 'ytc.quietOn': true, 'ytc.quietShorts': true }, 'data-ytc-shorts-href', 'ytc.shortsToWatch', 'ytc-change'],
-  ['standalone pair', [SHORTS_STANDALONE, QUIET], { 'ytsc.on': true, 'ytsc.shortsToWatch': true, 'ytqp.on': true, 'ytqp.shorts': true }, 'data-ytsc-shorts-href', 'ytsc.shortsToWatch', null],
 ]) {
   const html = `<!doctype html><html><body>
     <ytd-rich-section-renderer id="sh"><a id="sl" href="/shorts/abc12345678">Short</a></ytd-rich-section-renderer>
@@ -299,7 +286,6 @@ for (const [label, scripts, seed, attr, toggleKey, evName] of [
 
 // 8. Custom Grid syncEmptyGrid skips cards already display:none by another rule
 for (const [label, script, seed, emptyAttr] of [
-  ['standalone', GENERAL, { 'ytgc.on': true, 'ytgc.gridColumns': 4 }, 'data-ytgc-grid-empty'],
   ['collection', COLLECTION, { 'ytc.generalOn': true, 'ytc.gridColumns': 4 }, 'data-ytc-grid-empty'],
 ]) {
   const html = `<!doctype html><html><body>
@@ -350,40 +336,7 @@ for (const [label, script, seed, emptyAttr] of [
   await ctx.close();
 }
 
-// 10. Video Filter: null normalize, empty inline input, standalone 255 cap, collection commitGlobal dirty
-{
-  const html = `<!doctype html><html><body>
-    <div id="movie_player"><video id="v"></video><div class="ytp-right-controls"><button class="ytp-settings-button"></button></div></div>
-  </body></html>`;
-  const { ctx, page } = await openPage(VIDEO_FILTER, { 'ytvf.on': true, 'ytvf.global': { brightness: null, contrast: '' } }, '/watch?v=vidAAA11111', html);
-  await page.waitForTimeout(150);
-  check('standalone video-filter: null/empty global values stay neutral',
-    (await page.evaluate(() => document.getElementById('v').style.filter)) === '');
-  await page.click('#ytvf-btn');
-  await page.waitForTimeout(80);
-  await page.locator('#ytvf-popover .ytvf-val').first().click();
-  await page.locator('#ytvf-popover .ytvf-num').fill('');
-  await page.locator('#ytvf-popover .ytvf-num').press('Enter');
-  await page.waitForTimeout(80);
-  check('standalone video-filter: empty inline numeric input reverts instead of setting 0',
-    (await page.locator('#ytvf-popover .ytvf-val').first().textContent()) === '100%');
-
-  // Standalone >255 saved videos rejected on backup import
-  const bigMap = {};
-  for (let i = 0; i < 256; i++) bigMap[`vid_${String(i).padStart(7, '0')}`] = { brightness: 105 };
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
-  await page.getByRole('button', { name: 'Backup' }).click();
-  await page.getByRole('button', { name: /^Import/ }).click();
-  await page.locator('#ytvf-backup').fill(JSON.stringify({ script: 'youtube-video-filter', format: 1, settings: { on: true, videos: bigMap } }));
-  await page.waitForTimeout(80);
-  await page.locator('#ytvf-import').click();
-  await page.waitForTimeout(80);
-  const st = await page.evaluate(() => window.__store);
-  check('standalone video-filter: backup import rejects >255 saved videos map',
-    st['ytvf.videos'] === undefined && (await page.locator('#ytvf-panel .ytp-status').textContent()).includes('skipped 1'));
-  await ctx.close();
-}
-
+// 10. Video Filter: null normalize & collection commitGlobal dirty
 {
   const html = `<!doctype html><html><body>
     <div id="movie_player"><video id="v"></video><div class="ytp-right-controls"><button class="ytp-settings-button"></button></div></div>
@@ -457,19 +410,7 @@ for (const [label, script, seed, emptyAttr] of [
   await ctx.close();
 }
 
-// 12. Bookmarks focus preservation: standalone 'b' hotkey & collection Copy chapters fallback
-{
-  const html = '<!doctype html><html><body><div id="movie_player"><video id="v"></video></div></body></html>';
-  const { ctx, page } = await openPage(PLAYBACK, { 'ytpc.on': true, 'ytpc.bookmarksOn': true, 'ytpc.bookmarkHotkey': true }, '/watch?v=vidAAA11111', html);
-  await page.waitForTimeout(100);
-  await page.keyboard.press('b');
-  await page.waitForTimeout(80);
-  const activeTag = await page.evaluate(() => ({ tag: document.activeElement?.tagName, type: document.activeElement?.type }));
-  check('standalone playback: b hotkey keeps focus on Time input in addMark dialog',
-    activeTag.tag === 'INPUT' && activeTag.type === 'text');
-  await ctx.close();
-}
-
+// 12. Bookmarks focus preservation: collection Copy chapters fallback
 {
   const html = '<!doctype html><html><body><div id="movie_player"><video id="v"></video></div></body></html>';
   const { ctx, page } = await openPage(COLLECTION, {
@@ -526,27 +467,28 @@ for (const [label, script, seed, emptyAttr] of [
   await page.getByRole('button', { name: 'Backup' }).click();
   await page.getByRole('button', { name: /^Import/ }).click();
 
-  // Empty standalone cross-import rejected
-  await page.locator('#ytc-backup').fill('{"script":"youtube-video-filter","format":1,"settings":{}}');
-  await page.waitForTimeout(60);
-  check('collection backup: empty standalone cross-import shows error and does not wipe vfVideos',
-    (await page.locator('#ytc-import').count()) === 0 &&
-    (await page.evaluate(() => window.__store['ytc.vfVideos']?.vidAAA11111?.brightness === 120)));
-
-  // Partial Video Filter cross-import (Global only) preserves ytc.vfVideos
+  // Legacy standalone export rejected without wiping vfVideos
   await page.locator('#ytc-backup').fill('{"script":"youtube-video-filter","format":1,"settings":{"global":{"contrast":115}}}');
   await page.waitForTimeout(60);
+  check('collection backup: legacy standalone export is rejected without wiping vfVideos',
+    (await page.locator('#ytc-import').count()) === 0 &&
+    (await page.locator('#ytc-panel .ytc-bk-err').textContent()) === 'This export belongs to "youtube-video-filter".' &&
+    (await page.evaluate(() => window.__store['ytc.vfVideos']?.vidAAA11111?.brightness === 120)));
+
+  // Partial same-script Video Filter import (vfGlobal only) preserves ytc.vfVideos
+  await page.locator('#ytc-backup').fill('{"script":"youtube-custom-collection","format":1,"settings":{"vfGlobal":{"contrast":115}}}');
+  await page.waitForTimeout(60);
   await page.locator('#ytc-import').click();
   await page.waitForTimeout(60);
-  check('collection backup: partial Video Filter cross-import preserves ytc.vfVideos',
+  check('collection backup: partial Video Filter import preserves ytc.vfVideos',
     await page.evaluate(() => window.__store['ytc.vfGlobal']?.contrast === 115 && window.__store['ytc.vfVideos']?.vidAAA11111?.brightness === 120));
 
-  // Partial Playback Custom cross-import (speed only) preserves ytc.bookmarks and ytc.bookmarkMeta
-  await page.locator('#ytc-backup').fill('{"script":"youtube-playback-custom","format":1,"settings":{"speed":1.25}}');
+  // Partial same-script Playback import (speed only) preserves ytc.bookmarks and ytc.bookmarkMeta
+  await page.locator('#ytc-backup').fill('{"script":"youtube-custom-collection","format":1,"settings":{"speed":1.25}}');
   await page.waitForTimeout(60);
   await page.locator('#ytc-import').click();
   await page.waitForTimeout(60);
-  check('collection backup: partial Playback cross-import preserves ytc.bookmarks and ytc.bookmarkMeta',
+  check('collection backup: partial Playback import preserves ytc.bookmarks and ytc.bookmarkMeta',
     await page.evaluate(() => window.__store['ytc.speed'] === 1.25 && window.__store['ytc.bookmarks']?.vidAAA11111?.[0]?.n === 'Keep'));
 
   // Tab trap in Collection Import view skips hidden Clear button
@@ -558,60 +500,6 @@ for (const [label, script, seed, emptyAttr] of [
     return items.some((el) => el.hidden);
   });
   check('collection backup: Tab focus trap excludes [hidden] buttons', !visitedHidden);
-  await ctx.close();
-}
-
-// Standalone Playback Custom partial cross-import preserves ytpc.marks + dynamic export version
-{
-  const { ctx, page } = await openPage(PLAYBACK, {
-    'ytpc.speed': 1.5,
-    'ytpc.marks': { vidAAA11111: [{ t: 5, n: 'Mine', at: 1 }] },
-    'ytpc.markMeta': { vidAAA11111: { title: 'Mine', channel: 'Ch', updatedAt: 1 } },
-  }, '/watch?v=vidAAA11111', '<!doctype html><html><body></body></html>', { clipboard: true, version: '2.16' });
-  await page.evaluate(() => window.__menu[0].cb());
-  await page.getByRole('button', { name: 'Backup' }).click();
-  await page.getByRole('button', { name: /^Export/ }).click();
-  await page.click('#ytpc-export-copy');
-  await page.waitForTimeout(60);
-  const exp = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  check('standalone playback: backup export uses dynamic GM_info version', exp.version === '2.16');
-
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: /^Import/ }).click();
-  await page.locator('#ytpc-backup').fill('{"script":"youtube-custom-collection","format":1,"settings":{"bookmarksOn":true}}');
-  await page.waitForTimeout(60);
-  await page.locator('#ytpc-import').click();
-  await page.waitForTimeout(60);
-  check('standalone playback: partial collection cross-import preserves existing ytpc.marks',
-    await page.evaluate(() => window.__store['ytpc.marks']?.vidAAA11111?.[0]?.n === 'Mine'));
-  await ctx.close();
-}
-
-// Standalone Playlist Tools settings dialog: aria-label, Tab trap, trigger focus restore, dynamic export version
-{
-  const html = '<!doctype html><html><body><button id="pt-trigger">Open</button></body></html>';
-  const { ctx, page } = await openPage(PLAYLIST, { 'ytpt.wlOn': true }, '/', html, { clipboard: true, version: '2.9' });
-  await page.locator('#pt-trigger').focus();
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
-  await page.waitForTimeout(60);
-  const openInfo = await page.evaluate(() => {
-    const p = document.getElementById('ytpt-cfg-panel');
-    return { label: p?.getAttribute('aria-label'), focusedInPanel: Boolean(p?.contains(document.activeElement)) };
-  });
-  check('standalone playlist-tools: settings dialog sets aria-label and focuses inside panel',
-    openInfo.label === 'YouTube: Playlist Tools' && openInfo.focusedInPanel);
-  await page.getByRole('button', { name: 'Backup' }).click();
-  await page.getByRole('button', { name: /^Export/ }).click();
-  await page.click('#ytpt-export-copy');
-  await page.waitForTimeout(60);
-  const exp = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  check('standalone playlist-tools: backup export uses dynamic GM_info version', exp.version === '2.9');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(60);
-  check('standalone playlist-tools: closing settings restores trigger focus',
-    await page.evaluate(() => document.activeElement?.id === 'pt-trigger'));
   await ctx.close();
 }
 

@@ -74,10 +74,11 @@ const enable = async () => {
   await page.waitForTimeout(80);
 };
 
-check('menu carries the bookmark shortcut', (await page.evaluate(() => window.__menu.map((m) => m.name))).includes('Video Bookmark'));
+check('menu hides bookmark shortcut while bookmarksOn is off', !(await page.evaluate(() => window.__menu.map((m) => m.name))).includes('Video Bookmark'));
 
 check('player buttons stay away while the feature is off', (await page.locator('#ytc-play-add').count()) === 0);
 await enable();
+check('menu carries the bookmark shortcut once enabled', (await page.evaluate(() => window.__menu.map((m) => m.name))).includes('Video Bookmark'));
 check('enabling adds both player buttons', (await page.locator('#ytc-play-add').count()) === 1 && (await page.locator('#ytc-play-list').count()) === 1);
 check('buttons sit before the native controls', await page.evaluate(() => {
   const controls = document.querySelector('.ytp-right-controls');

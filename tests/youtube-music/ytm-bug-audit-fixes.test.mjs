@@ -3,9 +3,6 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-music-custom-collection.user.js'), 'utf8');
-const QUIET = readFileSync(scriptPath('youtube-music-quiet-page.user.js'), 'utf8');
-const PREFER_SONG = readFileSync(scriptPath('youtube-music-prefer-song.user.js'), 'utf8');
-const SKIP = readFileSync(scriptPath('youtube-music-skip-by-keyword.user.js'), 'utf8');
 
 let pageHtml = '<!doctype html><html><body></body></html>';
 const server = http.createServer((req, res) => {
@@ -46,7 +43,6 @@ async function openPage(script, seed = {}, path = '/', html = '<!doctype html><h
 
 // 1. Quiet Page: promos/shorts independent + playlist named "Premium" & headerless shelf child "Shorts" untouched
 for (const [label, script, seed] of [
-  ['standalone', QUIET, { 'ytq.promos': true, 'ytq.shorts': false }],
   ['collection', COLLECTION, { 'ytmc.quietOn': true, 'ytmc.promos': true, 'ytmc.shorts': false }],
 ]) {
   const html = `<!doctype html><html><body>
@@ -65,7 +61,7 @@ for (const [label, script, seed] of [
 
   const { ctx: ctx2, page: page2 } = await openPage(
     script,
-    label === 'standalone' ? { 'ytq.promos': false, 'ytq.shorts': true } : { 'ytmc.quietOn': true, 'ytmc.promos': false, 'ytmc.shorts': true },
+    { 'ytmc.quietOn': true, 'ytmc.promos': false, 'ytmc.shorts': true },
     '/',
     html
   );
@@ -78,7 +74,6 @@ for (const [label, script, seed] of [
 
 // 2. Prefer Song works on non-/watch pages (/library) via player bar fallback
 for (const [label, script, seed] of [
-  ['standalone', PREFER_SONG, { 'ytso.on': true }],
   ['collection', COLLECTION, { 'ytmc.songOn': true }],
 ]) {
   const html = `<!doctype html><html><body>
@@ -110,17 +105,22 @@ for (const [label, script, seed] of [
   await ctx.close();
 }
 
-// 3. YTM Collection backup: empty cross-import refuses without wiping, sanitizes skipWords, rejects unknown *On
+// 3. YTM Collection backup: foreign script rejected without wiping, sanitizes skipWords, rejects unknown *On
 {
   const { ctx, page } = await openPage(COLLECTION, { 'ytmc.skipOn': true, 'ytmc.skipWords': ['live'] }, '/');
   await page.evaluate(() => window.__menu[0].cb());
   await page.getByRole('button', { name: /^Backup/ }).click();
   await page.getByRole('button', { name: /^Import/ }).click();
 
-  await page.locator('#ytmc-backup').fill('{"script":"youtube-music-skip-by-keyword","version":"1.3","format":1,"settings":{}}');
+  check('ytm collection: Import view shows Backup breadcrumb',
+    (await page.locator('#ytmc-panel .ytmc-crumb').textContent()) === 'YouTube Music › Backup');
+
+  await page.locator('#ytmc-backup').fill('{"script":"youtube-music-skip-by-keyword","version":"1.3","format":1,"settings":{"on":true}}');
   await page.waitForTimeout(60);
-  check('ytm collection: empty cross-import shows error and does not wipe Skip settings',
+  const foreignStatus = await page.locator('#ytmc-panel .ytmc-bk-err').textContent();
+  check('ytm collection: foreign standalone export is rejected without wiping Skip settings',
     (await page.locator('#ytmc-import').count()) === 0 &&
+    foreignStatus.includes('This export belongs to "youtube-music-skip-by-keyword".') &&
     (await page.evaluate(() => window.__store['ytmc.skipWords']?.[0])) === 'live');
 
   await page.locator('#ytmc-backup').fill('{"script":"youtube-music-custom-collection","format":1,"settings":{"skipWords":["  live  ","LIVE",""],"bogusOn":true}}');
@@ -133,63 +133,42 @@ for (const [label, script, seed] of [
   await ctx.close();
 }
 
-// 4. Standalone Skip by Keyword: reports malformed collection skipWords under skipped
-{
-  const { ctx, page } = await openPage(SKIP, {}, '/');
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Backup').cb());
-  await page.getByRole('button', { name: /^Import/ }).click();
-  await page.locator('#ytsk-backup').fill('{"script":"youtube-music-custom-collection","format":1,"settings":{"skipWords":["a",5],"skipArtist":true,"quietOn":false}}');
-  await page.waitForTimeout(60);
-  await page.locator('#ytsk-import').click();
-  await page.waitForTimeout(60);
-  const status = await page.locator('#ytsk-panel .ytp-status').textContent();
-  check('ytm standalone skip: reports malformed skipWords in skipped while ignoring quietOn',
-    status.includes('Imported 1') && status.includes('skipped 1') && status.includes('skipWords'));
-  await ctx.close();
-}
-
-// 5. YTM Collection: partial cross-import from standalone Skip (General only) preserves existing skipWords
+// 4. YTM Collection: partial same-script import omitting skipWords preserves existing skipWords
 {
   const { ctx, page } = await openPage(COLLECTION, { 'ytmc.skipOn': true, 'ytmc.skipWords': ['live', 'remix'], 'ytmc.skipArtist': false }, '/');
   await page.evaluate(() => window.__menu[0].cb());
   await page.getByRole('button', { name: /^Backup/ }).click();
   await page.getByRole('button', { name: /^Import/ }).click();
-  await page.locator('#ytmc-backup').fill('{"script":"youtube-music-skip-by-keyword","format":1,"settings":{"on":true,"artist":true}}');
+  await page.locator('#ytmc-backup').fill('{"script":"youtube-music-custom-collection","format":1,"settings":{"skipOn":true,"skipArtist":true}}');
   await page.waitForTimeout(60);
   await page.locator('#ytmc-import').click();
   await page.waitForTimeout(60);
   const res = await page.evaluate(() => ({ words: window.__store['ytmc.skipWords'], artist: window.__store['ytmc.skipArtist'] }));
-  check('ytm collection: partial General-only cross-import preserves existing skipWords',
+  check('ytm collection: partial import preserves existing skipWords',
     JSON.stringify(res.words) === '["live","remix"]' && res.artist === true);
   await ctx.close();
 }
 
-// 6. Standalone Skip by Keyword: Backup dialog focus trap, trigger focus restore, dynamic export version
+// 5. YTM Collection: Export breadcrumb + clipboard-blocked fallback textarea
 {
-  const html = '<!doctype html><html><body><button id="opener">Open</button></body></html>';
-  const { ctx, page } = await openPage(SKIP, { 'ytsk.words': ['live'] }, '/', html);
-  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-  await page.locator('#opener').focus();
-  await page.evaluate(() => window.__menu.find((m) => m.name === 'Backup').cb());
-  await page.waitForTimeout(50);
-  check('ytm standalone skip: opening Backup focuses inside dialog',
-    await page.evaluate(() => Boolean(document.getElementById('ytsk-panel')?.contains(document.activeElement))));
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  check('ytm standalone skip: Tab stays trapped inside Backup dialog',
-    await page.evaluate(() => Boolean(document.getElementById('ytsk-panel')?.contains(document.activeElement))));
+  const { ctx, page } = await openPage(COLLECTION, { 'ytmc.skipWords': ['live'] }, '/');
+  await page.evaluate(() => {
+    window.GM_setClipboard = () => { throw new Error('blocked'); };
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new Error('blocked')) },
+      configurable: true,
+    });
+  });
+  await page.evaluate(() => window.__menu[0].cb());
+  await page.getByRole('button', { name: /^Backup/ }).click();
   await page.getByRole('button', { name: /^Export/ }).click();
-  await page.click('#ytsk-export-copy');
-  await page.waitForTimeout(60);
-  const exp = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  check('ytm standalone skip: export uses dynamic GM_info script version', exp.version === 'test');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(50);
-  check('ytm standalone skip: closing Backup restores trigger focus',
-    await page.evaluate(() => document.activeElement?.id === 'opener'));
+  check('ytm collection: Export view shows Backup breadcrumb',
+    (await page.locator('#ytmc-panel .ytmc-crumb').textContent()) === 'YouTube Music › Backup');
+  await page.locator('#ytmc-export-copy').click();
+  await page.waitForTimeout(80);
+  const fallbackVal = await page.locator('#ytmc-export-fallback').inputValue();
+  check('ytm collection: clipboard-blocked Copy renders pre-filled fallback textarea',
+    fallbackVal.includes('"youtube-music-custom-collection"') && fallbackVal.includes('"test"'));
   await ctx.close();
 }
 

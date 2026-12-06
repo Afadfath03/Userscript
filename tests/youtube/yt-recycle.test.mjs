@@ -4,7 +4,6 @@ import http from 'node:http';
 
 
 const SCRIPTS = [
-  { file: 'youtube-quiet-page.user.js', bundle: true, attr: 'data-ytqp-member-off' },
   { file: 'youtube-custom-collection.user.js', bundle: true, attr: 'data-ytc-off' },
 ];
 

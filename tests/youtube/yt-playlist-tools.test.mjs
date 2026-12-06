@@ -2,7 +2,6 @@ import { chromium, scriptPath } from '../harness.mjs';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
-const STANDALONE = readFileSync(scriptPath('youtube-playlist-tools.user.js'), 'utf8');
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
 function fixtureHtml({ listTotal = 7, hiddenBanner = false, membersHiddenFirst = false, dark = false } = {}) {
@@ -159,9 +158,8 @@ async function openTab(scriptSource, urlPath, { store = {}, withAuth = true } = 
   return { ctx, tab };
 }
 
-// ---------- Test both Standalone and Collection ----------
+// ---------- Test Collection ----------
 for (const variant of [
-  { name: 'standalone', script: STANDALONE, ids: { btn: '#ytpt-open-btn', dur: '#ytpt-duration-badge', filter: '#ytpt-filter-bar', empty: '#ytpt-filter-empty', dialog: '#ytpt-dialog', toast: '#ytpt-toast', hiddenAttr: 'data-ytpt-hidden', clearSel: '#ytpt-clear-mode', thIn: '#ytpt-threshold', dupSel: '#ytpt-dup-keep', kwIn: '#ytpt-kw-input', kwTgt: '#ytpt-kw-target', expScope: '#ytpt-export-scope', expFmt: '#ytpt-export-fmt', expRes: '#ytpt-resolve-titles', impTa: '#ytpt-import-text' } },
   { name: 'collection', script: COLLECTION, ids: { btn: '#ytc-pt-open-btn', dur: '#ytc-pt-duration-badge', filter: '#ytc-pt-filter-bar', empty: '#ytc-pt-filter-empty', dialog: '#ytc-pt-dialog', toast: '#ytc-pt-toast', hiddenAttr: 'data-ytc-pl-hidden', clearSel: '#ytc-pt-clear-mode', thIn: '#ytc-pt-threshold', dupSel: '#ytc-pt-dup-keep', kwIn: '#ytc-pt-kw-input', kwTgt: '#ytc-pt-kw-target', expScope: '#ytc-pt-export-scope', expFmt: '#ytc-pt-export-fmt', expRes: '#ytc-pt-resolve-titles', impTa: '#ytc-pt-import-text' } },
 ]) {
   const { name, script, ids } = variant;
@@ -171,8 +169,8 @@ for (const variant of [
   let { ctx, tab } = await openTab(script, '/playlist?list=WL');
   const durText = await tab.locator(ids.dur).textContent();
   check(`${name}: duration sums >24h and shows loaded/total`, durText.includes('50h 10m 0s') && durText.includes('(7/10 loaded)'));
-  check(`${name}: duration hides 1.25x/1.5x/2x speed estimates`,
-    !durText.includes('1.25x') && !durText.includes('1.5x') && !durText.includes('2x'));
+  check(`${name}: duration shows 1.25x/1.5x/2x speed estimates`,
+    durText.includes('1.25x:') && durText.includes('1.5x:') && durText.includes('2x:'));
   check(`${name}: Load all button shown when loaded < total`, (await tab.locator(`${ids.dur} button`, { hasText: 'Load all' }).count()) === 1);
   check(`${name}: filter counter excludes members-hidden row`, (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 6 / 6');
 
@@ -180,11 +178,19 @@ for (const variant of [
   check(`${name}: Unavailable chip sets aria-pressed and shows 3 items`,
     (await tab.locator(`${ids.filter} button`, { hasText: 'Unavailable' }).getAttribute('aria-pressed')) === 'true' &&
     (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 3 / 6');
+  check(`${name}: Export Filtered and Remove Filtered buttons appear when filtered`,
+    (await tab.locator(`${ids.filter} [data-act="export-filtered"]`).isVisible()) &&
+    (await tab.locator(`${ids.filter} [data-act="remove-filtered"]`).isVisible()));
   check(`${name}: members-hidden row remains hidden`, await tab.evaluate(() => document.getElementById('row-1').hasAttribute('data-ytc-off')));
 
   await tab.locator(`${ids.filter} [data-chip="available"]`).click();
   check(`${name}: Available chip shows 3 available items`,
     (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 3 / 6');
+
+  await tab.locator(`${ids.filter} input[type="search"]`).fill('Beta');
+  await tab.waitForTimeout(260);
+  check(`${name}: debounced real-time search filters without clicking Search`,
+    (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 2 / 6');
 
   await tab.locator(`${ids.filter} input[type="search"]`).fill('zzzz-no-match');
   await tab.locator(`${ids.filter} [data-act="search-filter"]`).click();
@@ -386,7 +392,6 @@ htmlPayload = fixtureHtml({ listTotal: 7 });
   </body></html>`;
 
   for (const [label, script, btnId, durId] of [
-    ['standalone', STANDALONE, 'ytpt-open-btn', 'ytpt-duration-badge'],
     ['collection', COLLECTION, 'ytc-pt-open-btn', 'ytc-pt-duration-badge'],
   ]) {
     const { ctx, tab } = await openTab(script, '/playlist?list=PLNEW');

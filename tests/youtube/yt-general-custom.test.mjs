@@ -2,7 +2,6 @@ import { chromium, scriptPath } from '../harness.mjs';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 
-const STANDALONE = readFileSync(scriptPath('youtube-general-custom.user.js'), 'utf8');
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
 const card = (id, attrs = '') =>
@@ -87,59 +86,7 @@ async function setup(script, url = `${base}/`) {
   return { ctx, page };
 }
 
-// Standalone
-{
-  const { ctx, page } = await setup(STANDALONE);
-  const row4 = await measureRow(page, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
-  check('standalone: defaults to 4 per row uniformly', row4.count === 4 && row4.diff < 1);
-  check('standalone: collapses ad-slot wrapper and zero-height section in grid',
-    await page.evaluate(() =>
-      getComputedStyle(document.getElementById('h-ad')).display === 'none' &&
-      getComputedStyle(document.getElementById('h-empty-shelf')).display === 'none' &&
-      getComputedStyle(document.getElementById('h-shelf')).display !== 'none'
-    ));
-  check('standalone: share url strips si parameter',
-    (await page.locator('#share-url').inputValue()) === 'https://youtu.be/abcdef12345?t=45');
-  await page.click('#copy-button');
-  await page.waitForTimeout(60);
-  check('standalone: copy button copies clean share url', (await page.evaluate(() => window.__copied)) === 'https://youtu.be/abcdef12345?t=45');
-
-  // Open panel, check fixed size, centered header, greyed-out disabled, 2-step reset
-  await page.evaluate(() => window.__menu[0].cb());
-  await page.waitForTimeout(60);
-  const homeRect = await page.locator('#ytgc-panel').boundingBox();
-  await page.getByRole('button', { name: /Share Link/ }).click();
-  await page.waitForTimeout(60);
-  const subRect = await page.locator('#ytgc-panel').boundingBox();
-  check('standalone: panel keeps identical fixed size across views',
-    Math.round(homeRect.width) === Math.round(subRect.width) && Math.round(homeRect.height) === Math.round(subRect.height));
-
-  await page.getByRole('button', { name: 'Back' }).click();
-  await page.waitForTimeout(60);
-  await page.getByRole('button', { name: /Enabled/ }).click();
-  await page.waitForTimeout(60);
-  check('standalone: disabling greys out and disables sub-sections while keeping Reset clickable',
-    await page.evaluate(() => {
-      const subs = [...document.querySelectorAll('#ytgc-panel .ytp-group button')];
-      const reset = document.querySelector('#ytgc-panel .ytp-reset');
-      return subs.length === 2 && subs.every((b) => b.disabled) && reset && !reset.disabled;
-    }));
-  const rowOff = await measureRow(page, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
-  check('standalone: disabling reverts grid to 2 per row', rowOff.count === 2);
-
-  await page.getByRole('button', { name: 'Reset General Custom' }).click();
-  await page.waitForTimeout(50);
-  check('standalone: Reset requires second confirmation click',
-    (await page.getByRole('button', { name: 'Click again to reset General Custom' }).count()) === 1);
-  await page.getByRole('button', { name: 'Click again to reset General Custom' }).click();
-  await page.waitForTimeout(60);
-  check('standalone: second Reset click clears keys and restores 4 per row',
-    (await page.evaluate(() => Object.keys(window.__store).length)) === 0 &&
-    (await measureRow(page, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])).count === 4);
-  await ctx.close();
-}
-
-// Collection
+// Collection General Custom
 {
   const { ctx, page } = await setup(COLLECTION);
   const row4 = await measureRow(page, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
@@ -152,10 +99,21 @@ async function setup(script, url = `${base}/`) {
       getComputedStyle(document.getElementById('h-mem')).display === 'none' &&
       !document.getElementById('h-mem-lockup').hasAttribute('data-ytc-off')
     ));
+  check('collection: share url strips si parameter',
+    (await page.locator('#share-url').inputValue()) === 'https://youtu.be/abcdef12345?t=45');
+  await page.click('#copy-button');
+  await page.waitForTimeout(60);
+  check('collection: copy button copies clean share url', (await page.evaluate(() => window.__copied)) === 'https://youtu.be/abcdef12345?t=45');
+
   await page.evaluate(() => window.__menu[0].cb());
   await page.waitForTimeout(60);
+  const homeRect = await page.locator('#ytc-panel').boundingBox();
   await page.getByRole('button', { name: /General Custom/ }).click();
   await page.waitForTimeout(60);
+  const subRect = await page.locator('#ytc-panel').boundingBox();
+  check('collection: panel keeps identical fixed size across views',
+    Math.round(homeRect.width) === Math.round(subRect.width) && Math.round(homeRect.height) === Math.round(subRect.height));
+
   await page.getByRole('button', { name: /Custom Grid/ }).click();
   await page.waitForTimeout(60);
   await page.getByRole('button', { name: /Videos per row/ }).click();
