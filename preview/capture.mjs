@@ -73,11 +73,7 @@ async function closeOverlays() {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(50);
   await page.evaluate(() => {
-    for (const id of [
-      'ytc-backdrop', 'ytgc-backdrop', 'ytpc-backdrop',
-      'ytpt-backdrop', 'ytpt-cfg-backdrop', 'ytlt-backdrop',
-      'ytqp-backdrop', 'ytsc-backdrop', 'ytvf-backdrop', 'ytmc-backdrop', 'ytsk-backdrop',
-    ]) {
+    for (const id of ['ytc-backdrop', 'ytc-pt-backdrop', 'ytc-lt-backdrop', 'ytmc-backdrop']) {
       document.getElementById(id)?.remove();
     }
     document.getElementById('pl-modal-backdrop')?.classList.remove('open');
@@ -93,7 +89,7 @@ async function snap(file) {
 }
 
 try {
-  // 1. YouTube: Custom Collection (Dark + Light)
+  // 1. YouTube: Custom Collection (Dark + Light + sub-views)
   await loadPreview('dark');
   await clickIn('#menu-yt-collection', /^Settings$/);
   await snap('01-yt-collection-hub-dark.png');
@@ -123,163 +119,91 @@ try {
   await clickIn('#ytc-panel', /Diagnostics/);
   await snap('05-yt-collection-diagnostics-dark.png');
 
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /Shorts Custom/);
+  await clickIn('#ytc-panel', /^Layout/);
+  await snap('06-yt-collection-shorts-layout-dark.png');
+
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /^Player Bar & Overlay/);
+  await snap('07-yt-collection-shorts-bar-dark.png');
+
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /Video Filter/);
+  await snap('08-yt-collection-video-filter-dark.png');
+
   await loadPreview('light');
   await clickIn('#menu-yt-collection', /^Settings$/);
   await snap('02-yt-collection-hub-light.png');
 
-  // 2. YouTube: General Custom
+  // 2. Video Filter Player Popover (Collection)
   await loadPreview('dark');
-  await clickIn('#menu-yt-general', /^Settings$/);
-  await snap('06-yt-general-home-dark.png');
+  await page.locator('#vf-stage').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(80);
+  await page.click('#ytc-vf-btn');
+  await page.waitForTimeout(80);
+  await page.selectOption('#ytc-vf-mode', 'vivid');
+  await page.waitForTimeout(80);
+  await snap('09-yt-video-filter-popover-dark.png');
 
-  await clickIn('#ytgc-panel', /Custom Grid/);
-  await snap('07-yt-general-grid-dark.png');
-
-  await clickIn('#ytgc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytgc-panel', /Share Link/);
-  await snap('09-yt-general-share-dark.png');
-
-  await clickIn('#ytgc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytgc-panel', /Backup/);
-  await clickIn('#ytgc-panel', /^Export/);
-  await snap('35-yt-general-backup-dark.png');
-
-  // 2b. YouTube: Shorts Custom
-  await closeOverlays();
-  await clickIn('#menu-yt-shorts', /^Settings$/);
-  await snap('08-yt-shorts-home-dark.png');
-
-  await clickIn('#ytsc-panel', /Layout/);
-  await snap('37-yt-shorts-layout-dark.png');
-
-  // 3. YouTube: Playback Custom
-  await closeOverlays();
-  await clickIn('#menu-yt-playback', /^Settings$/);
-  await snap('10-yt-playback-home-dark.png');
-
-  await clickIn('#ytpc-panel', /Video & Audio/);
-  await snap('11-yt-playback-video-dark.png');
-
-  await clickIn('#ytpc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytpc-panel', /Autoplay/);
-  await snap('12-yt-playback-autoplay-dark.png');
-
-  await clickIn('#ytpc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytpc-panel', /Watch Page/);
-  await snap('13-yt-playback-watch-dark.png');
-
-  await clickIn('#ytpc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytpc-panel', /Video Bookmarks/);
-  await snap('14-yt-playback-bookmarks-dark.png');
-
-  // 4. YouTube: Playlist Tools (Settings + 3 In-Page Dialogs over live Playlist Stage)
+  // 3. Playlist Tools In-Page Dialogs (Collection)
+  await page.keyboard.press('Escape');
   await closeOverlays();
   await page.locator('.stage-wide').first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(60);
-  await page.click('#pl-open-settings');
-  await page.waitForTimeout(70);
-  await snap('15-yt-playlist-settings-dark.png');
-
-  await closeOverlays();
   await page.click('[data-pl-type="wl"]');
   await page.click('#pl-open-dialog');
   await page.waitForTimeout(70);
-  await snap('16-yt-playlist-wl-dialog-dark.png');
+  await snap('10-yt-playlist-wl-dialog-dark.png');
 
   await closeOverlays();
   await page.click('[data-pl-type="normal"]');
   await page.click('#pl-open-dialog');
   await page.waitForTimeout(70);
-  await snap('17-yt-playlist-normal-dialog-dark.png');
+  await snap('11-yt-playlist-normal-dialog-dark.png');
 
   await closeOverlays();
   await page.click('[data-pl-type="liked"]');
   await page.click('#pl-open-dialog');
   await page.waitForTimeout(70);
-  await snap('18-yt-playlist-liked-dialog-dark.png');
+  await snap('12-yt-playlist-liked-dialog-dark.png');
 
-  // 5. YouTube: Quiet Page
+  // 4. YouTube Music: Custom Collection (Dark + Light)
   await loadPreview('dark');
-  await clickIn('#menu-yt-quiet', /^Settings$/);
-  await snap('19-yt-quiet-home-dark.png');
-
-  await clickIn('#ytqp-panel', /Playback/);
-  await snap('20-yt-quiet-playback-dark.png');
-
-  await clickIn('#ytqp-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytqp-panel', /Feed & Cards/);
-  await snap('21-yt-quiet-feed-dark.png');
-
-  await clickIn('#ytqp-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytqp-panel', /Watch & Channel/);
-  await snap('22-yt-quiet-watch-dark.png');
-
-  await clickIn('#ytqp-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytqp-panel', /Sidebar/);
-  await snap('23-yt-quiet-sidebar-dark.png');
-
-  // 6. YouTube Music: Custom Collection (Dark + Light)
-  await closeOverlays();
   await clickIn('#menu-ytm-collection', /^YouTube Music: Custom Collection$/);
-  await snap('24-ytm-collection-hub-dark.png');
+  await snap('20-ytm-collection-hub-dark.png');
 
   await clickIn('#ytmc-panel', /Prefer Song/);
-  await snap('26-ytm-collection-song-dark.png');
+  await snap('22-ytm-collection-song-dark.png');
 
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /Quiet Page/);
-  await snap('27-ytm-collection-quiet-dark.png');
+  await snap('23-ytm-collection-quiet-dark.png');
 
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /Dismiss Paused Prompt/);
-  await snap('28-ytm-collection-paused-dark.png');
+  await snap('24-ytm-collection-paused-dark.png');
 
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /Skip by Keyword/);
-  await snap('29-ytm-collection-skip-dark.png');
+  await snap('25-ytm-collection-skip-dark.png');
 
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /Backup/);
   await clickIn('#ytmc-panel', /^Export/);
-  await snap('30-ytm-collection-backup-dark.png');
+  await snap('26-ytm-collection-backup-dark.png');
 
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytmc-panel', /Diagnostics/);
-  await snap('31-ytm-collection-diagnostics-dark.png');
+  await snap('27-ytm-collection-diagnostics-dark.png');
 
   await loadPreview('light');
   await clickIn('#menu-ytm-collection', /^YouTube Music: Custom Collection$/);
-  await snap('25-ytm-collection-hub-light.png');
+  await snap('21-ytm-collection-hub-light.png');
 
-  // 6b. YouTube: Video Filter (Player Popover + Settings Panel + Collection Module)
-  await loadPreview('dark');
-  await page.locator('#vf-stage').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(80);
-  await page.click('#ytvf-btn');
-  await page.waitForTimeout(80);
-  await page.selectOption('#ytvf-mode', 'vivid');
-  await page.waitForTimeout(80);
-  await snap('32-yt-video-filter-popover-dark.png');
-
-  await page.keyboard.press('Escape');
-  await closeOverlays();
-  await clickIn('#menu-yt-video-filter', /^Settings$/);
-  await page.waitForTimeout(80);
-  await snap('33-yt-video-filter-settings-dark.png');
-
-  await closeOverlays();
-  await clickIn('#menu-yt-collection', /^Settings$/);
-  await page.locator('#ytc-panel').getByRole('button', { name: /Video Filter/ }).click();
-  await page.waitForTimeout(80);
-  await snap('34-yt-collection-video-filter-dark.png');
-
-  await closeOverlays();
-  await clickIn('#menu-ytm-skip', /^Backup$/);
-  await page.waitForTimeout(80);
-  await snap('36-ytm-skip-backup-dark.png');
-
-  // 7. Preview Overview & Live Interactive Stage (captured last so all gallery thumbnails exist)
+  // 5. Preview Overview & Live Interactive Stage (captured last so all gallery thumbnails exist)
   await loadPreview('dark');
   await snap('00-preview-overview-dark.png');
 
