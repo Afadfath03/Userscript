@@ -76,7 +76,7 @@ async function closeOverlays() {
     for (const id of [
       'ytc-backdrop', 'ytgc-backdrop', 'ytpc-backdrop',
       'ytpt-backdrop', 'ytpt-cfg-backdrop', 'ytlt-backdrop',
-      'ytqp-backdrop', 'ytvf-backdrop', 'ytmc-backdrop', 'ytsk-backdrop',
+      'ytqp-backdrop', 'ytsc-backdrop', 'ytvf-backdrop', 'ytmc-backdrop', 'ytsk-backdrop',
     ]) {
       document.getElementById(id)?.remove();
     }
@@ -136,10 +136,6 @@ try {
   await snap('07-yt-general-grid-dark.png');
 
   await clickIn('#ytgc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytgc-panel', /Shorts/);
-  await snap('08-yt-general-shorts-dark.png');
-
-  await clickIn('#ytgc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytgc-panel', /Share Link/);
   await snap('09-yt-general-share-dark.png');
 
@@ -147,6 +143,14 @@ try {
   await clickIn('#ytgc-panel', /Backup/);
   await clickIn('#ytgc-panel', /^Export/);
   await snap('35-yt-general-backup-dark.png');
+
+  // 2b. YouTube: Shorts Custom
+  await closeOverlays();
+  await clickIn('#menu-yt-shorts', /^Settings$/);
+  await snap('08-yt-shorts-home-dark.png');
+
+  await clickIn('#ytsc-panel', /Layout/);
+  await snap('37-yt-shorts-layout-dark.png');
 
   // 3. YouTube: Playback Custom
   await closeOverlays();

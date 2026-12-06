@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Quiet Page
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.10
+// @version      2.11
 // @description  Stops previews and paused prompts, hides Members-only/Premium cards, People Mentioned, and page/sidebar clutter on YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -112,7 +112,7 @@
     'html.ytqp-ambient #cinematics{display:none!important}' +
     'html.ytqp-shorts ytd-reel-shelf-renderer,' +
     'html.ytqp-shorts ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),' +
-    'html.ytqp-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href]){display:none!important}' +
+    'html.ytqp-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href],a[data-ytsc-shorts-href]){display:none!important}' +
     'html.ytqp-comments ytd-comments#comments{display:none!important}' +
     'html.ytqp-chat ytd-live-chat-frame#chat{display:none!important}' +
     'html.ytqp-promos ytd-mealbar-promo-renderer,' +

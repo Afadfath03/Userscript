@@ -4,6 +4,7 @@ import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 const GENERAL = readFileSync(scriptPath('youtube-general-custom.user.js'), 'utf8');
+const SHORTS_STANDALONE = readFileSync(scriptPath('youtube-shorts-custom.user.js'), 'utf8');
 const QUIET = readFileSync(scriptPath('youtube-quiet-page.user.js'), 'utf8');
 const PLAYBACK = readFileSync(scriptPath('youtube-playback-custom.user.js'), 'utf8');
 const PLAYLIST = readFileSync(scriptPath('youtube-playlist-tools.user.js'), 'utf8');
@@ -264,8 +265,8 @@ for (const [label, script, seed] of [
 
 // 7. shortsToWatch + Hide Shorts shelves compatibility & href restore on disable
 for (const [label, scripts, seed, attr, toggleKey, evName] of [
-  ['collection', [COLLECTION], { 'ytc.generalOn': true, 'ytc.shortsToWatch': true, 'ytc.quietOn': true, 'ytc.quietShorts': true }, 'data-ytc-shorts-href', 'ytc.shortsToWatch', 'ytc-change'],
-  ['standalone pair', [GENERAL, QUIET], { 'ytgc.on': true, 'ytgc.shortsToWatch': true, 'ytqp.on': true, 'ytqp.shorts': true }, 'data-ytgc-shorts-href', 'ytgc.shortsToWatch', null],
+  ['collection', [COLLECTION], { 'ytc.shortsOn': true, 'ytc.shortsToWatch': true, 'ytc.quietOn': true, 'ytc.quietShorts': true }, 'data-ytc-shorts-href', 'ytc.shortsToWatch', 'ytc-change'],
+  ['standalone pair', [SHORTS_STANDALONE, QUIET], { 'ytsc.on': true, 'ytsc.shortsToWatch': true, 'ytqp.on': true, 'ytqp.shorts': true }, 'data-ytsc-shorts-href', 'ytsc.shortsToWatch', null],
 ]) {
   const html = `<!doctype html><html><body>
     <ytd-rich-section-renderer id="sh"><a id="sl" href="/shorts/abc12345678">Short</a></ytd-rich-section-renderer>
