@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.6
+// @version      1.7
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -150,8 +150,8 @@
 
   const CSS = `
 #ytmc-panel,#ytmc-panel *{box-sizing:border-box}
-#ytmc-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.68)}
-#ytmc-panel{width:clamp(320px,88vw,420px);height:calc(100vh - 24px);height:min(76dvh,560px);overflow:auto;padding:0 0 10px;border-radius:14px;background:var(--ytmusic-background,#030303);color:var(--ytmusic-text-primary,#fff);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;scroll-padding-top:63px}
+#ytmc-backdrop{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.68);overscroll-behavior:contain}
+#ytmc-panel{width:clamp(320px,88vw,420px);height:calc(100vh - 24px);height:min(76dvh,560px);overflow:auto;overscroll-behavior:contain;padding:0 0 10px;border-radius:14px;background:var(--ytmusic-background,#030303);color:var(--ytmusic-text-primary,#fff);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;scroll-padding-top:63px}
 #ytmc-panel .ytmc-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 20px;background:var(--ytmusic-background,#030303);border-bottom:1px solid rgba(128,128,128,.35)}
 #ytmc-panel .ytmc-header.with-back{padding-left:8px}
 #ytmc-panel h2{flex:1;margin:0;padding:0;font-size:16px;font-weight:600;line-height:1.3}
@@ -215,9 +215,50 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
   let lastFocus = null;
   let resetArmed = false;
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closePanel() {
     document.removeEventListener('keydown', panelKey, true);
-    document.getElementById('ytmc-backdrop')?.remove();
+    const backdrop = document.getElementById('ytmc-backdrop');
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytmc-style')?.remove();
     panelState = null;
     resetArmed = false;
@@ -1188,6 +1229,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 
     backdrop.append(panel);
     document.body.append(backdrop);
+    lockPageScroll();
     document.addEventListener('keydown', panelKey, true);
     panelState = { view: view || 'hub', feature: null };
     render();

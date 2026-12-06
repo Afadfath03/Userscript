@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Skip by Keyword
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.4
+// @version      1.5
 // @description  Skips tracks whose title, and optionally artist, contains a word from your list, such as live, remix or sped up
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -123,7 +123,7 @@
 #ytsk-panel{width:clamp(320px,88vw,420px);max-height:min(80dvh,560px);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:#212121;color:#fff;box-shadow:0 16px 40px rgba(0,0,0,.6);font-family:Roboto,Arial,sans-serif}
 #ytsk-panel .ytp-head{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;padding:10px 12px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
 #ytsk-panel h2{margin:0;text-align:center;font-size:15px;font-weight:600}
-#ytsk-panel .ytp-body{flex:1 1 auto;overflow-y:auto;padding:8px 0 12px}
+#ytsk-panel .ytp-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:8px 0 12px}
 #ytsk-panel .ytp-desc{margin:4px 16px 8px;font-size:12.5px;line-height:1.45;color:#aaa}
 #ytsk-panel hr{margin:6px 0;border:0;border-top:1px solid rgba(255,255,255,.12)}
 #ytsk-panel button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 16px;border:0;background:none;color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
@@ -166,10 +166,51 @@
   let bkSub = null;
   let lastBackupTrigger = null;
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closeBackup() {
     bkSub = null;
     document.removeEventListener('keydown', onBackupKey, true);
-    document.getElementById('ytsk-backdrop')?.remove();
+    const backdrop = document.getElementById('ytsk-backdrop');
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytsk-style')?.remove();
     if (lastBackupTrigger && lastBackupTrigger.isConnected) lastBackupTrigger.focus?.();
     lastBackupTrigger = null;
@@ -413,6 +454,7 @@
     const panel = document.createElement('div'); panel.id = 'ytsk-panel';
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', 'Backup');
     backdrop.append(panel); document.body.append(backdrop);
+    lockPageScroll();
     document.addEventListener('keydown', onBackupKey, true);
     renderBackupPanel();
     if (!panel.contains(document.activeElement)) {
