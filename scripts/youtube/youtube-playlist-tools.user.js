@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Playlist Tools
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.9
+// @version      2.10
 // @description  Unified Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page Playlist Length for YouTube
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1560,9 +1560,50 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
   // ---------- Dialog ----------
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closeDialog() {
     document.removeEventListener('keydown', onDialogKey, true);
-    document.getElementById(BACKDROP_ID)?.remove();
+    const backdrop = document.getElementById(BACKDROP_ID);
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     if (lastTrigger && lastTrigger.isConnected) lastTrigger.focus();
     lastTrigger = null;
   }
@@ -1668,6 +1709,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     dialog.append(head, tablist, body);
     backdrop.append(dialog);
     document.body.append(backdrop);
+    lockPageScroll();
     document.addEventListener('keydown', onDialogKey, true);
 
     function loadedNote(items) {
@@ -3680,9 +3722,50 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 
   // ---------- Dialog ----------
 
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    while (scrollLockCount > 0) unlockPageScroll();
+  });
+
   function closeDialog() {
     document.removeEventListener('keydown', onDialogKey, true);
-    document.getElementById(BACKDROP_ID)?.remove();
+    const backdrop = document.getElementById(BACKDROP_ID);
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     if (lastTrigger && lastTrigger.isConnected) lastTrigger.focus();
     lastTrigger = null;
   }
@@ -4148,6 +4231,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
     dialog.append(head, tabs, body);
     backdrop.append(dialog);
     document.body.append(backdrop);
+    lockPageScroll();
     document.addEventListener('keydown', onDialogKey, true);
     renderBody(pendingConfirm);
     setBusy(!!activeTask);
@@ -4363,7 +4447,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 #ytpt-cfg-panel h2{margin:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytpt-cfg-panel .ytp-spacer{width:36px;height:36px}
 #ytpt-cfg-panel .ytp-icon{width:36px;height:36px;min-height:36px;padding:0;justify-content:center;border-radius:50%;font-size:18px}
-#ytpt-cfg-panel .ytp-body{flex:1 1 auto;overflow-y:auto;padding:8px 0 12px}
+#ytpt-cfg-panel .ytp-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:8px 0 12px}
 #ytpt-cfg-panel .ytp-desc{margin:4px 16px 8px;font-size:12.5px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060)}
 #ytpt-cfg-panel .ytp-section{padding:10px 16px 4px;font-size:12px;font-weight:600;color:var(--yt-spec-text-secondary,#606060);text-transform:uppercase;letter-spacing:.03em}
 #ytpt-cfg-panel hr{margin:6px 0;border:0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
@@ -4410,7 +4494,7 @@ html[dark] #${DIALOG_ID} .ytlt-confirm-list{background:rgba(255,255,255,.05);col
 #ytpt-cfg-panel .ytp-bk-ta:disabled{opacity:.45;cursor:not-allowed}
 #ytpt-cfg-panel .ytp-bk-hint{margin:0;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytpt-cfg-panel .ytp-bk-err{margin:0;font-size:12px;color:#e05a52}
-#ytpt-cfg-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
+#ytpt-cfg-panel .ytp-ra-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
 #ytpt-cfg-panel .ytp-ra-banner{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.22));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
 #ytpt-cfg-panel .ytp-ra-banner.is-applied{border-color:rgba(43,166,64,.35);background:rgba(43,166,64,.12)}
 #ytpt-cfg-panel .ytp-ra-banner.is-disabled{border-color:rgba(62,166,255,.3);background:rgba(62,166,255,.1)}
@@ -4469,11 +4553,47 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
 
   const st = { view: 'home', sub: null, rowKey: null, resetArmed: false, backupSub: null, openedFrom: 'settings', reapplied: false, reappliedAt: '' };
   let lastCfgTrigger = null;
+  let scrollLockCount = 0;
+  let savedScrollStyle = null;
+  function lockPageScroll() {
+    if (scrollLockCount === 0) {
+      const root = document.documentElement;
+      const body = document.body;
+      const gap = Math.max(0, window.innerWidth - root.clientWidth);
+      savedScrollStyle = {
+        rootOverflow: root.style.overflow,
+        rootPaddingRight: root.style.paddingRight,
+        bodyOverflow: body ? body.style.overflow : '',
+      };
+      root.style.overflow = 'hidden';
+      if (body) body.style.overflow = 'hidden';
+      if (gap > 0) root.style.paddingRight = `${gap}px`;
+    }
+    scrollLockCount++;
+  }
+  function unlockPageScroll() {
+    if (scrollLockCount <= 0) return;
+    scrollLockCount--;
+    if (scrollLockCount === 0 && savedScrollStyle) {
+      const root = document.documentElement;
+      const body = document.body;
+      root.style.overflow = savedScrollStyle.rootOverflow;
+      root.style.paddingRight = savedScrollStyle.rootPaddingRight;
+      if (body) body.style.overflow = savedScrollStyle.bodyOverflow;
+      savedScrollStyle = null;
+    }
+  }
+  window.addEventListener('pagehide', () => { while (scrollLockCount > 0) unlockPageScroll(); });
+
   function closeCfg() {
     st.resetArmed = false;
     st.backupSub = null;
     document.removeEventListener('keydown', onKey, true);
-    document.getElementById('ytpt-cfg-backdrop')?.remove();
+    const backdrop = document.getElementById('ytpt-cfg-backdrop');
+    if (backdrop) {
+      backdrop.remove();
+      unlockPageScroll();
+    }
     document.getElementById('ytpt-cfg-style')?.remove();
     if (lastCfgTrigger && lastCfgTrigger.isConnected) lastCfgTrigger.focus?.();
     lastCfgTrigger = null;
@@ -4967,7 +5087,7 @@ html:not([dark]) #ytpt-ra-float .ytp-raf-icon{color:#137333}
     const s = document.createElement('style'); s.id = 'ytpt-cfg-style'; s.textContent = CSS; document.head.append(s);
     const bd = document.createElement('div'); bd.id = 'ytpt-cfg-backdrop'; bd.addEventListener('mousedown', (e) => { if (e.target === bd) closeCfg(); });
     const p = document.createElement('div'); p.id = 'ytpt-cfg-panel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true'); p.setAttribute('aria-label', 'YouTube: Playlist Tools');
-    bd.append(p); document.body.append(bd); document.addEventListener('keydown', onKey, true); render();
+    bd.append(p); document.body.append(bd); lockPageScroll(); document.addEventListener('keydown', onKey, true); render();
     if (!p.contains(document.activeElement)) {
       p.querySelector('.ytp-body button:not([hidden]):not(:disabled), .ytp-ra-btn.is-primary, .ytp-head button')?.focus();
     }
