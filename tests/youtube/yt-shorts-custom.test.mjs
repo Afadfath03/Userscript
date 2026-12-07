@@ -163,28 +163,28 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
     'ytc.shortsLoop': false,
     'ytc.shortsAutoAdvance': true,
     'ytc.shortsAutoAdvanceDelay': 0,
-    'ytc.shortsLayout': 'three-col',
+    'ytc.shortsLayout': 'comments',
     'ytc.shortsPauseAdvanceComments': true,
   });
   const pausedClicks = await page.evaluate(() => {
     document.getElementById('short-video').dispatchEvent(new Event('ended'));
     return window.__nextClicks;
   });
-  check('Auto-Advance pauses in 3-Column when Pause while comments open is ON', pausedClicks === 0);
+  check('Auto-Advance pauses in Video + Comments when Pause while comments open is ON', pausedClicks === 0);
   await ctx.close();
 
   const { ctx: ctx2, page: page2 } = await openFixture({
     'ytc.shortsLoop': false,
     'ytc.shortsAutoAdvance': true,
     'ytc.shortsAutoAdvanceDelay': 0,
-    'ytc.shortsLayout': 'three-col',
+    'ytc.shortsLayout': 'comments',
     'ytc.shortsPauseAdvanceComments': false,
   });
   const overrideClicks = await page2.evaluate(() => {
     document.getElementById('short-video').dispatchEvent(new Event('ended'));
     return window.__nextClicks;
   });
-  check('Auto-Advance overrides 3-Column when Pause while comments open is OFF', overrideClicks === 1);
+  check('Auto-Advance overrides Video + Comments when Pause while comments open is OFF', overrideClicks === 1);
   await ctx2.close();
 }
 {
@@ -350,10 +350,10 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await ctx.close();
 }
 
-// 6. Layout presets: 3-Column avatar/how-made/locked #comments-button + Video+Comments hides #comments-button + restore on off
+// 6. Layout presets: Video + Description card (avatar/how-made), Video + Comments hides #comments-button + restore on off
 {
   const { ctx, page } = await openFixture({
-    'ytc.shortsLayout': 'three-col',
+    'ytc.shortsLayout': 'description',
     'ytc.shortsDescBtn': true,
     'ytc.shortsCommentLabel': true,
     'ytc.shortsHideVideoMeta': true,
@@ -365,15 +365,13 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   });
   const colState = await page.evaluate(() => {
     const card = document.querySelector('[data-ytc-shorts-desc-card]');
-    const commBtn = document.getElementById('comments-button');
     return {
       descCard: Boolean(card),
+      isRight: Boolean(card?.classList.contains('is-right')),
       hasAvatar: Boolean(card?.querySelector('img[src*="avatar.jpg"]')),
       hasHowMade: Boolean(card?.textContent?.includes('Altered or synthetic content')),
-      commentsLocked: commBtn?.getAttribute('aria-disabled') === 'true',
       watchBar: document.querySelectorAll('[data-ytc-shorts-watch-bar]').length,
       navBeside: document.querySelectorAll('[data-ytc-shorts-nav-beside]').length,
-      descBtnDisabled: document.querySelector('[data-ytc-shorts-desc-btn] button')?.disabled,
       commentLbl: document.querySelector('[data-comment-count]')?.textContent,
       hideMeta: document.documentElement.classList.contains('ytc-shorts-hide-meta'),
       noAmbient: document.documentElement.classList.contains('ytc-shorts-no-ambient'),
@@ -381,10 +379,10 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
       hasBreakpointCss: [...document.querySelectorAll('style')].some((s) => s.textContent?.includes('max-width:959px')),
     };
   });
-  check('3-Column renders Left Description Card with avatar & How-this-was-made, locks #comments-button, Watch bar, and <960px breakpoint CSS',
-    colState.descCard && colState.hasAvatar && colState.hasHowMade && colState.commentsLocked &&
+  check('Video + Description renders right-side Description Card with avatar & How-this-was-made, Watch bar, and <960px breakpoint CSS',
+    colState.descCard && colState.isRight && colState.hasAvatar && colState.hasHowMade &&
     colState.watchBar === 1 && colState.navBeside === 1 &&
-    colState.descBtnDisabled === true && colState.commentLbl === 'Comment' &&
+    colState.commentLbl === 'Comment' &&
     colState.hideMeta && colState.noAmbient && colState.hideNativeProg && colState.hasBreakpointCss);
 
   // Switch to 'comments' layout -> hides native #comments-button when Desc button active
@@ -419,6 +417,207 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   check('Loop button toggles shortsLoop and video.loop without mutating shortsAutoAdvance',
     afterLoopClick.loop === false && afterLoopClick.autoAdv === true && afterLoopClick.videoLoop === false);
   await ctx.close();
+}
+
+// 7. PRD 02 live-DOM regressions: multi-reel vertical queue, metadata extraction, delayed #actions,
+//    drag scrub, Below-video non-clipping, Stop-at-end hardening, scoped isCommentsOpen, SVG cache, nav boundary
+{
+  const REALISTIC_HTML = `<!doctype html>
+<html dark><head><style>
+body{margin:0;background:#0f0f0f;color:#fff}
+ytd-shorts{display:flex;justify-content:center;align-items:flex-start;width:100%;padding:16px 24px;gap:20px;box-sizing:border-box}
+#shorts-inner-container{display:flex;flex-direction:column;align-items:center;gap:24px}
+ytd-reel-video-renderer{display:flex;align-items:flex-end;gap:12px;position:relative}
+#player-container{position:relative;width:360px;height:640px;overflow:hidden}
+#shorts-player{position:relative;width:100%;height:100%}
+video{width:100%;height:100%}
+#actions{display:flex;flex-direction:column;gap:8px;width:56px}
+.ytReelMetapanelViewModelHost{position:absolute;left:12px;right:12px;bottom:18px}
+desktop-shorts-player-controls{position:absolute;left:0;right:0;bottom:0}
+</style></head><body>
+<ytd-shorts>
+  <div id="shorts-inner-container">
+    <ytd-reel-video-renderer id="reel-0" is-active>
+      <div id="player-container">
+        <div id="shorts-player" class="html5-video-player">
+          <video id="short-video"></video>
+          <div class="ytReelMetapanelViewModelHost">
+            <yt-reel-channel-bar-view-model>
+              <ytd-channel-name id="channel-name"><div id="text-container"><a href="/@Farfa">@Farfa</a></div><tp-yt-paper-tooltip>@Farfa</tp-yt-paper-tooltip></ytd-channel-name>
+            </yt-reel-channel-bar-view-model>
+            <yt-shorts-video-title-view-model><h2>Live Shorts Title</h2></yt-shorts-video-title-view-model>
+          </div>
+          <desktop-shorts-player-controls><div class="ytPlayerProgressBarHost"><div class="ytp-tooltip">0:27</div></div></desktop-shorts-player-controls>
+        </div>
+      </div>
+      <ytd-reel-player-overlay-renderer id="overlay-0">
+        <div id="actions">
+          <div id="like-button"><like-button-view-model><div class="yt-spec-button-shape-with-label__label">9.7K</div></like-button-view-model></div>
+          <div id="comments-button"><button type="button"><span class="yt-spec-button-shape-with-label__label">163</span></button></div>
+        </div>
+      </ytd-reel-player-overlay-renderer>
+    </ytd-reel-video-renderer>
+    <ytd-reel-video-renderer id="reel-1"><div id="player-container"><video id="short-video-1"></video></div></ytd-reel-video-renderer>
+  </div>
+  <ytd-engagement-panel-section-list-renderer target-id="engagement-panel-comments-section" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN"></ytd-engagement-panel-section-list-renderer>
+  <ytd-engagement-panel-section-list-renderer target-id="engagement-panel-structured-description" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN"></ytd-engagement-panel-section-list-renderer>
+</ytd-shorts>
+<div id="navigation-button-up"><button id="nav-up" disabled aria-label="Previous video">Up</button></div>
+<div id="navigation-button-down"><button id="nav-down" aria-label="Next video">Dn</button></div>
+</body></html>`;
+
+  const rServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(REALISTIC_HTML);
+  });
+  await new Promise((r) => rServer.listen(0, r));
+  const rBase = `http://127.0.0.1:${rServer.address().port}`;
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => check(`realistic fixture no page error (${e.message})`, false));
+  await page.addInitScript(() => {
+    window.__store = {
+      'ytc.shortsOn': true,
+      'ytc.shortsLayout': 'description',
+      'ytc.shortsControlsStyle': 'watch-bar',
+      'ytc.shortsNavBesideVideo': true,
+      'ytc.shortsWatchBtn': true,
+    };
+    window.__menu = [];
+    window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+    window.GM_setValue = (k, v) => { window.__store[k] = v; };
+    window.GM_deleteValue = (k) => { delete window.__store[k]; };
+    window.GM_listValues = () => Object.keys(window.__store);
+    let id = 0;
+    window.GM_registerMenuCommand = (n, cb) => { window.__menu.push({ id: ++id, n, cb }); return id; };
+    window.GM_unregisterMenuCommand = () => {};
+    window.GM_setClipboard = () => {};
+    window.GM_info = { script: { version: '7.1' } };
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+    window.ytInitialPlayerResponse = {
+      videoDetails: { videoId: 'KdutPs5V6Kk', title: 'Live Shorts Title', author: 'Farfa', viewCount: '248500', shortDescription: 'Real description from player response.' },
+      microformat: { playerMicroformatRenderer: { publishDate: '2026-11-18' } },
+    };
+  });
+  await page.goto(`${rBase}/shorts/KdutPs5V6Kk`);
+  await page.evaluate(() => {
+    const v = document.getElementById('short-video');
+    let cur = 10; let paused = false;
+    Object.defineProperty(v, 'duration', { configurable: true, get: () => 34 });
+    Object.defineProperty(v, 'currentTime', { configurable: true, get: () => cur, set: (x) => { cur = Math.max(0, Math.min(34, Number(x) || 0)); } });
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
+    v.pause = () => { paused = true; v.dispatchEvent(new Event('pause')); };
+    v.play = () => { paused = false; v.dispatchEvent(new Event('play')); return Promise.resolve(); };
+  });
+  await page.addScriptTag({ content: COLLECTION });
+  await page.waitForTimeout(200);
+
+  const rState = await page.evaluate(() => {
+    const inner = document.getElementById('shorts-inner-container');
+    const card = document.querySelector('[data-ytc-shorts-desc-card]');
+    const pRect = document.querySelector('#reel-0 #player-container').getBoundingClientRect();
+    const cRect = card.getBoundingClientRect();
+    const meta = document.querySelector('#reel-0 .ytReelMetapanelViewModelHost');
+    const nativeCtrl = document.querySelector('#reel-0 desktop-shorts-player-controls');
+    const wbPlay = document.querySelector('[data-ytc-shorts-wb-play]');
+    const svg1 = wbPlay.querySelector('svg');
+    document.getElementById('short-video').dispatchEvent(new Event('timeupdate'));
+    const svg2 = wbPlay.querySelector('svg');
+    return {
+      flexDir: getComputedStyle(inner).flexDirection,
+      cardOutsideInner: !inner.contains(card),
+      noOverlap: cRect.left >= pRect.right,
+      chName: card.querySelector('.ytc-shorts-desc-head')?.textContent?.trim(),
+      stats: card.querySelector('.ytc-shorts-desc-stats')?.textContent,
+      desc: card.querySelector('.ytc-shorts-desc-text')?.textContent,
+      metaOffset: getComputedStyle(meta).marginBottom,
+      nativeHidden: getComputedStyle(nativeCtrl).display === 'none',
+      svgCached: svg1 && svg1 === svg2,
+      upDisabled: document.querySelector('[data-ytc-shorts-nav-beside] button[aria-label="Previous Short"]')?.disabled,
+    };
+  });
+  check('Video + Description keeps #shorts-inner-container vertical and anchors Description Card to the right with zero overlap at 1280px',
+    rState.flexDir === 'column' && rState.cardOutsideInner && rState.noOverlap);
+  check('Description Card deduplicates channel and reads player response stats/description',
+    rState.chName === '@Farfa' && rState.stats.includes('9.7K') && rState.stats.includes('248.5K') && rState.stats.includes('2026-11-18') && rState.desc.includes('Real description'));
+  check('Watch-like bar shifts .ytReelMetapanelViewModelHost, hides native scrubber, and caches play SVG',
+    rState.metaOffset === '58px' && rState.nativeHidden && rState.svgCached);
+  check('shortsNavBesideVideo syncs disabled boundary state from #navigation-button-up', rState.upDisabled === true);
+
+  // Delayed #actions hydration re-attaches Watch button inside #actions
+  await page.evaluate(() => {
+    const ov = document.getElementById('overlay-0');
+    const p = ov.parentElement;
+    const cl = ov.cloneNode(true);
+    ov.remove();
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+    setTimeout(() => p.append(cl), 120);
+  });
+  await page.waitForTimeout(300);
+  check('delayed #actions hydration attaches Watch button inside #actions with no fallback left behind',
+    (await page.locator('#reel-0 #actions [data-ytc-shorts-watch-btn]').count()) === 1 &&
+    (await page.locator('.ytc-shorts-watch-fallback').count()) === 0);
+
+  // Floating pill top offset (64px) + Below video progress bar non-clipped + pointer-drag scrub
+  await page.evaluate(() => {
+    window.__store['ytc.shortsControlsStyle'] = 'floating';
+    window.__store['ytc.shortsProgressPos'] = 'below';
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+  });
+  await page.waitForTimeout(80);
+  const floatState = await page.evaluate(() => {
+    const p = document.querySelector('[data-ytc-shorts-progress]').getBoundingClientRect();
+    const h = document.querySelector('#reel-0 #player-container').getBoundingClientRect();
+    return {
+      pillTop: getComputedStyle(document.querySelector('[data-ytc-shorts-pill]')).top,
+      belowNotClipped: p.bottom <= h.bottom + 1 && p.top >= h.top,
+    };
+  });
+  check('Floating pill clears top native controls (64px) and Below-video bar is not clipped',
+    floatState.pillTop === '64px' && floatState.belowNotClipped);
+
+  const sBox = await page.locator('[data-ytc-shorts-progress]').boundingBox();
+  await page.mouse.move(sBox.x + sBox.width * 0.2, sBox.y + sBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sBox.x + sBox.width * 0.75, sBox.y + sBox.height / 2);
+  await page.mouse.up();
+  await page.waitForTimeout(40);
+  const draggedT = await page.evaluate(() => document.getElementById('short-video').currentTime);
+  check('makeScrubber supports pointer drag scrubbing', draggedT > 23 && draggedT < 28);
+
+  // Stop-at-end resists YT JS loop restart & loop attribute mutation without overwriting ytc.shortsLoop
+  const stopState = await page.evaluate(() => {
+    window.__store['ytc.shortsLoop'] = false;
+    window.__store['ytc.shortsAutoAdvance'] = false;
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+    const v = document.getElementById('short-video');
+    v.setAttribute('loop', '');
+    v.dispatchEvent(new Event('ended'));
+    v.currentTime = 0.1;
+    v.play();
+    return { savedLoop: window.__store['ytc.shortsLoop'], paused: v.paused, loopProp: v.loop };
+  });
+  check('Stop-at-end blocks YT JS loop restart and preserves ytc.shortsLoop=false',
+    stopState.savedLoop === false && stopState.paused === true && stopState.loopProp === false);
+
+  // Description panel expanded does NOT false-pause Auto-Advance
+  const descAdv = await page.evaluate(() => {
+    window.__store['ytc.shortsLayout'] = 'description';
+    window.__store['ytc.shortsLoop'] = false;
+    window.__store['ytc.shortsAutoAdvance'] = true;
+    window.__store['ytc.shortsAutoAdvanceDelay'] = 0;
+    window.__store['ytc.shortsPauseAdvanceComments'] = true;
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+    let clicks = 0;
+    document.getElementById('nav-down').addEventListener('click', () => { clicks++; }, { once: true });
+    document.getElementById('short-video').dispatchEvent(new Event('ended'));
+    return clicks;
+  });
+  check('isCommentsOpen ignores expanded Description panel so Auto-Advance still triggers', descAdv === 1);
+
+  await ctx.close();
+  rServer.close();
 }
 
 await browser.close();
