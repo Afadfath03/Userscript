@@ -493,7 +493,7 @@ desktop-shorts-player-controls{position:absolute;left:0;right:0;bottom:0}
     window.GM_registerMenuCommand = (n, cb) => { window.__menu.push({ id: ++id, n, cb }); return id; };
     window.GM_unregisterMenuCommand = () => {};
     window.GM_setClipboard = () => {};
-    window.GM_info = { script: { version: '7.1' } };
+    window.GM_info = { script: { version: '7.2' } };
     window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
     window.ytInitialPlayerResponse = {
       videoDetails: { videoId: 'KdutPs5V6Kk', title: 'Live Shorts Title', author: 'Farfa', viewCount: '248500', shortDescription: 'Real description from player response.' },
@@ -618,6 +618,147 @@ desktop-shorts-player-controls{position:absolute;left:0;right:0;bottom:0}
 
   await ctx.close();
   rServer.close();
+}
+
+// 8. Live-bug regressions: Comments opening hides Desc card (no overlap), Desc button toggles card,
+//    modern reel-action-bar-view-model comment label replacement, notification prefix strip + microformat viewCount,
+//    and nav-beside safe flex-end non-clipping CSS
+{
+  const MODERN_HTML = `<!doctype html>
+<html dark><head><title>(3914) Gothamchess makes coach go crazy - YouTube</title><style>
+body{margin:0;background:#0f0f0f;color:#fff}
+ytd-shorts{display:flex;justify-content:center;align-items:flex-start;width:100%;padding:16px 24px;gap:20px;box-sizing:border-box}
+#player-container{position:relative;width:360px;height:640px;overflow:hidden}
+#shorts-player{position:relative;width:100%;height:100%}
+video{width:100%;height:100%}
+reel-action-bar-view-model{display:flex;flex-direction:column;gap:8px;width:56px}
+</style></head><body>
+<ytd-shorts>
+  <div id="shorts-inner-container">
+    <ytd-reel-video-renderer id="reel-0" is-active>
+      <div id="player-container">
+        <div id="shorts-player" class="html5-video-player"><video id="short-video"></video></div>
+      </div>
+      <reel-action-bar-view-model>
+        <like-button-view-model><div class="ytSpecButtonShapeWithLabelLabel"><span role="text">111K</span></div></like-button-view-model>
+        <button-view-model>
+          <label class="ytSpecButtonShapeWithLabel">
+            <button id="modern-comm-btn" type="button" aria-label="View 229 comments">C</button>
+            <div class="ytSpecButtonShapeWithLabelLabel"><span id="modern-comm-count" role="text">229</span></div>
+          </label>
+        </button-view-model>
+      </reel-action-bar-view-model>
+    </ytd-reel-video-renderer>
+  </div>
+  <ytd-engagement-panel-section-list-renderer id="comm-panel" target-id="engagement-panel-comments-section" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN">
+    <div id="visibility-button"><button id="close-comm" type="button">X</button></div>
+  </ytd-engagement-panel-section-list-renderer>
+</ytd-shorts>
+<div id="navigation-button-up"><button id="nav-up" aria-label="Previous video">Up</button></div>
+<div id="navigation-button-down"><button id="nav-down" aria-label="Next video">Dn</button></div>
+</body></html>`;
+
+  const mServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(MODERN_HTML);
+  });
+  await new Promise((r) => mServer.listen(0, r));
+  const mBase = `http://127.0.0.1:${mServer.address().port}`;
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => check(`modern fixture no page error (${e.message})`, false));
+  await page.addInitScript(() => {
+    window.__store = {
+      'ytc.shortsOn': true,
+      'ytc.shortsLayout': 'description',
+      'ytc.shortsDescBtn': true,
+      'ytc.shortsCommentLabel': true,
+      'ytc.shortsNavBesideVideo': true,
+      'ytc.shortsWatchBtn': true,
+    };
+    window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+    window.GM_setValue = (k, v) => { window.__store[k] = v; };
+    window.GM_deleteValue = (k) => { delete window.__store[k]; };
+    window.GM_listValues = () => Object.keys(window.__store);
+    window.GM_registerMenuCommand = () => 1;
+    window.GM_unregisterMenuCommand = () => {};
+    window.GM_setClipboard = () => {};
+    window.GM_info = { script: { version: '7.2' } };
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+    window.ytInitialPlayerResponse = {
+      videoDetails: { videoId: 'cIKk57dfHgw', author: '@Max_Motivationz', shortDescription: '#chess #gothamchess' },
+      microformat: { playerMicroformatRenderer: { viewCount: '1420000', publishDate: '2026-11-02T00:00:00Z' } },
+    };
+  });
+  await page.goto(`${mBase}/shorts/cIKk57dfHgw`, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    document.getElementById('close-comm').addEventListener('click', () => {
+      document.getElementById('comm-panel').setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+    });
+  });
+  await page.addScriptTag({ content: COLLECTION });
+  await page.waitForTimeout(160);
+
+  const initial = await page.evaluate(() => {
+    const card = document.querySelector('[data-ytc-shorts-desc-card]');
+    const title = card?.querySelector('.ytc-shorts-desc-title')?.textContent || '';
+    const stats = [...(card?.querySelectorAll('.ytc-shorts-desc-stat-val') || [])].map((el) => el.textContent);
+    const commText = document.getElementById('modern-comm-count')?.textContent;
+    const descBtnPressed = document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed');
+    const styleTxt = document.getElementById('ytc-shorts-style')?.textContent || '';
+    return { hasCard: Boolean(card), title, stats, commText, descBtnPressed, hasSafeFlex: styleTxt.includes('safe flex-end') };
+  });
+  check('Desc card strips (3914) notification prefix from document.title and reads microformat viewCount',
+    initial.hasCard && initial.title === 'Gothamchess makes coach go crazy' && initial.stats[0] === '111K' && initial.stats[1] === '1.4M' && initial.stats[2] === '2026-11-02');
+  check('Replace comment count with "Comment" works on modern reel-action-bar-view-model',
+    initial.commText === 'Comment' && initial.descBtnPressed === 'true');
+  check('shortsNavBesideVideo CSS uses safe flex-end to prevent top clipping', initial.hasSafeFlex);
+
+  // Opening native Comments panel immediately hides Desc card and unpresses Desc button
+  await page.evaluate(() => {
+    document.getElementById('comm-panel').setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
+  });
+  await page.waitForTimeout(80);
+  const whenCommentsOpen = await page.evaluate(() => ({
+    cardCount: document.querySelectorAll('[data-ytc-shorts-desc-card]').length,
+    descBtnPressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+  }));
+  check('Opening native Comments panel hides Desc card and sets Desc button aria-pressed=false',
+    whenCommentsOpen.cardCount === 0 && whenCommentsOpen.descBtnPressed === 'false');
+
+  // Clicking Desc button while Comments is open closes Comments and re-opens Desc card
+  await page.locator('[data-ytc-shorts-desc-btn] button').click();
+  await page.waitForTimeout(80);
+  const afterDescClick = await page.evaluate(() => ({
+    commVis: document.getElementById('comm-panel').getAttribute('visibility'),
+    cardCount: document.querySelectorAll('[data-ytc-shorts-desc-card]').length,
+    descBtnPressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+  }));
+  check('Clicking Desc button closes Comments panel and shows Desc card',
+    afterDescClick.commVis === 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN' && afterDescClick.cardCount === 1 && afterDescClick.descBtnPressed === 'true');
+
+  // Clicking Desc button again hides Desc card cleanly
+  await page.locator('[data-ytc-shorts-desc-btn] button').click();
+  await page.waitForTimeout(80);
+  const afterDescToggleOff = await page.evaluate(() => ({
+    cardCount: document.querySelectorAll('[data-ytc-shorts-desc-card]').length,
+    descBtnPressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+  }));
+  check('Clicking Desc button again hides Desc card cleanly',
+    afterDescToggleOff.cardCount === 0 && afterDescToggleOff.descBtnPressed === 'false');
+
+  // Disabling shortsCommentLabel restores original count on modern DOM
+  await page.evaluate(() => {
+    window.__store['ytc.shortsCommentLabel'] = false;
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+  });
+  await page.waitForTimeout(80);
+  check('Disabling shortsCommentLabel restores original comment count on modern DOM',
+    await page.evaluate(() => document.getElementById('modern-comm-count')?.textContent === '229'));
+
+  await ctx.close();
+  mServer.close();
 }
 
 await browser.close();
