@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      7.1
+// @version      7.2
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1883,7 +1883,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             shSec('Player & Action Bar'),
             shToggle('Show Description button in action bar', get('shortsDescBtn', false) === true, () => {
               put('shortsDescBtn', !(get('shortsDescBtn', false) === true)); notifyChange(); render();
-            }, { sub: 'Shows Desc and Comments side by side.' }),
+            }, { sub: 'Adds a Desc toggle button to the Shorts action bar.' }),
             shToggle('Replace comment count with "Comment"', get('shortsCommentLabel', false) === true, () => {
               put('shortsCommentLabel', !(get('shortsCommentLabel', false) === true)); notifyChange(); render();
             }),
@@ -4737,13 +4737,18 @@ html.${NS}-nav-beside #navigation-button-up,
 html.${NS}-nav-beside #navigation-button-down{display:none!important}
 html.${NS}-nav-beside ytd-reel-video-renderer[is-active] #actions,
 html.${NS}-nav-beside [data-${NS}-active-reel] #actions,
-html.${NS}-nav-beside [data-${NS}-active-reel] reel-action-bar-view-model{gap:4px!important}
+html.${NS}-nav-beside [data-${NS}-active-reel] reel-action-bar-view-model{gap:2px!important;max-height:100%!important;overflow-y:auto!important;scrollbar-width:none!important;justify-content:safe flex-end!important;padding-top:4px!important;box-sizing:border-box!important}
+html.${NS}-nav-beside ytd-reel-video-renderer[is-active] #actions::-webkit-scrollbar,
+html.${NS}-nav-beside [data-${NS}-active-reel] #actions::-webkit-scrollbar,
+html.${NS}-nav-beside [data-${NS}-active-reel] reel-action-bar-view-model::-webkit-scrollbar{display:none}
+html.${NS}-nav-beside .${NS}-action-wrap{gap:2px;margin:1px 0;flex-shrink:0}
+html.${NS}-nav-beside .${NS}-action-btn{width:40px;height:40px}
 @media (min-width:960px){
   html.${NS}-layout-comments ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"],
   html.${NS}-layout-description ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"],
   html.${NS}-layout-comments [data-comments-panel][data-open="true"],
   html.${NS}-layout-description [data-desc-panel][data-open="true"]{width:clamp(300px,25vw,360px)!important;border-radius:12px!important}
-  html.${NS}-layout-description .${NS}-desc-card.is-right{position:fixed;left:var(--ytc-shorts-desc-right-left,calc(50vw + 280px));top:calc(56px + (100vh - 56px)/2);transform:translateY(-50%);width:var(--ytc-shorts-desc-right-w,clamp(260px,24vw,350px));z-index:2025;box-shadow:0 8px 28px rgba(0,0,0,.22)}
+  .${NS}-desc-card.is-right{position:fixed;left:var(--ytc-shorts-desc-right-left,calc(50vw + 280px));top:calc(56px + (100vh - 56px)/2);transform:translateY(-50%);width:var(--ytc-shorts-desc-right-w,clamp(260px,24vw,350px));z-index:2025;box-shadow:0 8px 28px rgba(0,0,0,.22)}
 }
 @media (max-width:959px){
   .${NS}-desc-card{display:none!important}
@@ -4810,8 +4815,8 @@ html:not([dark]) .${NS}-action-btn{background:rgba(0,0,0,.06);color:#0f0f0f}
 .${NS}-action-btn svg{width:20px;height:20px}
 .${NS}-action-lbl{font-size:11px;line-height:1.2;color:var(--yt-spec-text-primary,#f1f1f1);font-family:Roboto,Arial,sans-serif;text-align:center}
 html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
-.${NS}-nav-group{display:flex;flex-direction:column;align-items:center;gap:4px;padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.16))}
-.${NS}-nav-group .${NS}-nav-btn{width:38px;height:38px}
+.${NS}-nav-group{display:flex;flex-direction:column;align-items:center;gap:3px;padding-bottom:4px;margin-bottom:2px;flex-shrink:0;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.16))}
+.${NS}-nav-group .${NS}-nav-btn{width:34px;height:34px}
 `;
 
     function ensureShortsStyle() {
@@ -5175,6 +5180,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     }
 
     function getPlayerResponseForShort(id) {
+      const win = typeof unsafeWindow !== 'undefined' && unsafeWindow ? unsafeWindow : window;
       try {
         const player = document.querySelector('#shorts-player');
         if (player && typeof player.getPlayerResponse === 'function') {
@@ -5183,7 +5189,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         }
       } catch {}
       try {
-        const init = window.ytInitialPlayerResponse;
+        const init = win.ytInitialPlayerResponse || window.ytInitialPlayerResponse;
         if (init && (!id || init.videoDetails?.videoId === id)) return init;
       } catch {}
       return null;
@@ -5214,7 +5220,15 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         reel.querySelector('ytd-reel-player-header-renderer h2.title') ||
         reel.querySelector('h2.title, .title')
       );
-      const titleTxt = (titleNode?.textContent || descPanelEl?.querySelector('#title')?.textContent || vd?.title || '').trim() || document.title.replace(/ - YouTube$/, '') || 'YouTube Short';
+      const cleanDocTitle = document.title.replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '').trim();
+      const titleTxt = (
+        titleNode?.textContent ||
+        descPanelEl?.querySelector('#title')?.textContent ||
+        vd?.title ||
+        mf?.title?.simpleText ||
+        document.querySelector('meta[name="title"]')?.getAttribute('content') ||
+        ''
+      ).trim() || cleanDocTitle || 'YouTube Short';
 
       const likesNode = reel && (
         reel.querySelector('[data-short-likes]') ||
@@ -5235,7 +5249,14 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         if (lbl.includes('view')) factViews = val;
         else if (/^\d{4}$/.test(lbl) || lbl.includes('date')) factDate = `${val} ${lbl}`.trim();
       }
-      const viewsTxt = (reel?.querySelector('[data-short-views]')?.textContent || factViews || fmtCompactCount(vd?.viewCount) || '').trim() || '-';
+      const viewsTxt = (
+        reel?.querySelector('[data-short-views]')?.textContent ||
+        factViews ||
+        fmtCompactCount(vd?.viewCount) ||
+        fmtCompactCount(mf?.viewCount) ||
+        fmtCompactCount(document.querySelector('meta[itemprop="interactionCount"]')?.getAttribute('content')) ||
+        ''
+      ).trim() || '-';
       const rawDate = (reel?.querySelector('[data-short-date]')?.textContent || factDate || mf?.publishDate || mf?.uploadDate || '').trim();
       const dateTxt = (/^\d{4}-\d{2}-\d{2}T/.test(rawDate) ? rawDate.slice(0, 10) : rawDate) || '-';
 
@@ -5262,6 +5283,65 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         scope.querySelector('reel-action-bar-view-model button[aria-label*="comment" i], reel-action-bar-view-model button[aria-label*="komentar" i]') ||
         document.querySelector('ytd-shorts reel-action-bar-view-model button[aria-label*="comment" i], ytd-shorts reel-action-bar-view-model button[aria-label*="komentar" i]') ||
         null;
+    }
+
+    function findCommentsWrapper(reel = getActiveReel()) {
+      const scope = reel || document;
+      const legacy = scope.querySelector('#comments-button');
+      if (legacy) return legacy;
+      const trig = findCommentsTrigger(reel);
+      return trig?.closest('button-view-model, ytd-button-renderer, #comments-button, label') || trig?.parentElement || null;
+    }
+
+    function findCommentLabelEl(reel = getActiveReel()) {
+      const wrap = findCommentsWrapper(reel);
+      if (!wrap) return null;
+      return (
+        wrap.querySelector('[data-comment-count]') ||
+        wrap.querySelector('.ytSpecButtonShapeWithLabelLabel span[role="text"], .ytSpecButtonShapeWithLabelLabel .yt-core-attributed-string') ||
+        wrap.querySelector('.yt-spec-button-shape-with-label__label span[role="text"], .yt-spec-button-shape-with-label__label .yt-core-attributed-string') ||
+        wrap.querySelector('.ytSpecButtonShapeWithLabelLabel, .yt-spec-button-shape-with-label__label') ||
+        null
+      );
+    }
+
+    function syncDescBtnPressed() {
+      const active = manualPanelState === 'description' && !isCommentsOpen();
+      for (const b of document.querySelectorAll(`[data-${NS}-desc-btn] button`)) {
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    }
+
+    function syncDescCard(reel = getActiveReel(), host = getOverlayHost(reel), actions = getActionsContainer(reel)) {
+      for (const el of document.querySelectorAll(`[data-${NS}-desc-card]`)) el.remove();
+      syncDescBtnPressed();
+      if (!playerActive() || !isOnShorts() || isAdShowing()) return;
+      if (manualPanelState !== 'description' || isCommentsOpen() || window.innerWidth < 960) return;
+      if (!host) return;
+      const mount = document.querySelector('ytd-shorts') || document.body;
+      if (!mount) return;
+      const card = buildDescCard(reel, 'is-right');
+      mount.append(card);
+      const posRight = () => {
+        if (!card.isConnected || !host.isConnected) return;
+        if (isCommentsOpen() || manualPanelState !== 'description') { card.remove(); syncDescBtnPressed(); return; }
+        const pRect = host.getBoundingClientRect();
+        const aRect = actions ? actions.getBoundingClientRect() : null;
+        const rightEdge = aRect && aRect.right > pRect.right ? aRect.right : pRect.right;
+        const leftPx = Math.round(rightEdge) + 20;
+        const availRight = window.innerWidth - leftPx - 20;
+        if (availRight < 220) {
+          card.style.display = 'none';
+          return;
+        }
+        card.style.display = '';
+        document.documentElement.style.setProperty('--ytc-shorts-desc-right-left', `${leftPx}px`);
+        document.documentElement.style.setProperty('--ytc-shorts-desc-right-w', `${Math.min(350, availRight)}px`);
+      };
+      posRight();
+      requestAnimationFrame(posRight);
+      setTimeout(posRight, 250);
+      setTimeout(posRight, 550);
     }
 
     function applyPanelVisibility(mode) {
@@ -5426,13 +5506,14 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         wrap.setAttribute(`data-${NS}-desc-btn`, '');
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = `${NS}-action-btn ${NS}-desc-btn`; btn.setAttribute('aria-label', 'Description'); btn.title = 'Description';
-        btn.setAttribute('aria-pressed', manualPanelState === 'description' ? 'true' : 'false');
+        btn.setAttribute('aria-pressed', manualPanelState === 'description' && !isCommentsOpen() ? 'true' : 'false');
         btn.append(sSvg(S_ICONS.desc));
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          manualPanelState = manualPanelState === 'description' ? (layout === 'comments' ? 'comments' : 'none') : 'description';
+          const descActive = manualPanelState === 'description' && !isCommentsOpen();
+          manualPanelState = descActive ? (layout === 'comments' ? 'comments' : 'none') : 'description';
           applyPanelVisibility(manualPanelState);
-          btn.setAttribute('aria-pressed', manualPanelState === 'description' ? 'true' : 'false');
+          syncDescCard(reel, host, actions);
         });
         const lbl = document.createElement('span'); lbl.className = `${NS}-action-lbl`; lbl.textContent = 'Desc';
         wrap.append(btn, lbl);
@@ -5440,7 +5521,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       }
 
       if (reel) {
-        const commBtn = reel.querySelector('#comments-button');
+        const commBtn = findCommentsWrapper(reel);
         if (commBtn && layout === 'comments') {
           commBtn.setAttribute(`data-${NS}-comm-prev-display`, commBtn.style.display || '');
           commBtn.setAttribute(`data-${NS}-comm-hidden`, '1');
@@ -5472,35 +5553,10 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         }
       }
 
-      if (layout === 'description' && window.innerWidth >= 960) {
-        const mount = document.querySelector('ytd-shorts') || document.body;
-        if (mount) {
-          const card = buildDescCard(reel, 'is-right');
-          mount.append(card);
-          const posRight = () => {
-            if (!card.isConnected || !host.isConnected) return;
-            const pRect = host.getBoundingClientRect();
-            const aRect = actions ? actions.getBoundingClientRect() : null;
-            const rightEdge = aRect && aRect.right > pRect.right ? aRect.right : pRect.right;
-            const leftPx = Math.round(rightEdge) + 20;
-            const availRight = window.innerWidth - leftPx - 20;
-            if (availRight < 220) {
-              card.style.display = 'none';
-              return;
-            }
-            card.style.display = '';
-            document.documentElement.style.setProperty('--ytc-shorts-desc-right-left', `${leftPx}px`);
-            document.documentElement.style.setProperty('--ytc-shorts-desc-right-w', `${Math.min(350, availRight)}px`);
-          };
-          posRight();
-          requestAnimationFrame(posRight);
-          setTimeout(posRight, 250);
-          setTimeout(posRight, 550);
-        }
-      }
+      syncDescCard(reel, host, actions);
 
       if (sBool('shortsCommentLabel', false) && reel) {
-        const labelEl = reel.querySelector('#comments-button .yt-spec-button-shape-with-label__label, #comments-button [data-comment-count]');
+        const labelEl = findCommentLabelEl(reel);
         if (labelEl) {
           if (!labelEl.hasAttribute(`data-${NS}-orig-comment`)) labelEl.setAttribute(`data-${NS}-orig-comment`, labelEl.textContent || '');
           labelEl.textContent = 'Comment';
@@ -5733,17 +5789,37 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         const watchPlayer = playerActive() && isOnShorts();
         if (!watchRedirect && !watchPlayer) return;
         let shouldSyncPlayer = false;
+        let panelVisibilityChanged = false;
         for (const m of list) {
           if (m.type === 'attributes' && m.attributeName === 'is-active' && watchPlayer) shouldSyncPlayer = true;
+          if (m.type === 'attributes' && (m.attributeName === 'visibility' || m.attributeName === 'data-open') && watchPlayer && !syncingPanelVisibility) {
+            const t = m.target instanceof Element ? m.target : null;
+            if (t && t.matches('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]')) {
+              panelVisibilityChanged = true;
+            }
+          }
           if (m.type === 'childList') {
             for (const n of m.addedNodes) {
               if (n.nodeType !== 1) continue;
               if (watchRedirect) linkQueue.add(n);
               if (watchPlayer && (
+                n.matches?.('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]') ||
+                n.querySelector?.('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]')
+              )) panelVisibilityChanged = true;
+              if (watchPlayer && (
                 n.matches?.('ytd-reel-video-renderer, ytd-reel-player-overlay-renderer, reel-action-bar-view-model, video, #actions, #comments-button') ||
                 n.querySelector?.('ytd-reel-video-renderer, ytd-reel-player-overlay-renderer, reel-action-bar-view-model, video, #actions, #comments-button')
               )) shouldSyncPlayer = true;
             }
+          }
+        }
+        if (panelVisibilityChanged) {
+          if (isCommentsOpen()) {
+            manualPanelState = 'comments';
+            syncDescCard();
+          } else if (manualPanelState === 'comments') {
+            manualPanelState = 'none';
+            syncDescBtnPressed();
           }
         }
         if (!linkQueue.size && !shouldSyncPlayer) return;
@@ -5756,7 +5832,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
           }
           if (shouldSyncPlayer && playerActive() && isOnShorts()) attachActiveShort(false);
         });
-      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['is-active'] });
+      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['is-active', 'visibility', 'data-open'] });
     }
 
     document.addEventListener('yt-navigate-start', () => {
@@ -5771,7 +5847,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     });
     document.addEventListener('ytc-reapply', () => syncShorts(true));
     window.addEventListener('resize', () => {
-      if (playerActive() && isOnShorts() && sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) === 'description') syncOverlays();
+      if (playerActive() && isOnShorts() && manualPanelState === 'description') syncDescCard();
     });
     syncShorts(true);
   }
