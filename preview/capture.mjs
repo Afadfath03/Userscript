@@ -40,185 +40,212 @@ const { port } = server.address();
 const base = `http://127.0.0.1:${port}`;
 
 const browser = await chromium.launch({ headless: true });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
-const page = await ctx.newPage();
-
+// Each group below opens its own page, so groups can run side by side. At most 4 run at once
+// (PREVIEW_JOBS=<n> changes that, PREVIEW_JOBS=1 runs them one by one).
+const JOBS = Math.max(1, Number(process.env.PREVIEW_JOBS) || 4);
 let captured = 0;
 
-async function loadPreview(theme = 'dark') {
-  await page.goto(`${base}/preview/index.html`, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(150);
-  if (theme === 'light') {
-    await page.click('#toggle-theme');
-    await page.waitForTimeout(80);
+async function session(work) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  const page = await ctx.newPage();
+
+  async function loadPreview(theme = 'dark') {
+    await page.goto(`${base}/preview/index.html`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(150);
+    if (theme === 'light') {
+      await page.click('#toggle-theme');
+      await page.waitForTimeout(80);
+    }
+  }
+
+  async function clickIn(selector, textPattern) {
+    const ok = await page.evaluate(({ sel, src }) => {
+      const root = document.querySelector(sel);
+      if (!root) return false;
+      const re = new RegExp(src, 'i');
+      const btns = [...root.querySelectorAll('button')];
+      const hit = btns.find((b) => re.test((b.textContent || '').trim()));
+      if (!hit) return false;
+      hit.click();
+      return true;
+    }, { sel: selector, src: textPattern.source });
+    if (!ok) throw new Error(`Button "${textPattern}" not found in ${selector}`);
+    await page.waitForTimeout(70);
+  }
+
+  async function closeOverlays() {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(50);
+    await page.evaluate(() => {
+      for (const id of ['ytc-backdrop', 'ytc-pt-backdrop', 'ytc-lt-backdrop', 'ytmc-backdrop']) {
+        document.getElementById(id)?.remove();
+      }
+      document.getElementById('pl-modal-backdrop')?.classList.remove('open');
+      document.getElementById('lightbox')?.classList.remove('open');
+    });
+    await page.waitForTimeout(40);
+  }
+
+  async function snap(file) {
+    await page.screenshot({ path: join(OUT, file) });
+    captured++;
+    console.log(`ok  ${file}`);
+  }
+
+  try {
+    await work({ page, loadPreview, clickIn, closeOverlays, snap });
+  } finally {
+    await ctx.close();
   }
 }
 
-async function clickIn(selector, textPattern) {
-  const ok = await page.evaluate(({ sel, src }) => {
-    const root = document.querySelector(sel);
-    if (!root) return false;
-    const re = new RegExp(src, 'i');
-    const btns = [...root.querySelectorAll('button')];
-    const hit = btns.find((b) => re.test((b.textContent || '').trim()));
-    if (!hit) return false;
-    hit.click();
-    return true;
-  }, { sel: selector, src: textPattern.source });
-  if (!ok) throw new Error(`Button "${textPattern}" not found in ${selector}`);
-  await page.waitForTimeout(70);
-}
+const BACK = /^Back$|^‹$|^←$/;
 
-async function closeOverlays() {
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(50);
-  await page.evaluate(() => {
-    for (const id of ['ytc-backdrop', 'ytc-pt-backdrop', 'ytc-lt-backdrop', 'ytmc-backdrop']) {
-      document.getElementById(id)?.remove();
-    }
-    document.getElementById('pl-modal-backdrop')?.classList.remove('open');
-    document.getElementById('lightbox')?.classList.remove('open');
-  });
-  await page.waitForTimeout(40);
-}
-
-async function snap(file) {
-  await page.screenshot({ path: join(OUT, file) });
-  captured++;
-  console.log(`ok  ${file}`);
-}
-
-try {
+const groups = [
   // 1. YouTube: Custom Collection (Dark + Light + sub-views)
-  await loadPreview('dark');
-  await clickIn('#menu-yt-collection', /^Settings$/);
-  await snap('01-yt-collection-hub-dark.png');
+  async ({ loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-yt-collection', /^Settings$/);
+    await snap('01-yt-collection-hub-dark.png');
 
-  await clickIn('#ytc-panel', /Playback Custom/);
-  await snap('03-yt-collection-playback-dark.png');
+    await clickIn('#ytc-panel', /Playback Custom/);
+    await snap('03-yt-collection-playback-dark.png');
 
-  await clickIn('#ytc-panel', /^Video & Audio/);
-  await snap('03b-yt-collection-video-audio-dark.png');
+    await clickIn('#ytc-panel', /^Video & Audio/);
+    await snap('03b-yt-collection-video-audio-dark.png');
 
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /^Autoplay/);
-  await snap('03c-yt-collection-autoplay-dark.png');
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Autoplay/);
+    await snap('03c-yt-collection-autoplay-dark.png');
 
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /General Custom/);
-  await clickIn('#ytc-panel', /^Custom Grid/);
-  await snap('03d-yt-collection-custom-grid-dark.png');
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /General Custom/);
+    await clickIn('#ytc-panel', /^Custom Grid/);
+    await snap('03d-yt-collection-custom-grid-dark.png');
+  },
+  async ({ page, loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-yt-collection', /^Settings$/);
+    await clickIn('#ytc-panel', /Backup/);
+    await clickIn('#ytc-panel', /^Export/);
+    await snap('04-yt-collection-backup-dark.png');
 
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Import/);
+    await page.locator('#ytc-backup').fill(JSON.stringify({
+      script: 'youtube-custom-collection',
+      format: 1,
+      settings: { speed: 1.5, quality: 'hd1080', quietShorts: true, vfGlobal: { brightness: 105 } },
+    }, null, 2));
+    await page.waitForTimeout(80);
+    await page.locator('#ytc-import-preview .ytc-bk-exp').first().click();
+    await page.waitForTimeout(60);
+    await snap('04b-yt-collection-backup-import-dark.png');
 
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /Backup/);
-  await clickIn('#ytc-panel', /^Export/);
-  await snap('04-yt-collection-backup-dark.png');
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /Diagnostics/);
+    await snap('05-yt-collection-diagnostics-dark.png');
+  },
+  async ({ loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-yt-collection', /^Settings$/);
+    await clickIn('#ytc-panel', /Shorts Custom/);
+    await clickIn('#ytc-panel', /^Layout/);
+    await snap('06-yt-collection-shorts-layout-dark.png');
 
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /^Import/);
-  await page.locator('#ytc-backup').fill(JSON.stringify({
-    script: 'youtube-custom-collection',
-    format: 1,
-    settings: { speed: 1.5, quality: 'hd1080', quietShorts: true, vfGlobal: { brightness: 105 } },
-  }, null, 2));
-  await page.waitForTimeout(80);
-  await page.locator('#ytc-import-preview .ytc-bk-exp').first().click();
-  await page.waitForTimeout(60);
-  await snap('04b-yt-collection-backup-import-dark.png');
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Player Bar & Overlay/);
+    await snap('07-yt-collection-shorts-bar-dark.png');
 
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /Diagnostics/);
-  await snap('05-yt-collection-diagnostics-dark.png');
-
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /Shorts Custom/);
-  await clickIn('#ytc-panel', /^Layout/);
-  await snap('06-yt-collection-shorts-layout-dark.png');
-
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /^Player Bar & Overlay/);
-  await snap('07-yt-collection-shorts-bar-dark.png');
-
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytc-panel', /Video Filter/);
-  await snap('08-yt-collection-video-filter-dark.png');
-
-  await loadPreview('light');
-  await clickIn('#menu-yt-collection', /^Settings$/);
-  await snap('02-yt-collection-hub-light.png');
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /Video Filter/);
+    await snap('08-yt-collection-video-filter-dark.png');
+  },
+  async ({ loadPreview, clickIn, snap }) => {
+    await loadPreview('light');
+    await clickIn('#menu-yt-collection', /^Settings$/);
+    await snap('02-yt-collection-hub-light.png');
+  },
 
   // 2. Video Filter Player Popover (Collection)
-  await loadPreview('dark');
-  await page.locator('#vf-stage').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(80);
-  await page.click('#ytc-vf-btn');
-  await page.waitForTimeout(80);
-  await page.selectOption('#ytc-vf-mode', 'vivid');
-  await page.waitForTimeout(80);
-  await snap('09-yt-video-filter-popover-dark.png');
+  async ({ page, loadPreview, snap }) => {
+    await loadPreview('dark');
+    await page.locator('#vf-stage').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(80);
+    await page.click('#ytc-vf-btn');
+    await page.waitForTimeout(80);
+    await page.selectOption('#ytc-vf-mode', 'vivid');
+    await page.waitForTimeout(80);
+    await snap('09-yt-video-filter-popover-dark.png');
+  },
 
   // 3. Playlist Tools In-Page Dialogs (Collection)
-  await page.keyboard.press('Escape');
-  await closeOverlays();
-  await page.locator('.stage-wide').first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(60);
-  await page.click('[data-pl-type="wl"]');
-  await page.click('#pl-open-dialog');
-  await page.waitForTimeout(70);
-  await snap('10-yt-playlist-wl-dialog-dark.png');
+  async ({ page, loadPreview, closeOverlays, snap }) => {
+    await loadPreview('dark');
+    await page.locator('.stage-wide').first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(60);
+    await page.click('[data-pl-type="wl"]');
+    await page.click('#pl-open-dialog');
+    await page.waitForTimeout(70);
+    await snap('10-yt-playlist-wl-dialog-dark.png');
 
-  await closeOverlays();
-  await page.click('[data-pl-type="normal"]');
-  await page.click('#pl-open-dialog');
-  await page.waitForTimeout(70);
-  await snap('11-yt-playlist-normal-dialog-dark.png');
+    await closeOverlays();
+    await page.click('[data-pl-type="normal"]');
+    await page.click('#pl-open-dialog');
+    await page.waitForTimeout(70);
+    await snap('11-yt-playlist-normal-dialog-dark.png');
 
-  await closeOverlays();
-  await page.click('[data-pl-type="liked"]');
-  await page.click('#pl-open-dialog');
-  await page.waitForTimeout(70);
-  await snap('12-yt-playlist-liked-dialog-dark.png');
+    await closeOverlays();
+    await page.click('[data-pl-type="liked"]');
+    await page.click('#pl-open-dialog');
+    await page.waitForTimeout(70);
+    await snap('12-yt-playlist-liked-dialog-dark.png');
+  },
 
   // 4. YouTube Music: Custom Collection (Dark + Light)
-  await loadPreview('dark');
-  await clickIn('#menu-ytm-collection', /^YouTube Music: Custom Collection$/);
-  await snap('20-ytm-collection-hub-dark.png');
+  async ({ page, loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-ytm-collection', /^YouTube Music: Custom Collection$/);
+    await snap('20-ytm-collection-hub-dark.png');
 
-  await clickIn('#ytmc-panel', /Prefer Song/);
-  await snap('22-ytm-collection-song-dark.png');
+    await clickIn('#ytmc-panel', /Prefer Song/);
+    await snap('22-ytm-collection-song-dark.png');
 
-  await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytmc-panel', /Quiet Page/);
-  await snap('23-ytm-collection-quiet-dark.png');
+    await clickIn('#ytmc-panel', BACK);
+    await clickIn('#ytmc-panel', /Quiet Page/);
+    await snap('23-ytm-collection-quiet-dark.png');
 
-  await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytmc-panel', /Dismiss Paused Prompt/);
-  await snap('24-ytm-collection-paused-dark.png');
+    await clickIn('#ytmc-panel', BACK);
+    await clickIn('#ytmc-panel', /Dismiss Paused Prompt/);
+    await snap('24-ytm-collection-paused-dark.png');
 
-  await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytmc-panel', /Skip by Keyword/);
-  await snap('25-ytm-collection-skip-dark.png');
+    await clickIn('#ytmc-panel', BACK);
+    await page.evaluate(() => window.GM_setValue('ytmc.skipWords', ['live', 'remix', 'sped up', 'karaoke']));
+    await clickIn('#ytmc-panel', /Skip by Keyword/);
+    await snap('25-ytm-collection-skip-dark.png');
 
-  await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytmc-panel', /Backup/);
-  await clickIn('#ytmc-panel', /^Export/);
-  await snap('26-ytm-collection-backup-dark.png');
+    await clickIn('#ytmc-panel', BACK);
+    await clickIn('#ytmc-panel', /Backup/);
+    await clickIn('#ytmc-panel', /^Export/);
+    await snap('26-ytm-collection-backup-dark.png');
 
-  await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytmc-panel', /^Back$|^\u2039$|^←$/);
-  await clickIn('#ytmc-panel', /Diagnostics/);
-  await snap('27-ytm-collection-diagnostics-dark.png');
+    await clickIn('#ytmc-panel', BACK);
+    await clickIn('#ytmc-panel', BACK);
+    await clickIn('#ytmc-panel', /Diagnostics/);
+    await snap('27-ytm-collection-diagnostics-dark.png');
+  },
+  async ({ loadPreview, clickIn, snap }) => {
+    await loadPreview('light');
+    await clickIn('#menu-ytm-collection', /^YouTube Music: Custom Collection$/);
+    await snap('21-ytm-collection-hub-light.png');
+  },
+];
 
-  await loadPreview('light');
-  await clickIn('#menu-ytm-collection', /^YouTube Music: Custom Collection$/);
-  await snap('21-ytm-collection-hub-light.png');
-
-  // 5. Preview Overview & Live Interactive Stage (captured last so all gallery thumbnails exist)
+// 5. Preview Overview & Live Interactive Stage (captured after every group so all gallery thumbnails exist)
+const overview = async ({ page, loadPreview, snap }) => {
   await loadPreview('dark');
   await snap('00-preview-overview-dark.png');
 
@@ -228,6 +255,24 @@ try {
 
   await loadPreview('light');
   await snap('00-preview-overview-light.png');
+};
+
+try {
+  let next = 0;
+  let failed = null;
+  const worker = async () => {
+    while (!failed && next < groups.length) {
+      const group = groups[next++];
+      try {
+        await session(group);
+      } catch (e) {
+        failed ||= e;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(JOBS, groups.length) }, worker));
+  if (failed) throw failed;
+  await session(overview);
 
   console.log(`\nCaptured ${captured} screenshots in ${OUT}`);
 } finally {
