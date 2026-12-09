@@ -49,6 +49,8 @@ The suites in `tests/` drive headless Chromium through Playwright:
 node tests/run.mjs
 ```
 
+Up to 4 suites run at once; `TEST_JOBS=1` runs them one by one.
+
 Playwright is resolved from the repo if present, otherwise from the global npm root, so no `package.json` or build step is involved. Each suite starts its own local HTTP fixture and loads the script under test into it.
 
 ## Install
