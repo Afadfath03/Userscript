@@ -97,6 +97,21 @@ try {
   await clickIn('#ytc-panel', /Playback Custom/);
   await snap('03-yt-collection-playback-dark.png');
 
+  await clickIn('#ytc-panel', /^Video & Audio/);
+  await snap('03b-yt-collection-video-audio-dark.png');
+
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /^Autoplay/);
+  await snap('03c-yt-collection-autoplay-dark.png');
+
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+  await clickIn('#ytc-panel', /General Custom/);
+  await clickIn('#ytc-panel', /^Custom Grid/);
+  await snap('03d-yt-collection-custom-grid-dark.png');
+
+  await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
+
   await clickIn('#ytc-panel', /^Back$|^\u2039$|^←$/);
   await clickIn('#ytc-panel', /Backup/);
   await clickIn('#ytc-panel', /^Export/);
