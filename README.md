@@ -41,6 +41,8 @@ The **Install** links point at the raw `.user.js`; most userscript managers (Tam
 node preview/capture.mjs
 ```
 
+Screenshots are captured up to 4 at a time; `PREVIEW_JOBS=1` captures them one by one.
+
 ## Tests
 
 The suites in `tests/` drive headless Chromium through Playwright:
