@@ -906,6 +906,61 @@ ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILI
   wServer.close();
 }
 
+// 10. YouTube sizes the Shorts description panel as if it had the comments header, leaving an empty strip
+//     at the bottom of its frame; the panel fills the frame while the module runs, and is left alone when it is off
+{
+  const HTML = `<!doctype html>
+<html dark><head><style>
+body{margin:0;background:#0f0f0f}
+#player-container{position:relative;width:360px;height:640px}
+#shorts-player{position:relative;width:100%;height:100%}
+video{width:100%;height:100%}
+#anchored-panel{height:665px;border:1px solid #333}
+ytd-engagement-panel-section-list-renderer{display:flex;flex-direction:column;height:608px}
+#content{flex:1 1 auto;background:#212121}
+</style></head><body>
+<ytd-shorts>
+  <ytd-reel-video-renderer is-active>
+    <div id="player-container"><div id="shorts-player" class="html5-video-player"><video></video></div></div>
+    <reel-action-bar-view-model></reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+  <div id="anchored-panel">
+    <ytd-engagement-panel-section-list-renderer id="s-desc" target-id="engagement-panel-structured-description" visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"><div id="content"></div></ytd-engagement-panel-section-list-renderer>
+    <ytd-engagement-panel-section-list-renderer id="s-comm" target-id="engagement-panel-comments-section" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN"><div id="content"></div></ytd-engagement-panel-section-list-renderer>
+  </div>
+</ytd-shorts>
+</body></html>`;
+  const fServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(HTML);
+  });
+  await new Promise((r) => fServer.listen(0, r));
+  for (const on of [true, false]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => check(`fill fixture no page error (${e.message})`, false));
+    await page.addInitScript((shortsOn) => {
+      window.__store = { 'ytc.shortsOn': shortsOn };
+      window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+      window.GM_setValue = (k, v) => { window.__store[k] = v; };
+      window.GM_deleteValue = (k) => { delete window.__store[k]; };
+      window.GM_listValues = () => Object.keys(window.__store);
+      window.GM_registerMenuCommand = () => 1;
+      window.GM_unregisterMenuCommand = () => {};
+      window.GM_info = { script: { version: '8.3' } };
+      window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+    }, on);
+    await page.goto(`http://127.0.0.1:${fServer.address().port}/shorts/abcdefghijk`, { waitUntil: 'domcontentloaded' });
+    await page.addScriptTag({ content: COLLECTION });
+    await page.waitForTimeout(200);
+    const h = await page.evaluate(() => Math.round(document.getElementById('s-desc').getBoundingClientRect().height));
+    if (on) check(`the Shorts description panel fills its frame (${h}px of 665px)`, h === 665);
+    else check(`with the module off the description panel keeps YouTube's height (${h}px)`, h === 608);
+    await ctx.close();
+  }
+  fServer.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');

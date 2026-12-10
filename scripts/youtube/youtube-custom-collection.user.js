@@ -4936,6 +4936,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     }
 
     const SHORTS_CSS = `
+/* YouTube sizes the description panel as if it had the comments header above it, which leaves an empty strip at the bottom of the panel frame */
+html.${NS}-player-on ytd-shorts #anchored-panel>ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"]{height:100%!important}
 html.${NS}-no-ambient #cinematics,
 html.${NS}-no-ambient #cinematics-container,
 html.${NS}-no-ambient .ytp-cinematics-container,
@@ -5621,6 +5623,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       const layout = active ? sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) : 'off';
       const styleMode = active ? sChoice('shortsControlsStyle', 'floating', SHORTS_CONTROLS_STYLES) : 'floating';
       const progPos = active ? sChoice('shortsProgressPos', 'bottom', SHORTS_PROGRESS_POS) : 'bottom';
+      root.classList.toggle(`${NS}-player-on`, active);
       root.classList.toggle(`${NS}-no-ambient`, active && sBool('shortsNoAmbient', false));
       root.classList.toggle(`${NS}-hide-meta`, active && sBool('shortsHideVideoMeta', false));
       root.classList.toggle(`${NS}-nav-beside`, active && sBool('shortsNavBesideVideo', false));
