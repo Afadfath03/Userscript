@@ -393,6 +393,36 @@ for (const dark of [true, false]) {
   await page.context().close();
 }
 
+// A click on a setting's label works its control, like a toggle row's label
+{
+  const page = await open({ store: { 'ytc.behavior': 'wait' } });
+  await page.evaluate(() => {
+    window.__picked = [];
+    HTMLSelectElement.prototype.showPicker = function () { window.__picked.push(this.id); };
+  });
+  await goto(page, 'Playback Custom', 'Autoplay');
+  const label = page.locator('#ytc-panel .ytc-ctl label', { hasText: 'Video limit' });
+  check('a setting label shows the hand cursor', (await label.evaluate((el) => getComputedStyle(el).cursor)) === 'pointer');
+  await label.click();
+  const picked = await page.evaluate(() => ({ list: window.__picked, focus: document.activeElement?.id }));
+  check('clicking a dropdown label opens that dropdown', picked.list.length === 1 && picked.list[0] === picked.focus && picked.focus === 'ytc-ctl-limit', JSON.stringify(picked));
+  await page.getByLabel('When a video ends').selectOption('leave');
+  await page.waitForTimeout(80);
+  await page.locator('#ytc-panel .ytc-ctl label', { hasText: 'Delay' }).evaluate((el) => el.click());
+  check('a disabled row label does nothing', (await page.evaluate(() => window.__picked.length)) === 1);
+  await page.locator('#ytc-panel .ytc-back').click();
+  await page.locator('#ytc-panel .ytc-back').click();
+  await goto(page, 'General Custom', 'Custom Grid');
+  await page.locator('#ytc-panel .ytc-ctl span', { hasText: 'Videos per row' }).first().click();
+  check('clicking a stepper label focuses the stepper', await page.evaluate(() => !!document.activeElement?.closest('.ytc-step')));
+  await page.locator('#ytc-panel .ytc-back').click();
+  await page.locator('#ytc-panel .ytc-back').click();
+  await goto(page, 'Playlist Tools', 'Watch Later (WL)');
+  await page.locator('#ytc-panel .ytc-ctl label', { hasText: 'Counts as watched at' }).first().click();
+  check('clicking a slider label focuses the slider', await page.evaluate(() => document.activeElement?.type === 'range'));
+  await page.context().close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');

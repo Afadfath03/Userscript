@@ -121,16 +121,16 @@ for (const dark of [false, true]) {
   await ctx.close();
 }
 
-// 6. Row labels name their control but are not clickable: plain cursor, no focus jump, no text cursor
+// 6. Row labels name their control and work it like a toggle label: hand cursor, a click opens or focuses the control, no text selection
 {
   const { ctx, page } = await setup();
   await go(page, 'Playback Custom', 'Video & Audio');
   const lab = page.locator('#ytc-panel .ytc-ctl > label.ytc-ctl-text', { hasText: 'Quality' });
   const style = await lab.evaluate((el) => ({ label: getComputedStyle(el).cursor, text: getComputedStyle(el.firstChild).cursor, select: getComputedStyle(el).userSelect }));
-  check('dropdown label uses the normal cursor and cannot be selected', style.label === 'default' && style.text === 'default' && style.select === 'none');
+  check('dropdown label uses the hand cursor and cannot be selected', style.label === 'pointer' && style.text === 'pointer' && style.select === 'none');
   await lab.click();
   await page.waitForTimeout(80);
-  check('clicking a dropdown label does not move focus to the dropdown', await page.evaluate(() => document.activeElement?.id !== 'ytc-ctl-quality'));
+  check('clicking a dropdown label moves focus to the dropdown', await page.evaluate(() => document.activeElement?.id === 'ytc-ctl-quality'));
   check('the dropdown keeps its label as its name', (await page.getByRole('combobox', { name: 'Quality' }).count()) === 1);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(80);
@@ -139,7 +139,7 @@ for (const dark of [false, true]) {
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(80);
   await go(page, 'General Custom', 'Custom Grid');
-  check('stepper label uses the normal cursor', await page.locator('#ytc-panel .ytc-ctl > .ytc-ctl-text', { hasText: 'Videos per row' }).evaluate((el) => getComputedStyle(el.firstChild).cursor === 'default'));
+  check('stepper label uses the hand cursor', await page.locator('#ytc-panel .ytc-ctl > .ytc-ctl-text', { hasText: 'Videos per row' }).evaluate((el) => getComputedStyle(el.firstChild).cursor === 'pointer'));
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(80);
@@ -147,7 +147,7 @@ for (const dark of [false, true]) {
   const mode = page.locator('#ytc-panel .ytc-vf-mode-row > label');
   await mode.click();
   await page.waitForTimeout(80);
-  check('Video Filter Mode label is not clickable either', await mode.evaluate((el) => getComputedStyle(el).cursor === 'default' && document.activeElement?.id !== 'ytc-vf-g-mode'));
+  check('Video Filter Mode label works its dropdown too', await mode.evaluate((el) => getComputedStyle(el).cursor === 'pointer' && document.activeElement?.id === 'ytc-vf-g-mode'));
   await ctx.close();
 }
 
