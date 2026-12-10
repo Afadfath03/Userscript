@@ -37,7 +37,7 @@ await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch({ headless: true });
-const ctx = await browser.newContext();
+const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
 const page = await ctx.newPage();
 let failures = 0;
 const check = (name, ok) => {
@@ -74,6 +74,10 @@ check(
   'the hub lists both features plus backup, diagnostics and reset',
   ['Prefer Song', 'Quiet Page', 'Backup', 'Diagnostics', 'Reset all settings'].every((label) => hubText.includes(label))
 );
+
+check('Features and Tools headings group the hub, with Diagnostics before Backup',
+  ['Features', 'Prefer Song', 'Tools', 'Diagnostics', 'Backup', 'Reset all settings']
+    .every((label, i, all) => i === 0 || hubText.indexOf(all[i - 1]) < hubText.indexOf(label)));
 
 // Prefer Song: the bundle carries the same behaviour as the standalone script
 check('the toggle starts hidden', (await page.evaluate(() => getComputedStyle(document.querySelector('ytmusic-av-toggle')).display)) === 'none');
@@ -120,6 +124,51 @@ await panel.getByRole('button', { name: 'Back' }).click();
 await page.waitForTimeout(100);
 await panel.getByRole('button', { name: 'Backup' }).click();
 await page.waitForTimeout(100);
+await panel.getByRole('button', { name: /^Export/ }).click();
+await page.waitForTimeout(100);
+const format = panel.getByRole('radiogroup', { name: 'Format' });
+const picked = () => format.locator('[aria-checked="true"]').allTextContents();
+const download = panel.locator('#ytmc-export-download');
+const copied = async () => {
+  await panel.locator('#ytmc-export-copy').click();
+  await page.waitForTimeout(80);
+  return page.evaluate(() => navigator.clipboard.readText());
+};
+// music.youtube.com is always dark but never sets html[dark], like this fixture
+check('links stay light blue on the dark panel without html[dark]',
+  (await panel.getByRole('button', { name: 'Deselect all' }).evaluate((el) => getComputedStyle(el).color)) === 'rgb(62, 166, 255)');
+{
+  const cb = panel.locator('input.ytmc-bk-cb').first();
+  await cb.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  const ring = await cb.evaluate((el) => { const cs = getComputedStyle(el); return el === document.activeElement && cs.outlineStyle === 'solid' && cs.outlineWidth === '2px' && cs.outlineColor === 'rgb(62, 166, 255)'; });
+  check('a module checkbox shows the blue focus ring', ring);
+  const exp = panel.getByRole('button', { name: /^Details for/ }).first();
+  check('expander shows the allowed chevron', (await exp.textContent()) === '\u203a');
+  await exp.click();
+  await page.waitForTimeout(250);
+  check('open expander rotates and keeps the same character', await exp.evaluate((el) => el.getAttribute('aria-expanded') === 'true' && getComputedStyle(el).transform !== 'none' && el.textContent === '\u203a'));
+  await exp.click();
+  await page.waitForTimeout(80);
+}
+check('export offers JSON, Compact and TXT', (await format.getByRole('radio').allTextContents()).join() === 'JSON,Compact,TXT');
+check('JSON is picked first', (await picked()).join() === 'JSON' && (await download.innerText()) === 'Download .json');
+const pretty = await copied();
+check('JSON is indented and names the script', pretty.includes('\n') && JSON.parse(pretty).script === 'youtube-music-custom-collection');
+await format.getByRole('radio', { name: 'JSON' }).focus();
+await page.keyboard.press('ArrowRight');
+check('an arrow key moves the choice and the focus',
+  (await picked()).join() === 'Compact' && (await page.evaluate(() => document.activeElement.textContent)) === 'Compact');
+check('only the picked format is a Tab stop', (await format.locator('[tabindex="0"]').allTextContents()).join() === 'Compact');
+const compact = await copied();
+check('Compact holds the same settings on one line',
+  !compact.includes('\n') && JSON.stringify(JSON.parse(compact).settings) === JSON.stringify(JSON.parse(pretty).settings));
+await format.getByRole('radio', { name: 'TXT' }).click();
+check('TXT renames the download button', (await picked()).join() === 'TXT' && (await download.innerText()) === 'Download .txt');
+check('TXT is a readable summary', (await copied()).includes('[Quiet Page]'));
+await panel.getByRole('button', { name: 'Back' }).click();
+await page.waitForTimeout(100);
 await panel.getByRole('button', { name: /^Import/ }).click();
 await page.waitForTimeout(100);
 await panel.locator('#ytmc-backup').fill(JSON.stringify({ script: 'youtube-music-custom-collection', format: 1, settings: { shorts: false, nonsense: true } }));
@@ -146,7 +195,7 @@ await panel.getByRole('button', { name: 'Back' }).click();
 await page.waitForTimeout(100);
 await panel.getByRole('button', { name: /Prefer Song/ }).click();
 await page.waitForTimeout(80);
-await panel.getByRole('button', { name: 'Reset this feature' }).click();
+await panel.getByRole('button', { name: 'Reset Prefer Song' }).click();
 await page.waitForTimeout(80);
 await panel.getByRole('button', { name: 'Back' }).click();
 await page.waitForTimeout(80);
@@ -156,6 +205,10 @@ const reset = panel.getByRole('button', { name: 'Reset all settings' });
 await reset.click();
 await page.waitForTimeout(100);
 check('the first reset press only arms it', (await panel.innerText()).includes('Press again to delete every setting'));
+check('and turns it red', await panel.getByRole('button', { name: 'Press again to delete every setting' })
+  .evaluate((el) => getComputedStyle(el).color === 'rgb(224, 90, 82)'));
+check('reset rows keep a hidden icon next to the text', await panel.getByRole('button', { name: 'Press again to delete every setting' })
+  .evaluate((el) => !!el.querySelector('svg[aria-hidden="true"]') && el.classList.contains('ytmc-reset')));
 await panel.getByRole('button', { name: 'Press again to delete every setting' }).click();
 await page.waitForTimeout(150);
 check('the second press clears every key', (await page.evaluate(() => Object.keys(window.__store).filter((k) => k.startsWith('ytmc.')).length)) === 0);

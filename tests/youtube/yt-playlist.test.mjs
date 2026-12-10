@@ -70,7 +70,11 @@ check('the line is drawn inside the playlist panel', await tab.evaluate(() => {
   const unit = document.getElementById('ytc-playlist-length');
   return !!unit && !!unit.closest('ytd-playlist-panel-renderer') && !!unit.closest('#container');
 }));
-check('total and remaining are both shown', (await text()) === '3 videos · 6:00 · 5:00 left');
+check('only the total shows, first, then the count (no time left)', (await text()) === '6:00 · 3 videos');
+check('the total is set apart in medium weight', await tab.evaluate(() => {
+  const t = document.querySelector('#ytc-playlist-length .ytc-pl-total');
+  return !!t && t.textContent === '6:00' && getComputedStyle(t).fontWeight === '500' && getComputedStyle(t.parentElement).fontSize === '13px';
+}));
 
 await tab.evaluate(() => {
   const items = [...document.querySelectorAll('ytd-playlist-panel-video-renderer')];
@@ -78,14 +82,14 @@ await tab.evaluate(() => {
   items[2].setAttribute('selected', '');
 });
 await tab.waitForTimeout(400);
-check('a new selection moves the remaining time', (await text()) === '3 videos · 6:00 · 3:00 left');
+check('a new selection does not change the line', (await text()) === '6:00 · 3 videos');
 
 await tab.evaluate(() => {
   const items = [...document.querySelectorAll('ytd-playlist-panel-video-renderer')];
   items[2].removeAttribute('selected');
 });
 await tab.waitForTimeout(400);
-check('no selection counts the whole playlist as left', (await text()) === '3 videos · 6:00 · 6:00 left');
+check('no selection still shows the same total', (await text()) === '6:00 · 3 videos');
 
 await tab.evaluate(() => { window.__store['ytc.playlistLength'] = false; document.dispatchEvent(new Event('ytc-change')); });
 await tab.waitForTimeout(400);
@@ -99,7 +103,7 @@ current = page(['1:00', 'LIVE', '3:00'], 0);
 await tab.goto(`${base}/watch?v=V0&list=PLtest`);
 await tab.addScriptTag({ content: SCRIPT });
 await tab.waitForTimeout(400);
-check('a live item is counted as unknown, not zero', (await text()) === '3 videos · 4:00 (+1 unknown) · 4:00 left');
+check('a live item is counted as unknown, not zero', (await text()) === '4:00 · 3 videos (+1 unknown)');
 
 // A page without a playlist shows nothing
 current = page([], 0, false);

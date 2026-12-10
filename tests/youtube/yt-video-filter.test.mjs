@@ -31,6 +31,12 @@ const check = (name, ok) => {
   if (!ok) failures++;
 };
 
+// Save actions live in the Save filter menu in the popover footer
+async function saveVia(page, name) {
+  await page.click('#ytc-vf-save');
+  await page.locator('#ytc-vf-menu').getByRole('menuitem', { name }).click();
+}
+
 async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -73,7 +79,7 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
     }));
 
   await page.click('#ytc-vf-btn');
-  await page.locator('#ytc-vf-popover button', { hasText: 'Save for this video' }).click();
+  await saveVia(page, 'Save for this video');
   check('collection: 256th distinct video evicts oldest entry keeping 255 cap',
     await page.evaluate(() => {
       const v = window.__store['ytc.vfVideos'];
@@ -94,7 +100,7 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
 
   await page.click('#ytc-vf-btn');
   await page.selectOption('#ytc-vf-mode', 'cinema');
-  await page.locator('#ytc-vf-popover button', { hasText: 'Save for this video' }).click();
+  await saveVia(page, 'Save for this video');
   check('collection: Save for this video persists under ytc.vfVideos with pure CSS cinema preset',
     await page.evaluate(() => {
       const f = document.getElementById('v').style.filter;
@@ -122,7 +128,7 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
     sl.value = '125';
     sl.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await page.locator('#ytc-vf-popover button', { hasText: 'Save as global' }).click();
+  await saveVia(page, 'Save as global filter');
   check('collection: Save as global with existing override updates both ytc.vfGlobal and ytc.vfVideos[id]',
     await page.evaluate(() =>
       window.__store['ytc.vfGlobal']?.brightness === 125 &&
@@ -216,6 +222,89 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await ctx.close();
 }
 
+// 2b. Popover layout (PRD 01): Preset, More, dot toggles, row reset to global, Save filter menu
+{
+  const { ctx, page } = await setup(COLLECTION, { 'ytc.vfGlobal': { contrast: 120 } });
+  await page.click('#ytc-vf-btn');
+  await page.waitForTimeout(40);
+  const pop = page.locator('#ytc-vf-popover');
+  const rows = () => pop.locator('.ytc-vf-name').allTextContents();
+  check('popover: header reads Global filter and the Preset is Default / Global',
+    (await pop.locator('.ytc-vf-state').textContent()) === 'Global filter' &&
+    (await pop.locator('label[for="ytc-vf-mode"]').textContent()) === 'Preset' &&
+    (await page.locator('#ytc-vf-mode option:checked').textContent()) === 'Default / Global');
+  check('popover: only the four main sliders show, More has no number',
+    JSON.stringify(await rows()) === JSON.stringify(['Brightness', 'Contrast', 'Saturation', 'Gamma']) &&
+    (await page.locator('#ytc-vf-more').textContent()) === 'More');
+  check('popover: row resets and Reset all are greyed out while every slider matches the global filter',
+    (await pop.locator('.ytc-vf-row-reset:disabled').count()) === 4 && await page.locator('#ytc-vf-reset').isDisabled());
+  await page.click('#ytc-vf-more');
+  check('popover: More shows all nine sliders and turns into Fewer',
+    (await rows()).length === 9 && (await page.locator('#ytc-vf-more').textContent()) === 'Fewer');
+  const list = await pop.locator('.ytc-vf-sliders').evaluate((el) => ({ h: el.clientHeight, sh: el.scrollHeight, oy: getComputedStyle(el).overflowY }));
+  check('popover: only the slider list scrolls when all sliders show', list.oy === 'auto' && list.sh > list.h);
+  const h1 = await pop.evaluate((el) => el.offsetHeight);
+  await page.click('#ytc-vf-more');
+  check('popover: height stays the same with More open or closed', (await pop.evaluate((el) => el.offsetHeight)) === h1);
+
+  // Changed extra slider stays visible after More closes; its row reset goes back to the global value
+  await page.click('#ytc-vf-more');
+  await page.locator('#ytc-vf-sl-hue').evaluate((el) => { el.value = '-10'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.click('#ytc-vf-more');
+  check('popover: an extra slider that differs from global stays shown with More closed', (await rows()).includes('Hue'));
+  check('popover: changing a slider enables its row reset and Reset all, and marks Unsaved changes',
+    !(await page.locator('#ytc-vf-rst-hue').isDisabled()) && !(await page.locator('#ytc-vf-reset').isDisabled()) &&
+    (await pop.locator('.ytc-vf-state').textContent()) === 'Unsaved changes');
+  await page.locator('#ytc-vf-sl-contrast').evaluate((el) => { el.value = '150'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.click('#ytc-vf-rst-contrast');
+  check('popover: row reset returns to the global value, not neutral',
+    (await page.locator('#ytc-vf-val-contrast').textContent()) === '120%' && await page.locator('#ytc-vf-rst-contrast').isDisabled());
+
+  // Name click turns a slider off and greys the row
+  await page.click('#ytc-vf-name-brightness');
+  check('popover: clicking a slider name turns it off (greyed row, aria-pressed false)',
+    (await page.locator('#ytc-vf-name-brightness').getAttribute('aria-pressed')) === 'false' &&
+    (await pop.locator('.ytc-vf-row.is-muted').count()) === 1);
+  const dot = await page.locator('#ytc-vf-name-brightness').evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
+  check('popover: an off slider has a grey dot', dot !== 'rgb(62, 166, 255)');
+  await page.click('#ytc-vf-name-brightness');
+
+  // Plain text value field
+  await page.click('#ytc-vf-val-saturation');
+  check('popover: the typed value field is a plain text field', (await pop.locator('.ytc-vf-num').getAttribute('type')) === 'text');
+  await page.keyboard.press('Escape');
+
+  // Save filter menu: Remove greyed out with no saved filter, Escape closes the menu first
+  await page.click('#ytc-vf-save');
+  const menu = page.locator('#ytc-vf-menu');
+  check('save menu: opens with Save for this video, Save as global filter and Remove this video\'s filter',
+    await menu.isVisible() &&
+    JSON.stringify((await menu.getByRole('menuitem').allTextContents())) === JSON.stringify(['Save for this video', 'Save as global filter', "Remove this video's filter"]) &&
+    (await page.locator('#ytc-vf-save').getAttribute('aria-expanded')) === 'true');
+  check('save menu: Remove is greyed out while the video has no filter of its own', await page.locator('#ytc-vf-del-saved').isDisabled());
+  await page.keyboard.press('Escape');
+  check('save menu: Escape closes the menu and keeps the popover open',
+    !(await menu.isVisible()) && (await pop.count()) === 1);
+
+  await saveVia(page, 'Save for this video');
+  check('save menu: Save for this video stores the filter and the header reads Saved for this video',
+    (await page.evaluate(() => window.__store['ytc.vfVideos']?.vidAAA11111?.hue)) === -10 &&
+    (await pop.locator('.ytc-vf-state').textContent()) === 'Saved for this video' &&
+    (await page.locator('#ytc-vf-mode option:checked').textContent()) === 'This video');
+  await page.click('#ytc-vf-save');
+  await page.click('#ytc-vf-del-saved');
+  check('save menu: the first click on Remove asks again and keeps the filter',
+    (await page.locator('#ytc-vf-del-saved').textContent()) === 'Click again to remove' &&
+    !!(await page.evaluate(() => window.__store['ytc.vfVideos']?.vidAAA11111)) && await menu.isVisible());
+  await page.click('#ytc-vf-del-saved');
+  check('save menu: the second click removes this video\'s filter',
+    !(await page.evaluate(() => window.__store['ytc.vfVideos']?.vidAAA11111)) &&
+    (await pop.locator('.ytc-vf-state').textContent()) === 'Global filter');
+  await page.keyboard.press('Escape');
+  check('popover: Escape with the menu closed closes the popover', (await pop.count()) === 0);
+  await ctx.close();
+}
+
 // 3. Mutual exclusion with native YouTube Settings menu (collection)
 for (const { label, script, btnId, popId } of [
   { label: 'collection', script: COLLECTION, btnId: 'ytc-vf-btn', popId: 'ytc-vf-popover' },
@@ -293,6 +382,69 @@ for (const { label, script, btnId, popId } of [
       const settingsBtn = document.querySelector('.ytp-settings-button');
       return !!document.getElementById(id) && settingsBtn.getAttribute('aria-expanded') === 'false';
     }, popId));
+
+  await ctx.close();
+}
+
+// 4. Settings menu with YouTube's real timing: it shows at once, but aria-expanded turns true only after the
+// opening animation, and it stays visible for a moment while closing
+{
+  const { ctx, page } = await setup(COLLECTION);
+  await page.evaluate(() => {
+    const player = document.getElementById('movie_player');
+    const menu = document.createElement('div');
+    menu.className = 'ytp-popup ytp-settings-menu';
+    menu.style.display = 'none';
+    menu.textContent = 'Quality';
+    player.append(menu);
+    const settingsBtn = player.querySelector('.ytp-settings-button');
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    window.__settingsClicks = 0;
+    settingsBtn.addEventListener('click', () => {
+      window.__settingsClicks++;
+      if (settingsBtn.getAttribute('aria-expanded') === 'true') {
+        settingsBtn.setAttribute('aria-expanded', 'false');
+        setTimeout(() => { menu.style.display = 'none'; }, 150);
+      } else {
+        menu.style.display = 'block';
+        setTimeout(() => settingsBtn.setAttribute('aria-expanded', 'true'), 150);
+      }
+    });
+  });
+  const state = () => page.evaluate(() => {
+    const menu = document.querySelector('.ytp-settings-menu');
+    return {
+      pop: !!document.getElementById('ytc-vf-popover'),
+      seen: menu.checkVisibility({ visibilityProperty: true }),
+      display: getComputedStyle(menu).display,
+      expanded: document.querySelector('.ytp-settings-button').getAttribute('aria-expanded'),
+      clicks: window.__settingsClicks,
+    };
+  });
+  const clickBoth = () => page.evaluate(() => {
+    document.querySelector('.ytp-settings-button').click();
+    document.getElementById('ytc-vf-btn').click();
+  });
+
+  await clickBoth();
+  let s = await state();
+  check('quick click: Settings is not visible behind or above the Video Filter popover', s.pop && !s.seen);
+  await page.waitForTimeout(500);
+  s = await state();
+  check('quick click: Settings ends up closed and the popover stays open',
+    s.pop && s.display === 'none' && s.expanded === 'false' && s.clicks === 2);
+
+  await page.evaluate(() => document.querySelector('.ytp-settings-button').click());
+  await page.waitForTimeout(300);
+  s = await state();
+  check('Settings opens normally after the popover closes', !s.pop && s.seen && s.expanded === 'true' && s.clicks === 3);
+
+  await page.evaluate(() => document.getElementById('ytc-vf-btn').click());
+  s = await state();
+  check('slow click: Settings is hidden at once while it fades out', s.pop && !s.seen);
+  await page.waitForTimeout(400);
+  s = await state();
+  check('slow click: Settings is closed with a single click', s.pop && s.display === 'none' && s.clicks === 4);
 
   await ctx.close();
 }

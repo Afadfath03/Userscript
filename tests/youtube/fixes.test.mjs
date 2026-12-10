@@ -202,13 +202,12 @@ const inject = async (page) => {
   await page.waitForTimeout(80);
   await page.getByRole('button', { name: /Video & Audio/ }).click();
   await page.waitForTimeout(80);
-  await page.getByRole('button', { name: /^Speed/ }).first().click();
-  await page.waitForTimeout(80);
-  check('options view has the header back button', (await page.getByRole('button', { name: 'Back', exact: true }).count()) === 1);
-  check('options view has no text back row', (await page.locator('#ytc-panel button', { hasText: '\u2190 Back' }).count()) === 0);
+  check('Speed is an inline select, not another view', (await page.getByLabel('Speed', { exact: true }).evaluate((el) => el.tagName)) === 'SELECT');
+  check('sub-section has the header back button', (await page.getByRole('button', { name: 'Back', exact: true }).count()) === 1);
+  check('sub-section has no text back row', (await page.locator('#ytc-panel button', { hasText: '\u2190 Back' }).count()) === 0);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(80);
-  check('header back returns to the sub-section', (await page.locator('#ytc-panel h2').first().textContent()) === 'Video & Audio');
+  check('header back returns to the module', (await page.locator('#ytc-panel h2').first().textContent()) === 'Playback Custom');
   await ctx.close();
 }
 

@@ -126,11 +126,14 @@ async function makePage(initialStore = {}) {
   const floatAria = await page.locator('#ytc-ra-float').getAttribute('aria-label');
   check('collection: floating overlay uses role="region" and aria-label="Reapply Settings"',
     floatRole === 'region' && floatAria === 'Reapply Settings');
-  check('collection: floating overlay has What list, no Why/How, no footer buttons',
+  check('collection: floating overlay has What list, page name and time without seconds, no Why/How, no footer buttons',
     floatText.includes('Settings applied') &&
     floatText.includes('Playback Custom') &&
+    /Watch page \u00b7 \d\d:\d\d(?!:)/.test(floatText) && !floatText.includes('Page: ') &&
     !floatText.includes('Why settings can drift') &&
     (await page.locator('#ytc-ra-float button').count()) === 1);
+  check('collection: floating overlay small lines are at least 12px', await page.evaluate(() =>
+    [...document.querySelectorAll('#ytc-ra-float .ytc-raf-meta, #ytc-ra-float .ytc-raf-row')].every((e) => parseFloat(getComputedStyle(e).fontSize) >= 12)));
   await page.locator('#ytc-ra-float .ytc-raf-close').click();
   check('collection: floating overlay closes on x button', (await page.locator('#ytc-ra-float').count()) === 0);
 
@@ -142,8 +145,8 @@ async function makePage(initialStore = {}) {
     window.__menu.find((m) => m.name === 'Reapply Settings Now').cb();
   });
   await page.waitForTimeout(100);
-  check('collection: disabled state shows Script is disabled in float',
-    (await page.locator('#ytc-ra-float').textContent()).includes('Script is disabled'));
+  check('collection: disabled state shows Custom Collection is off in float',
+    (await page.locator('#ytc-ra-float').textContent()).includes('Custom Collection is off'));
 
   await ctx.close();
 }

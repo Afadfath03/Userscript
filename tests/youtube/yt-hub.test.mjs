@@ -51,8 +51,8 @@ const openHub = () => page.evaluate(() => window.__menu[0].cb());
 const back = () => page.getByRole('button', { name: 'Back', exact: true }).click();
 
 const menu = await page.evaluate(() => window.__menu.map((m) => m.name));
-check('menu has Settings, Playlist Tools, Refresh Buffer, Reapply Settings, and Reapply Settings Now (Video Bookmark guarded)',
-  menu.length === 5 && menu[0] === 'Settings' && menu[1] === 'Playlist Tools' && menu[2] === 'Refresh Buffer' && menu[3] === 'Reapply Settings' && menu[4] === 'Reapply Settings Now');
+check('menu has Settings, Playlist Tools, Reload Buffer, Reapply Settings, and Reapply Settings Now (Video Bookmark guarded)',
+  menu.length === 5 && menu[0] === 'Settings' && menu[1] === 'Playlist Tools' && menu[2] === 'Reload Buffer' && menu[3] === 'Reapply Settings' && menu[4] === 'Reapply Settings Now');
 
 await openHub();
 await page.waitForTimeout(80);

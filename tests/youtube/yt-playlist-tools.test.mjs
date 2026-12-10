@@ -168,60 +168,136 @@ for (const variant of [
   htmlPayload = fixtureHtml({ listTotal: 10, membersHiddenFirst: true });
   let { ctx, tab } = await openTab(script, '/playlist?list=WL');
   const durText = await tab.locator(ids.dur).textContent();
-  check(`${name}: duration sums >24h and shows loaded/total`, durText.includes('50h 10m 0s') && durText.includes('(7/10 loaded)'));
+  check(`${name}: duration sums >24h and shows loaded/total`, durText.includes('50h 10m 0s') && durText.includes('7 of 10 loaded'));
   check(`${name}: duration shows 1.25x/1.5x/2x speed estimates`,
-    durText.includes('1.25x:') && durText.includes('1.5x:') && durText.includes('2x:'));
+    durText.includes('1.25x 40h 8m 0s') && durText.includes('1.5x ') && durText.includes('2x 25h 5m 0s'));
+  check(`${name}: Tools button uses the grey secondary style, not the filled Play all style`,
+    await tab.evaluate((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor === 'rgba(0, 0, 0, 0.05)', ids.btn));
+  check(`${name}: duration is one quiet line, not a box`,
+    await tab.evaluate((sel) => { const cs = getComputedStyle(document.querySelector(sel)); return cs.display === 'block' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && document.querySelector(`${sel} [class$="dur-total"]`).style.fontSize === '' && getComputedStyle(document.querySelector(`${sel} [class$="dur-total"]`)).fontSize === '13px'; }, ids.dur));
   check(`${name}: Load all button shown when loaded < total`, (await tab.locator(`${ids.dur} button`, { hasText: 'Load all' }).count()) === 1);
-  check(`${name}: filter counter excludes members-hidden row`, (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 6 / 6');
+  check(`${name}: filter counter excludes members-hidden row`, (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '6 videos');
+  check(`${name}: filter bar has no Search button and hides Clear filter while no filter is on`,
+    (await tab.locator(`${ids.filter} button`, { hasText: /^Search$/ }).count()) === 0 &&
+    !(await tab.locator(`${ids.filter} [data-act="reset-filter"]`).isVisible()));
 
   await tab.locator(`${ids.filter} button`, { hasText: 'Unavailable' }).click();
   check(`${name}: Unavailable chip sets aria-pressed and shows 3 items`,
     (await tab.locator(`${ids.filter} button`, { hasText: 'Unavailable' }).getAttribute('aria-pressed')) === 'true' &&
-    (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 3 / 6');
-  check(`${name}: Export Filtered and Remove Filtered buttons appear when filtered`,
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '3 of 6 shown');
+  check(`${name}: duration line says how much of the total is shown`, (await tab.locator(ids.dur).textContent()).includes(' of 50h 10m 0s shown'));
+  check(`${name}: Clear filter, Export these and Remove these appear when filtered`,
+    (await tab.locator(`${ids.filter} [data-act="reset-filter"]`).textContent()) === 'Clear filter' &&
+    (await tab.locator(`${ids.filter} [data-act="export-filtered"]`).textContent()) === 'Export these' &&
+    (await tab.locator(`${ids.filter} [data-act="remove-filtered"]`).textContent()) === 'Remove these' &&
     (await tab.locator(`${ids.filter} [data-act="export-filtered"]`).isVisible()) &&
     (await tab.locator(`${ids.filter} [data-act="remove-filtered"]`).isVisible()));
   check(`${name}: members-hidden row remains hidden`, await tab.evaluate(() => document.getElementById('row-1').hasAttribute('data-ytc-off')));
 
   await tab.locator(`${ids.filter} [data-chip="available"]`).click();
   check(`${name}: Available chip shows 3 available items`,
-    (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 3 / 6');
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '3 of 6 shown');
 
   await tab.locator(`${ids.filter} input[type="search"]`).fill('Beta');
   await tab.waitForTimeout(260);
-  check(`${name}: debounced real-time search filters without clicking Search`,
-    (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 2 / 6');
+  check(`${name}: typing alone does not filter`,
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '3 of 6 shown');
+  await tab.locator(`${ids.filter} button[aria-label="Search"]`).click();
+  check(`${name}: the Search button runs the search`,
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '2 of 6 shown');
+  await tab.locator(`${ids.filter} .ytc-pt-sclear`).click();
+  await tab.waitForTimeout(40);
+  check(`${name}: the search box clear button empties the search and keeps focus in the box`,
+    (await tab.locator(`${ids.filter} input[type="search"]`).inputValue()) === '' &&
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '3 of 6 shown' &&
+    (await tab.evaluate(() => document.activeElement?.type)) === 'search');
 
   await tab.locator(`${ids.filter} input[type="search"]`).fill('zzzz-no-match');
-  await tab.locator(`${ids.filter} [data-act="search-filter"]`).click();
-  check(`${name}: 0-match shows empty state and Reset`, (await tab.locator(ids.empty).textContent()).includes('No videos match the current filter'));
-  await tab.locator(`${ids.empty} button`, { hasText: 'Reset' }).click();
-  check(`${name}: Reset restores all visible items`, (await tab.locator(`${ids.filter} .ytpt-counter, ${ids.filter} .ytc-pt-counter`).textContent()) === 'Showing 6 / 6');
+  await tab.locator(`${ids.filter} input[type="search"]`).press('Enter');
+  check(`${name}: 0-match shows the empty box with Clear filter`,
+    (await tab.locator(ids.empty).textContent()).includes('No videos match this filter.') &&
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === 'None of 6 shown');
+  check(`${name}: with no matches only Clear filter shows, not Export these or Remove these`,
+    (await tab.locator(`${ids.filter} [data-act="reset-filter"]`).isVisible()) &&
+    !(await tab.locator(`${ids.filter} [data-act="export-filtered"]`).isVisible()) &&
+    !(await tab.locator(`${ids.filter} [data-act="remove-filtered"]`).isVisible()));
+  check(`${name}: with no matches the duration line keeps showing the whole list`,
+    await tab.locator(ids.dur).textContent().then((t) => t.includes('50h 10m 0s') && !t.includes('shown')));
+  await tab.locator(`${ids.empty} button`, { hasText: 'Clear filter' }).click();
+  check(`${name}: Clear filter restores all visible items and the All chip`,
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '6 videos' &&
+    (await tab.locator(`${ids.filter} [data-chip="all"]`).getAttribute('aria-pressed')) === 'true' &&
+    (await tab.locator(ids.empty).count()) === 0);
 
   // 2. Dialog a11y: keyboard tablist + Escape restores focus
+  const foot = `${ids.dialog} .ytc-foot`;
+  const footBtn = `${foot} .ytc-pill`;
   await tab.locator(ids.btn).focus();
   await tab.locator(ids.btn).click();
-  check(`${name}: dialog opens with Cleanup tab selected`, (await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Cleanup' }).getAttribute('aria-selected')) === 'true');
+  check(`${name}: dialog opens with Clean up tab selected and focused`,
+    (await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Clean up' }).getAttribute('aria-selected')) === 'true' &&
+    (await tab.evaluate(() => document.activeElement?.getAttribute('role'))) === 'tab');
+  check(`${name}: dialog uses the settings panel size (420 wide at most)`,
+    (await tab.evaluate((sel) => document.querySelector(sel).getBoundingClientRect().width, ids.dialog)) <= 420);
   await tab.keyboard.press('ArrowRight');
   check(`${name}: ArrowRight moves to Export tab`, (await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Export' }).getAttribute('aria-selected')) === 'true');
   await tab.keyboard.press('ArrowRight');
   check(`${name}: ArrowRight moves to Import tab`, (await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Import' }).getAttribute('aria-selected')) === 'true');
+  await tab.keyboard.press('ArrowRight');
+  check(`${name}: ArrowRight wraps back to Clean up`, (await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Clean up' }).getAttribute('aria-selected')) === 'true');
+  const navText = await tab.locator(ids.dialog).textContent();
+  check(`${name}: Clean up lists actions with plain counts`,
+    navText.includes('By status') && navText.includes('3 unavailable') && navText.includes('Watched') && navText.includes('Type a keyword'));
+  check(`${name}: partly loaded list shows the Load all row`, navText.includes('7 of 10 videos loaded'));
+  check(`${name}: no video titles are listed in the dialog`, !navText.includes('Beta Deep Dive') && !navText.includes('Alpha'));
+  await tab.locator(`${ids.dialog} [data-view="status"]`).click();
+  check(`${name}: an action page has a back arrow and the tool name as crumb`,
+    (await tab.locator(`${ids.dialog} .ytc-back`).count()) === 1 &&
+    (await tab.locator(`${ids.dialog} .ytc-crumb`).textContent()) === 'Watch Later Tools');
+  check(`${name}: partly loaded footer says the count covers loaded videos`,
+    (await tab.locator(foot).textContent()).includes('In the 7 loaded so far'));
+  const pad = await tab.evaluate((sel) => {
+    const f = document.querySelector(sel);
+    const r = f.getBoundingClientRect();
+    const b = f.querySelector('.ytc-pill').getBoundingClientRect();
+    const d = f.closest('[role="dialog"]').getBoundingClientRect();
+    return { top: Math.round(b.top - r.top), bottom: Math.round(r.bottom - b.bottom), gap: Math.round(d.bottom - r.bottom) };
+  }, foot);
+  check(`${name}: footer button sits in the middle of the bar, flush with the dialog bottom`,
+    Math.abs(pad.top - pad.bottom) <= 1 && pad.gap <= 1);
+  await tab.keyboard.press('Escape');
+  check(`${name}: Escape on an action page goes back to the list and focuses its row`,
+    (await tab.locator(ids.dialog).count()) === 1 &&
+    (await tab.evaluate(() => document.activeElement?.dataset.view)) === 'status');
   await tab.keyboard.press('Escape');
   check(`${name}: Escape closes dialog and restores focus`,
     (await tab.locator(ids.dialog).count()) === 0 &&
     (await tab.evaluate((sel) => document.activeElement === document.querySelector(sel), ids.btn)));
 
+  // Remove Filtered on the filter bar opens the Filtered page
+  await tab.locator(`${ids.filter} button`, { hasText: 'Unavailable' }).click();
+  await tab.locator(`${ids.filter} [data-act="remove-filtered"]`).click();
+  check(`${name}: Remove Filtered opens the Remove filtered page with its count`,
+    (await tab.locator(`${ids.dialog} h2`).textContent()) === 'Remove filtered' &&
+    (await tab.locator(foot).textContent()).includes('3 videos'));
+  await tab.keyboard.press('Escape');
+  await tab.keyboard.press('Escape');
+  await tab.locator(`${ids.filter} [data-chip="all"]`).click();
+
   // 3. Export (.md with resolveTitles + pipe escaping + cache hit on 2nd export + .txt)
   await tab.locator(ids.btn).click();
   await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Export' }).click();
   await tab.locator(ids.expScope).selectOption('all');
-  await tab.locator(ids.expFmt).selectOption('md');
-  await tab.locator(ids.expRes).check();
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Export$/ }).click();
+  check(`${name}: Format is a segmented control with Markdown picked`,
+    (await tab.locator(`${ids.expFmt} [role="radio"]`, { hasText: 'Markdown' }).getAttribute('aria-checked')) === 'true');
+  await tab.locator(ids.expRes).click();
+  check(`${name}: title lookup is a switch row`, (await tab.locator(ids.expRes).getAttribute('aria-pressed')) === 'true');
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(900);
-  check(`${name}: export ready toast appears`, (await tab.locator(ids.toast).textContent()).includes('Ready: 7 items (1 titles resolved)'));
-  await tab.locator(`${ids.toast} button`, { hasText: 'Copy to Clipboard' }).click();
+  check(`${name}: export ready toast appears in plain words`, (await tab.locator(ids.toast).textContent()).includes('7 videos ready, 1 title found'));
+  await tab.locator(`${ids.toast} button`, { hasText: /^Copy$/ }).click();
   const mdOut = await tab.evaluate(() => window.__copied[window.__copied.length - 1] || '');
+  check(`${name}: the export file names the videos, not the internal scope code`, mdOut.includes('- Videos: All') && !mdOut.includes('- Scope:'));
   check(`${name}: markdown escapes pipe and resolves unavailable title`,
     mdOut.includes('Alpha \\| Intro') && mdOut.includes('Recovered \\| Deleted Title') && mdOut.includes('*(not found)*'));
   const firstXhrCount = await tab.evaluate(() => window.__xhrCalls.length);
@@ -231,7 +307,7 @@ for (const variant of [
   await tab.locator(ids.btn).click();
   await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Export' }).click();
   await tab.locator(ids.expScope).selectOption('unavailable-deleted');
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Export$/ }).click();
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(900);
   const secondXhrCount = await tab.evaluate(() => window.__xhrCalls.length);
   check(`${name}: resolveTitles uses tab-memory cache on repeat export`, secondXhrCount === firstXhrCount);
@@ -242,18 +318,24 @@ for (const variant of [
   editPlaylistMode = 'ok';
   await tab.locator(ids.btn).click();
   await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Import' }).click();
+  check(`${name}: Import starts disabled with nothing to import`, await tab.locator(footBtn).isDisabled());
+  check(`${name}: the native file input is hidden behind a Choose file button`,
+    !(await tab.locator('#ytc-pt-import-file').isVisible()) &&
+    (await tab.locator(`${ids.dialog} button`, { hasText: 'Choose file' }).count()) === 1);
   await tab.locator(ids.impTa).fill('https://www.youtube.com/watch?v=VID00000001\nhttps://youtu.be/NEW00000001\nBAD00000000\nNEW00000001');
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Import$/ }).click();
-  await tab.locator(`${ids.dialog} .ytpt-confirm button, ${ids.dialog} .ytc-pt-confirm button`, { hasText: /^Import$/ }).click();
+  check(`${name}: import footer counts new videos`, (await tab.locator(foot).textContent()).includes('2 videos to add'));
+  await tab.locator(footBtn).click();
+  check(`${name}: first Import click asks for a second click`, (await tab.locator(foot).textContent()).includes('Click again to import 2 videos'));
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(1600);
   const impSummary = await tab.locator(ids.toast).textContent();
-  check(`${name}: import adds new, skips existing, reports failed`, impSummary.includes('Done: 1 added, 1 skipped, 1 failed'));
+  check(`${name}: import adds new, skips existing, reports failed`, impSummary.includes('Added 1 video, 1 skipped, 1 failed.'));
   check(`${name}: import sends SAPISIDHASH and multi-account headers`,
     editPlaylistCalls.length >= 2 &&
     String(editPlaylistCalls[0].headers.authorization || '').startsWith('SAPISIDHASH ') &&
     editPlaylistCalls[0].headers['x-goog-authuser'] === '0' &&
     editPlaylistCalls[0].headers['x-goog-pageid'] === 'BRAND_123');
-  await tab.locator(`${ids.toast} button`, { hasText: 'Copy Failed IDs' }).click();
+  await tab.locator(`${ids.toast} button`, { hasText: 'Copy failed IDs' }).click();
   check(`${name}: Copy Failed IDs copies failed ID`, (await tab.evaluate(() => window.__copied[window.__copied.length - 1])) === 'BAD00000000');
   await tab.locator(`${ids.toast} button`, { hasText: 'Close' }).click();
   await ctx.close();
@@ -263,10 +345,26 @@ for (const variant of [
   editPlaylistCalls = [];
   ({ ctx, tab } = await openTab(script, '/playlist?list=WL'));
   await tab.locator(ids.btn).click();
+  await tab.locator(`${ids.dialog} [data-view="status"]`).click();
   await tab.locator(ids.clearSel).selectOption('skip-deleted');
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Clear Playlist$/ }).click();
   check(`${name}: hidden unavailable banner triggers warning`, (await tab.locator(ids.dialog).textContent()).includes('Show unavailable videos'));
-  await tab.locator(`${ids.dialog} .ytpt-confirm button, ${ids.dialog} .ytc-pt-confirm button`, { hasText: /^Clear Playlist$/ }).click();
+  check(`${name}: Remove stays neutral until the first click`,
+    !(await tab.locator(footBtn).getAttribute('class')).includes('is-danger'));
+  await tab.locator(footBtn).click();
+  check(`${name}: first click arms a red Remove with the count`,
+    (await tab.locator(footBtn).getAttribute('class')).includes('is-danger') &&
+    (await tab.locator(foot).textContent()).includes('Click again to remove 6 videos') &&
+    (await tab.locator('ytd-playlist-video-renderer').count()) === 7);
+  await tab.locator(ids.clearSel).selectOption('none');
+  check(`${name}: changing the mode drops the pending second click`,
+    !(await tab.locator(footBtn).getAttribute('class')).includes('is-danger'));
+  await tab.locator(footBtn).click();
+  check(`${name}: Everything arms with "remove all" and an empty-list note`,
+    (await tab.locator(foot).textContent()).includes('Click again to remove all 7 videos') &&
+    (await tab.locator(foot).textContent()).includes('Watch Later will be empty'));
+  await tab.locator(ids.clearSel).selectOption('skip-deleted');
+  await tab.locator(footBtn).click();
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(1400);
   check(`${name}: skip-deleted keeps only deleted row`, (await tab.locator('ytd-playlist-video-renderer').count()) === 1 && (await tab.locator('#row-5').count()) === 1);
   await ctx.close();
@@ -276,10 +374,14 @@ for (const variant of [
   editPlaylistCalls = [];
   ({ ctx, tab } = await openTab(script, '/playlist?list=WL'));
   await tab.locator(ids.btn).click();
+  check(`${name}: fully loaded list counts duplicates in place`,
+    (await tab.locator(`${ids.dialog} [data-view="dup"]`).textContent()).includes('1 extra copy'));
+  await tab.locator(`${ids.dialog} [data-view="dup"]`).click();
   await tab.locator(ids.dupSel).selectOption('first');
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Remove Duplicates$/ }).click();
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(900);
-  await tab.locator(`${ids.dialog} .ytpt-confirm button, ${ids.dialog} .ytc-pt-confirm button`, { hasText: /^Remove Duplicates$/ }).click();
+  check(`${name}: duplicates arm with the copy count`, (await tab.locator(foot).textContent()).includes('Click again to remove 1 copy'));
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(500);
   check(`${name}: Remove Duplicates removes second copy by setVideoId`,
     (await tab.locator('#row-2').count()) === 1 &&
@@ -288,12 +390,29 @@ for (const variant of [
   await tab.locator(`${ids.toast} button`, { hasText: 'Close' }).click();
 
   await tab.locator(ids.btn).click();
-  await tab.locator(ids.thIn).fill('80');
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Remove Watched$/ }).click();
-  await tab.locator(`${ids.dialog} .ytpt-confirm button, ${ids.dialog} .ytc-pt-confirm button`, { hasText: /^Remove Watched$/ }).click();
+  await tab.locator(`${ids.dialog} [data-view="watched"]`).click();
+  await tab.locator(`${ids.dialog} .ytc-num`).fill('80');
+  await tab.locator(`${ids.dialog} .ytc-num`).press('Enter');
+  await tab.locator(footBtn).click();
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(500);
   check(`${name}: Remove Watched >=80% removes row-1 (90%) and keeps row-2 (20%)`,
     (await tab.locator('#row-1').count()) === 0 && (await tab.locator('#row-2').count()) === 1);
+
+  // Keyword page: live count and Highlight on page
+  await tab.locator(ids.btn).click();
+  await tab.locator(`${ids.dialog} [data-view="keyword"]`).click();
+  await tab.locator(ids.kwIn).fill('Channel B');
+  await tab.locator(ids.kwTgt).selectOption('title');
+  const kwTitle = await tab.locator(foot).textContent();
+  await tab.locator(ids.kwTgt).selectOption('channel');
+  const kwChannel = await tab.locator(foot).textContent();
+  check(`${name}: keyword footer counts Title (none) vs Channel (1 left after duplicate removal)`,
+    kwTitle.includes('No matches') && kwChannel.includes('1 video'));
+  await tab.locator(`${ids.dialog} button`, { hasText: 'Highlight on page' }).click();
+  check(`${name}: Highlight on page closes the dialog and filters the list`,
+    (await tab.locator(ids.dialog).count()) === 0 &&
+    (await tab.locator(`${ids.filter} .ytc-pt-counter`).textContent()) === '1 of 5 shown');
   await ctx.close();
 
   // 7. Liked Videos (LL) is skipped by Playlist Tools + No side-effects on /watch
@@ -407,7 +526,7 @@ htmlPayload = fixtureHtml({ listTotal: 7 });
     check(`${label}: mounts button and duration in visible yt-page-header-view-model (not hidden WL)`,
       info.btnInNew && info.durInNew);
     check(`${label}: reads active playlist count (165) instead of hidden WL count (1)`,
-      info.durText.includes('1/165 loaded'));
+      info.durText.includes('1 of 165 loaded'));
     await ctx.close();
   }
 }

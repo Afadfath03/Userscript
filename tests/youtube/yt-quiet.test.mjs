@@ -113,7 +113,7 @@ await page.getByRole('button', { name: /Playback/ }).click();
 await page.waitForTimeout(60);
 check('Playback sub-section has 3 toggles on plus Dismiss paused prompt',
   (await page.locator('#ytc-panel button[aria-pressed="true"]').count()) === 3 &&
-  (await page.getByRole('button', { name: /Dismiss paused prompt/ }).count()) === 1);
+  (await page.getByLabel('Dismiss paused prompt').inputValue()) === 'yes');
 await page.getByRole('button', { name: 'Close' }).click();
 
 // Defaults: playback levers on, every section visible

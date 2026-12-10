@@ -42,7 +42,7 @@ async function openPage(script, store = {}, path = '/watch?v=vidA', html = '') {
   return { ctx, page };
 }
 
-// 1. Collection: playback applies subtitles & audio even when theater clicks
+// 1. Collection: playback applies subtitles even when theater clicks, and the removed Audio track setting does nothing
 {
   const html = `<!doctype html><html><body>
     <ytd-watch-flexy></ytd-watch-flexy>
@@ -84,7 +84,8 @@ async function openPage(script, store = {}, path = '/watch?v=vidA', html = '') {
   await page.addScriptTag({ content: COLLECTION });
   await page.waitForTimeout(150);
   const res = await page.evaluate(() => ({ sub: window.__subClicks, audio: window.__audioSet }));
-  check('collection: playback applies subtitles and audio even when theater clicks', res.sub >= 1 && res.audio === 'orig');
+  check('collection: playback applies subtitles even when theater clicks', res.sub >= 1);
+  check('collection: a saved Audio track value no longer changes the track', res.audio === null);
   await ctx.close();
 }
 

@@ -149,7 +149,7 @@ for (const [name, script, ids] of [
     kwTarget: '#ytc-lt-kw-target',
     showFilter: '#ytc-lt-show-filter',
     showDur: '#ytc-lt-show-dur',
-    warn: '.ytc-lt-warn',
+    warn: '.ytc-bk-warn',
   }],
 ]) {
   htmlPayload = likedFixtureHtml({ listTotal: 4028, hiddenBanner: true });
@@ -162,17 +162,51 @@ for (const [name, script, ids] of [
   // 1. Header button, duration badge & filter bar mount on modern LL DOM
   const durText = await tab.locator(ids.dur).textContent();
   check(`${name}: mounts Liked Videos Tools button on /playlist?list=LL`, (await tab.locator(ids.btn).count()) === 1);
-  check(`${name}: duration reads badge-shape times (29m 57s) and loaded/total (4/4028)`,
-    durText.includes('29m 57s') && durText.includes('4/4028 loaded'));
+  check(`${name}: Liked Videos Tools button has a line heart, like the other Tools icons`,
+    (await tab.locator(`${ids.btn} svg path`).getAttribute('d')).startsWith('M12 20s') &&
+    (await tab.evaluate((sel) => getComputedStyle(document.querySelector(`${sel} svg`)).fill, ids.btn)) === 'none');
+  check(`${name}: duration reads badge-shape times (29m 57s) and loaded/total (4 of 4028)`,
+    durText.includes('29m 57s') && durText.includes('4 of 4028 loaded') && (await tab.locator(`${ids.dur} button`, { hasText: 'Load all' }).count()) === 1);
   check(`${name}: duration shows 1.25x/1.5x/2x speed estimates`,
-    durText.includes('1.25x:') && durText.includes('1.5x:') && durText.includes('2x:'));
+    durText.includes('1.25x ') && durText.includes('1.5x ') && durText.includes('2x '));
   check(`${name}: filter bar mounts above item-section contents`, (await tab.locator(ids.filter).count()) === 1);
 
-  // 2. Filter chips & explicit Search button in filter bar (no action buttons in filter bar)
-  check(`${name}: filter bar omits Export Filtered and Unlike Filtered action buttons`,
-    (await tab.locator(`${ids.filter} [data-act="export-filtered"]`).count()) === 0 &&
-    (await tab.locator(`${ids.filter} [data-act="unlike-filtered"]`).count()) === 0 &&
-    (await tab.locator(`${ids.filter} [data-act="search-filter"]`).count()) === 1);
+  // 2. Filter bar: same design as Playlist Tools, live search, filter-only buttons
+  check(`${name}: filter bar has no Search button and hides its filter buttons while no filter is on`,
+    (await tab.locator(`${ids.filter} button`, { hasText: /^Search$/ }).count()) === 0 &&
+    !(await tab.locator(`${ids.filter} [data-act="export-filtered"]`).isVisible()) &&
+    !(await tab.locator(`${ids.filter} [data-act="unlike-filtered"]`).isVisible()) &&
+    (await tab.locator(`${ids.filter} .ytc-lt-counter`).textContent()) === '4 videos');
+  await tab.locator(`${ids.filter} input[type="search"]`).fill('Manifold');
+  await tab.waitForTimeout(260);
+  check(`${name}: typing alone does not filter liked videos`,
+    (await tab.locator(`${ids.filter} .ytc-lt-counter`).textContent()) === '4 videos');
+  await tab.locator(`${ids.filter} input[type="search"]`).press('Enter');
+  check(`${name}: Enter runs the liked search`,
+    (await tab.locator(`${ids.filter} .ytc-lt-counter`).textContent()) === '1 of 4 shown' &&
+    (await tab.locator(`#ll-row-1[${ids.hiddenAttr}]`).count()) === 1);
+  check(`${name}: Clear filter, Export these and Unlike these appear when filtered`,
+    (await tab.locator(`${ids.filter} [data-act="reset-filter"]`).isVisible()) &&
+    (await tab.locator(`${ids.filter} [data-act="export-filtered"]`).textContent()) === 'Export these' &&
+    (await tab.locator(`${ids.filter} [data-act="unlike-filtered"]`).textContent()) === 'Unlike these');
+  await tab.locator(`${ids.filter} [data-act="unlike-filtered"]`).click();
+  check(`${name}: Unlike these opens the Unlike filtered page`,
+    (await tab.locator(`${ids.dialog} .ytc-back`).count()) === 1 &&
+    (await tab.locator(`${ids.dialog} .ytc-foot`).textContent()).includes('1 video'));
+  await tab.keyboard.press('Escape');
+  await tab.keyboard.press('Escape');
+  await tab.locator(`${ids.filter} [data-act="export-filtered"]`).click();
+  check(`${name}: Export these opens Export with the Filtered scope`,
+    (await tab.locator('#ytc-lt-export-scope').inputValue()) === 'filtered');
+  await tab.keyboard.press('Escape');
+  await tab.locator(`${ids.filter} input[type="search"]`).fill('zzzz-none');
+  await tab.locator(`${ids.filter} input[type="search"]`).press('Enter');
+  check(`${name}: no match shows the empty box`,
+    (await tab.locator('#ytc-lt-empty-state').textContent()).includes('No liked videos match this filter.'));
+  await tab.locator('#ytc-lt-empty-state button', { hasText: 'Clear filter' }).click();
+  check(`${name}: Clear filter in the empty box resets the search`,
+    (await tab.locator(`${ids.filter} input[type="search"]`).inputValue()) === '' &&
+    (await tab.locator(`${ids.filter} .ytc-lt-counter`).textContent()) === '4 videos');
 
   await tab.locator(`${ids.filter} button`, { hasText: 'Shorts' }).click();
   await tab.waitForTimeout(60);
@@ -195,17 +229,29 @@ for (const [name, script, ids] of [
   await tab.locator(`${ids.filter} button`, { hasText: 'All' }).click();
   await tab.waitForTimeout(60);
 
+  const foot = `${ids.dialog} .ytc-foot`;
+  const footBtn = `${foot} .ytc-pill`;
+
   // 3. Export with title lookup, grouped Markdown, Video ID, Wayback Machine & hidden banner warning
   await tab.locator(ids.btn).click();
+  check(`${name}: dialog opens on the Unlike tab with the shared tab design`,
+    (await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Unlike' }).getAttribute('aria-selected')) === 'true' &&
+    (await tab.locator(`${ids.dialog} [role="tablist"].ytc-seg`).count()) === 1);
+  check(`${name}: partly loaded liked list shows the Load all row`,
+    (await tab.locator(ids.dialog).textContent()).includes('4 of 4028 videos loaded'));
   await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Export' }).click();
   check(`${name}: Export tab warns when unavailable videos are hidden`,
     await tab.locator(`${ids.dialog} ${ids.warn}`).isVisible());
-  await tab.locator(`${ids.dialog} input[type="checkbox"]`).check();
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Export$/ }).click();
+  check(`${name}: every Export control has a name`,
+    await tab.evaluate((sel) => [...document.querySelectorAll(`${sel} select, ${sel} input:not([type=hidden]):not([hidden])`)]
+      .every((el) => el.labels?.length || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')), ids.dialog));
+  await tab.locator('#ytc-lt-resolve-titles').click();
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(250);
-  await tab.locator(`${ids.toast} button`, { hasText: 'Copy to Clipboard' }).click();
+  await tab.locator(`${ids.toast} button`, { hasText: /^Copy$/ }).click();
   await tab.waitForTimeout(80);
   const clip = await tab.evaluate(() => window.__clips[window.__clips.length - 1] || '');
+  check(`${name}: the liked export file names the videos and uses sentence case headings`, clip.includes('- Videos: ') && !clip.includes('- Scope:') && !clip.includes('Other Unavailable'));
   check(`${name}: export produces grouped Markdown with Video ID, resolved title, Shorts link and Wayback Machine`,
     clip.includes('## Available') &&
     clip.includes('## Deleted') &&
@@ -216,65 +262,72 @@ for (const [name, script, ids] of [
 
   // 4. Copy to Playlist (rejects LL, accepts PL target)
   await tab.locator(ids.btn).click();
-  await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Copy to Playlist' }).click();
-  await tab.locator(`${ids.dialog} input[type="text"]`).fill('https://www.youtube.com/playlist?list=PLDEST123');
-  await tab.locator(`${ids.dialog} select`).selectOption('shorts');
-  await tab.locator(`${ids.dialog} button:not([role="tab"])`, { hasText: /^Copy to Playlist$/ }).click();
+  await tab.locator(`${ids.dialog} [role="tab"]`, { hasText: 'Copy' }).click();
+  check(`${name}: Copy waits for a destination`, await tab.locator(footBtn).isDisabled());
+  await tab.locator('#ytc-lt-copy-target').fill('LL');
+  check(`${name}: Copy refuses Liked videos as the destination`,
+    (await tab.locator(footBtn).isDisabled()) && (await tab.locator(foot).textContent()).includes('other than Liked videos'));
+  await tab.locator('#ytc-lt-copy-target').fill('https://www.youtube.com/playlist?list=PLDEST123');
+  await tab.locator('#ytc-lt-copy-scope').selectOption('shorts');
+  check(`${name}: Copy footer names the destination`, (await tab.locator(foot).textContent()).includes('To PLDEST123'));
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(300);
   check(`${name}: Copy to Playlist sends edit_playlist ACTION_ADD_VIDEO to PLDEST123`,
     copyCalls.length === 1 &&
     copyCalls[0].body.playlistId === 'PLDEST123' &&
     copyCalls[0].body.actions[0].addedVideoId === 'SHORT000003');
 
-  // 5. Advanced clear modes + hidden banner warning in confirmation
+  // 5. Advanced clear modes + hidden banner warning
   await tab.locator(ids.btn).click();
+  await tab.locator(`${ids.dialog} [data-view="status"]`).click();
   await tab.locator(ids.clearMode).selectOption('skip-deleted');
-  await tab.locator(`${ids.dialog} button`, { hasText: /^Unlike$/ }).click();
   await tab.waitForTimeout(80);
   check(`${name}: skip-deleted targets 3 videos and shows unavailable hidden warning`,
-    (await tab.locator(`${ids.dialog} button`, { hasText: /Unlike 3 video/ }).count()) === 1 &&
+    (await tab.locator(foot).textContent()).includes('3 videos') &&
     (await tab.locator(`${ids.dialog} ${ids.warn}`).isVisible()));
-  await tab.locator(`${ids.dialog} button`, { hasText: 'Cancel' }).click();
+  await tab.locator(`${ids.dialog} .ytc-back`).click();
 
-  // 6. Keyword target dropdown, live preview & Preview in list
+  // 6. Keyword target dropdown, live count & Highlight on page
+  await tab.locator(`${ids.dialog} [data-view="keyword"]`).click();
   await tab.locator(ids.kwInput).fill('Guide Channel');
   await tab.locator(ids.kwTarget).selectOption('title');
   await tab.waitForTimeout(40);
-  const titleOnlyPreview = await tab.locator(ids.dialog).textContent();
+  const titleOnly = await tab.locator(foot).textContent();
   await tab.locator(ids.kwTarget).selectOption('channel');
   await tab.waitForTimeout(40);
-  const channelPreview = await tab.locator(ids.dialog).textContent();
-  check(`${name}: keyword target distinguishes Title (0 matches) vs Channel (1 match: Manifold Garden Guide)`,
-    titleOnlyPreview.includes('0 matches found.') &&
-    channelPreview.includes('1 match(es): Manifold Garden Guide'));
-  await tab.locator(`${ids.dialog} button`, { hasText: 'Preview in list' }).click();
+  const channelOnly = await tab.locator(foot).textContent();
+  check(`${name}: keyword target distinguishes Title (no matches) vs Channel (1 video)`,
+    titleOnly.includes('No matches') && channelOnly.includes('1 video'));
+  check(`${name}: the keyword page lists no video titles`, !(await tab.locator(ids.dialog).textContent()).includes('Manifold Garden Guide'));
+  await tab.locator(`${ids.dialog} button`, { hasText: 'Highlight on page' }).click();
   await tab.waitForTimeout(60);
-  check(`${name}: Preview in list filters rows by selected target`,
+  check(`${name}: Highlight on page filters rows by selected target`,
     (await tab.locator(`#ll-row-2[${ids.hiddenAttr}]`).count()) === 0 &&
     (await tab.locator(`#ll-row-1[${ids.hiddenAttr}]`).count()) === 1);
   await tab.locator(`${ids.filter} [data-act="reset-filter"]`).click();
 
-  // 7. Display Settings toggles in dialog
+  // 7. On this page switches in dialog
   await tab.locator(ids.btn).click();
-  await tab.locator(ids.showFilter).uncheck();
-  await tab.locator(ids.showDur).uncheck();
+  await tab.locator(ids.showFilter).click();
+  await tab.locator(ids.showDur).click();
   await tab.waitForTimeout(60);
-  check(`${name}: Display Settings toggles hide filter bar and duration badge`,
+  check(`${name}: On this page switches hide filter bar and duration badge`,
     (await tab.locator(ids.filter).count()) === 0 &&
-    (await tab.locator(ids.dur).count()) === 0);
-  await tab.locator(ids.showFilter).check();
-  await tab.locator(ids.showDur).check();
+    (await tab.locator(ids.dur).count()) === 0 &&
+    (await tab.locator(ids.showFilter).getAttribute('aria-pressed')) === 'false');
+  await tab.locator(ids.showFilter).click();
+  await tab.locator(ids.showDur).click();
   await tab.waitForTimeout(60);
-  check(`${name}: Display Settings toggles restore filter bar and duration badge`,
+  check(`${name}: On this page switches restore filter bar and duration badge`,
     (await tab.locator(ids.filter).count()) === 1 &&
     (await tab.locator(ids.dur).count()) === 1);
 
   // 8. Bulk Unlike (watched >= 80% -> unlikes ll-row-1 via like/removelike)
-  await tab.locator(`${ids.dialog} button`, { hasText: 'Unlike watched' }).click();
-  await tab.waitForTimeout(80);
-  check(`${name}: confirmation screen appears before bulk unlike`,
-    (await tab.locator(`${ids.dialog} button`, { hasText: /Unlike 1 video/ }).count()) === 1);
-  await tab.locator(`${ids.dialog} button`, { hasText: /Unlike 1 video/ }).click();
+  await tab.locator(`${ids.dialog} [data-view="watched"]`).click();
+  await tab.locator(footBtn).click();
+  check(`${name}: first click asks for a second click before bulk unlike`,
+    (await tab.locator(foot).textContent()).includes('Click again to unlike 1 video') && unlikeCalls.length === 0);
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(450);
   check(`${name}: Bulk Unlike calls /youtubei/v1/like/removelike with SAPISIDHASH and removes row`,
     unlikeCalls.length === 1 &&
@@ -301,10 +354,10 @@ for (const [name, script, ids] of [
     });
   });
   await tab.locator(ids.btn).click();
+  await tab.locator(`${ids.dialog} [data-view="keyword"]`).click();
   await tab.locator(ids.kwInput).fill('Manifold');
-  await tab.locator(`${ids.dialog} button`, { hasText: 'Unlike matching' }).click();
-  await tab.waitForTimeout(80);
-  await tab.locator(`${ids.dialog} button`, { hasText: /Unlike 1 video/ }).click();
+  await tab.locator(footBtn).click();
+  await tab.locator(footBtn).click();
   await tab.waitForTimeout(450);
   check(`${name}: DOM fallback removes row via menu when InnerTube API fails`,
     (await tab.locator('#ll-row-2').count()) === 0);

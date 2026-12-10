@@ -169,6 +169,38 @@ const groups = [
     await clickIn('#menu-yt-collection', /^Settings$/);
     await snap('02-yt-collection-hub-light.png');
   },
+  async ({ loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-yt-collection', /^Settings$/);
+    await clickIn('#ytc-panel', /Playback Custom/);
+    await clickIn('#ytc-panel', /^Video Bookmarks/);
+    await snap('03e-yt-collection-bookmarks-dark.png');
+
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Buffer Recovery/);
+    await snap('03f-yt-collection-buffer-recovery-dark.png');
+
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Reapply Settings/);
+    await snap('05b-yt-collection-reapply-dark.png');
+  },
+  async ({ loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-yt-collection', /^Settings$/);
+    await clickIn('#ytc-panel', /^Playlist Tools/);
+    await snap('08b-yt-collection-playlist-tools-dark.png');
+
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Quiet Page/);
+    await snap('08c-yt-collection-quiet-dark.png');
+  },
+  async ({ page, loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-yt-collection', /^Reapply Settings Now$/);
+    await page.waitForTimeout(250);
+    await snap('05c-yt-reapply-now-card-dark.png');
+  },
 
   // 2. Video Filter Player Popover (Collection)
   async ({ page, loadPreview, snap }) => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      2.0
+// @version      3.0
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -64,7 +64,7 @@
       def: true,
       title: 'YouTube Music: Prefer Song',
       short: 'Prefer Song',
-      desc: 'Keeps playback on the song version. The mode is read from the toggle attributes and pressed back on every track, after two seconds so the switch cannot land on a different one.',
+      desc: 'Keeps playback on the song, not the music video.',
       rows: [{ key: 'hideToggle', label: 'Hide Song/Video toggle', type: 'toggle', def: true }],
     },
     {
@@ -72,7 +72,7 @@
       def: true,
       title: 'YouTube Music: Quiet Page',
       short: 'Quiet Page',
-      desc: 'Hides the Premium promos and the shelves titled Shorts. The shelf title is what gets matched, so a new Shorts row is caught wherever it appears.',
+      desc: 'Hides Premium promos and Shorts shelves.',
       rows: [
         { key: 'promos', label: 'Hide promo banners', type: 'toggle', def: true },
         { key: 'shorts', label: 'Hide Shorts shelves', type: 'toggle', def: true },
@@ -83,7 +83,7 @@
       def: true,
       title: 'YouTube Music: Dismiss Paused Prompt',
       short: 'Dismiss Paused Prompt',
-      desc: 'Answers Yes to the "Video paused. Continue watching?" and "Are you still listening?" prompts, on every page, so playback carries on. Other dialogs are left alone.',
+      desc: 'Answers "Are you still listening?" for you, so the music keeps playing.',
       rows: [],
     },
     {
@@ -91,10 +91,10 @@
       def: false,
       title: 'YouTube Music: Skip by Keyword',
       short: 'Skip by Keyword',
-      desc: "Presses Next when the playing track's title contains a word from your list. Whole words only, so live does not catch Alive. After five skips in a row it waits for a track that does not match.",
+      desc: 'Skips tracks whose title has a word from your list. Whole words only, so "live" does not match "Alive".',
       rows: [
-        { key: 'skipWords', label: 'Keywords, one per line', type: 'words', def: [] },
         { key: 'skipArtist', label: 'Match artist too', type: 'toggle', def: false },
+        { key: 'skipWords', label: 'Keywords, one per line', type: 'words', def: [] },
       ],
     },
   ];
@@ -162,8 +162,9 @@
 #ytmc-panel hr{margin:14px 20px 16px;border:0;border-top:1px solid rgba(128,128,128,.35)}
 #ytmc-panel .ytmc-section{display:block;margin:0;padding:8px 20px 2px;font-size:12px;font-weight:500;color:var(--ytmusic-text-secondary,#aaa)}
 #ytmc-panel button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 20px;border:0;background:none;color:inherit;font:inherit;font-size:14px;line-height:1.4;text-align:left;cursor:pointer}
-#ytmc-panel button:hover{background:rgba(128,128,128,.16)}
-#ytmc-panel button:active{background:rgba(128,128,128,.24)}
+#ytmc-panel button:hover{background:rgba(128,128,128,.26)}
+#ytmc-panel>button:hover:not(:disabled){box-shadow:inset 3px 0 0 #3ea6ff}
+#ytmc-panel button:active{background:rgba(128,128,128,.38)}
 #ytmc-panel button:disabled{opacity:.45;cursor:not-allowed}
 #ytmc-panel button:disabled:hover{background:none}
 #ytmc-panel button:focus-visible{outline:2px solid #065fd4;outline-offset:-2px}
@@ -173,36 +174,37 @@ html[dark] #ytmc-panel button:focus-visible{outline-color:#3ea6ff}
 #ytmc-panel textarea{display:block;width:calc(100% - 40px);height:140px;margin:0 20px 10px;padding:8px 10px;border:1px solid rgba(128,128,128,.45);border-radius:8px;background:rgba(128,128,128,.12);color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
 #ytmc-panel textarea:focus-visible{outline:2px solid #065fd4;outline-offset:-2px}
 html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
-#ytmc-panel .ytmc-status{min-height:1.4em;margin:0;padding:8px 20px 12px;font-size:12px;line-height:1.4;color:var(--ytmusic-text-secondary,#aaa)}
+#ytmc-panel .ytmc-status{min-height:calc(1.4em + 20px);margin:0;padding:8px 20px 12px;font-size:12px;line-height:1.4;color:var(--ytmusic-text-secondary,#aaa)}
 #ytmc-panel .ytmc-info{display:flex;gap:10px;align-items:baseline;padding:6px 20px;font-size:13px;line-height:1.4}
 #ytmc-panel .ytmc-label{display:block;padding:0 20px 6px;font-size:12px;line-height:1.4;color:var(--ytmusic-text-secondary,#aaa)}
 #ytmc-panel .ytmc-switch{position:relative;flex:0 0 34px;width:34px;height:20px;margin-left:auto;border-radius:10px;background:rgba(128,128,128,.45);transition:background .15s}
 #ytmc-panel .ytmc-switch::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
 #ytmc-panel button[aria-pressed="true"] .ytmc-switch{background:#ff0000}
 #ytmc-panel button[aria-pressed="true"] .ytmc-switch::after{transform:translateX(14px)}
-#ytmc-panel .ytmc-bk-card{margin:10px 16px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column;gap:10px}
+#ytmc-panel .ytmc-bk-card{margin:10px 16px;padding:12px 14px;border-radius:12px;background:rgba(128,128,128,.1);border:1px solid rgba(128,128,128,.24);display:flex;flex-direction:column;gap:10px}
 #ytmc-panel .ytmc-bk-title{margin:0;font-size:13.5px;font-weight:600}
 #ytmc-panel .ytmc-bk-warn{margin:10px 16px 2px;padding:10px 12px;border-radius:8px;border-left:3px solid #f9ab00;background:rgba(249,171,0,.14);font-size:12.5px;line-height:1.45}
 #ytmc-panel .ytmc-bk-field{display:flex;flex-direction:column;gap:4px}
-#ytmc-panel .ytmc-bk-field label{font-size:12px;color:var(--ytmusic-text-secondary,#aaa)}
-#ytmc-panel .ytmc-bk-select{width:100%;min-height:36px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:#121212;color:inherit;font:inherit;font-size:13px;cursor:pointer}
-#ytmc-panel .ytmc-bk-select:focus-visible{outline:2px solid #3ea6ff;outline-offset:-1px}
+#ytmc-panel .ytmc-bk-field>span{font-size:12px;color:var(--ytmusic-text-secondary,#aaa)}
 #ytmc-panel .ytmc-bk-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #ytmc-panel .ytmc-bk-link{width:auto;min-height:28px;padding:0 8px;border-radius:6px;font-size:12px;color:#3ea6ff}
 #ytmc-panel button[hidden]{display:none}
 #ytmc-panel .ytmc-bk-list{display:flex;flex-direction:column;gap:4px}
-#ytmc-panel .ytmc-bk-item{border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.22)}
+#ytmc-panel .ytmc-bk-item:hover{border-color:#3ea6ff}
+#ytmc-panel .ytmc-bk-item{border-radius:8px;border:1px solid rgba(128,128,128,.24);background:var(--ytmusic-background,#030303)}
 #ytmc-panel .ytmc-bk-irow{display:flex;align-items:center;gap:8px;padding:6px 10px}
 #ytmc-panel .ytmc-bk-ilabel{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 #ytmc-panel input[type="checkbox"].ytmc-bk-cb{display:inline-block;flex:0 0 auto;width:16px;height:16px;min-height:16px;margin:0;padding:0;accent-color:#3ea6ff;cursor:pointer}
 #ytmc-panel .ytmc-bk-cnt{margin-left:auto;font-size:12px;color:var(--ytmusic-text-secondary,#aaa);font-variant-numeric:tabular-nums}
-#ytmc-panel .ytmc-bk-exp{width:28px;min-height:28px;padding:0;justify-content:center;border-radius:6px;font-size:13px;color:var(--ytmusic-text-secondary,#aaa)}
-#ytmc-panel .ytmc-bk-det{padding:6px 12px 8px 34px;border-top:1px solid rgba(255,255,255,.1);font-size:12px;line-height:1.45;color:var(--ytmusic-text-secondary,#aaa);word-break:break-word}
+#ytmc-panel .ytmc-bk-exp{width:28px;min-height:28px;padding:0;justify-content:center;border-radius:6px;font-size:18px;color:var(--ytmusic-text-secondary,#aaa);transition:transform .15s}
+#ytmc-panel .ytmc-bk-exp[aria-expanded="true"]{transform:rotate(90deg)}
+#ytmc-panel .ytmc-bk-det{padding:6px 12px 8px 34px;border-top:1px solid rgba(128,128,128,.18);font-size:12px;line-height:1.45;color:var(--ytmusic-text-secondary,#aaa);word-break:break-word}
 #ytmc-panel .ytmc-bk-det[hidden]{display:none}
 #ytmc-panel .ytmc-bk-actions{display:flex;gap:8px}
-#ytmc-panel .ytmc-bk-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:20px;justify-content:center;font-size:13px;font-weight:500;background:rgba(255,255,255,.12)}
+#ytmc-panel .ytmc-bk-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:20px;justify-content:center;font-size:13px;font-weight:500;background:rgba(128,128,128,.24)}
 #ytmc-panel .ytmc-bk-btn.is-primary{background:#3ea6ff;color:#0f0f0f}
-#ytmc-panel .ytmc-bk-btn.is-primary:hover:not(:disabled){filter:brightness(1.06)}
+#ytmc-panel .ytmc-bk-btn:hover:not(:disabled,.is-primary){background:rgba(128,128,128,.42)}
+#ytmc-panel .ytmc-bk-btn.is-primary:hover:not(:disabled){filter:brightness(1.15)}
 #ytmc-panel .ytmc-bk-src{display:flex;align-items:center;gap:8px}
 #ytmc-panel .ytmc-bk-file-name{flex:1 1 auto;min-width:0;font-size:12px;color:var(--ytmusic-text-secondary,#aaa);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytmc-panel .ytmc-bk-ta{width:100%;height:110px;margin:0;padding:8px 10px;box-sizing:border-box}
@@ -215,7 +217,33 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 #ytmc-panel .ytmc-bk-fallback[hidden]{display:none}
 #ytmc-panel .ytmc-bk-fallback label{font-size:12px;color:var(--ytmusic-text-secondary,#aaa)}
 #ytmc-panel .ytmc-bk-fallback textarea{width:100%;height:92px;margin:0;padding:8px 10px;box-sizing:border-box}
-@media (prefers-reduced-motion:reduce){#ytmc-panel .ytmc-switch,#ytmc-panel .ytmc-switch::after{transition:none}}
+#ytmc-panel .ytmc-reset-armed{color:#e05a52;font-weight:500}
+#ytmc-panel .ytmc-reset{color:var(--ytmusic-text-secondary,#aaa)}
+#ytmc-panel .ytmc-reset svg{width:18px;height:18px;flex:0 0 auto;fill:none!important;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytmc-panel .ytmc-reset.ytmc-reset-armed{color:#e05a52;font-weight:600}
+#ytmc-panel input[type="checkbox"]:focus-visible{outline:2px solid #3ea6ff;outline-offset:2px}
+#ytmc-panel .ytmc-seg{display:flex;gap:2px;padding:2px;border-radius:10px;background:rgba(128,128,128,.16)}
+#ytmc-panel .ytmc-seg button{flex:1 1 0;width:auto;min-height:32px;padding:0 11px;border-radius:8px;justify-content:center;font-size:13px;white-space:nowrap;color:var(--ytmusic-text-secondary,#aaa)}
+#ytmc-panel .ytmc-seg button[aria-checked="true"]{background:rgba(128,128,128,.38);color:var(--ytmusic-text-primary,#fff);font-weight:500}
+#ytmc-panel .ytmc-seg button:focus-visible{outline-offset:2px}
+#ytmc-panel .ytmc-whead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 12px 0 20px;font-size:14px}
+#ytmc-panel .ytmc-wbulk{width:auto;min-height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:#3ea6ff}
+#ytmc-panel .ytmc-wbody{display:flex;flex-direction:column;gap:8px;height:230px;padding:0 20px}
+#ytmc-panel .ytmc-wbody .ytmc-label{padding:0}
+#ytmc-panel .ytmc-wbody textarea{flex:1 1 auto;width:100%;height:auto;margin:0;resize:none}
+#ytmc-panel .ytmc-wadd{display:flex;gap:8px}
+#ytmc-panel .ytmc-wadd input{flex:1 1 auto;min-width:0;min-height:40px;padding:0 12px;border:1px solid rgba(128,128,128,.45);border-radius:8px;background:rgba(128,128,128,.12);color:inherit;font:inherit;font-size:14px}
+#ytmc-panel .ytmc-wadd input:focus-visible{outline:2px solid #065fd4;outline-offset:-2px}
+html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
+#ytmc-panel .ytmc-wbtn{flex:0 0 auto;width:auto;min-height:40px;padding:0 18px;border-radius:20px;justify-content:center;font-size:13px;font-weight:500;background:rgba(128,128,128,.24)}
+#ytmc-panel .ytmc-wbtn:hover{background:rgba(128,128,128,.42)}
+#ytmc-panel .ytmc-chips{flex:1 1 auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;min-height:0;margin:0;padding:8px;overflow-y:auto;list-style:none;border:1px solid rgba(128,128,128,.35);border-radius:8px}
+#ytmc-panel .ytmc-chip{display:flex;align-items:center;max-width:100%;padding-left:12px;border-radius:16px;background:rgba(128,128,128,.24);font-size:13px;line-height:1.3}
+#ytmc-panel .ytmc-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ytmc-panel .ytmc-chip button{flex:0 0 32px;width:32px;min-height:32px;padding:0;justify-content:center;border-radius:50%;font-size:16px;line-height:1}
+#ytmc-panel .ytmc-wstatus{flex:0 0 auto;height:1.4em;min-height:0;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ytmc-panel .ytmc-wempty{padding:4px;font-size:13px;color:var(--ytmusic-text-secondary,#aaa)}
+@media (prefers-reduced-motion:reduce){#ytmc-panel .ytmc-switch,#ytmc-panel .ytmc-switch::after,#ytmc-panel .ytmc-bk-exp{transition:none}}
 `;
 
   let panelState = null;
@@ -284,7 +312,11 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       }
       // Unsaved keywords get the same one keystroke of protection
       const words = document.getElementById('ytmc-words');
-      if (words && document.activeElement === words && !sameWords(words)) {
+      const typed = document.getElementById('ytmc-word');
+      if (
+        (words && document.activeElement === words && !sameWords(words)) ||
+        (typed && document.activeElement === typed && typed.value.trim())
+      ) {
         document.querySelector('#ytmc-panel .ytmc-close')?.focus();
         return;
       }
@@ -303,7 +335,9 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytmc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+    const items = [...panel.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')]
+      // Unchecked radios are not Tab stops
+      .filter((el) => el.tabIndex >= 0);
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -324,32 +358,220 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     return JSON.stringify(parseWords(box.value)) === JSON.stringify(read(row));
   }
 
+  function segmentedControl(id, options, value, onChange) {
+    const group = document.createElement('div');
+    group.id = id;
+    group.className = 'ytmc-seg';
+    group.setAttribute('role', 'radiogroup');
+    let current = Math.max(0, options.findIndex(([v]) => v === value));
+    const radios = options.map(([, text], i) => {
+      const radio = document.createElement('button');
+      radio.type = 'button';
+      radio.setAttribute('role', 'radio');
+      radio.textContent = text;
+      radio.addEventListener('click', () => pick(i));
+      return radio;
+    });
+    const mark = () => {
+      radios.forEach((radio, i) => {
+        radio.setAttribute('aria-checked', String(i === current));
+        radio.tabIndex = i === current ? 0 : -1;
+      });
+    };
+    const pick = (i) => {
+      if (i === current) return;
+      current = i;
+      mark();
+      onChange(options[i][0]);
+    };
+    group.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = (current + step + radios.length) % radios.length;
+      radios[next].focus();
+      pick(next);
+    });
+    mark();
+    group.append(...radios);
+    return group;
+  }
+
+  // Chips for quick edits, one text box for pasting a whole list. Both fill the same fixed height
   function wordsEditor(row) {
     const wrap = document.createDocumentFragment();
-    const label = document.createElement('label');
-    label.className = 'ytmc-label';
-    label.setAttribute('for', 'ytmc-words');
-    label.textContent = row.label;
-    const box = document.createElement('textarea');
-    box.id = 'ytmc-words';
-    box.dataset.key = row.key;
-    box.spellcheck = false;
-    box.placeholder = 'live\nremix\nsped up';
-    box.value = read(row).join('\n');
-    const save = document.createElement('button');
-    save.type = 'button';
-    save.textContent = 'Save keywords';
+    const head = document.createElement('div');
+    head.className = 'ytmc-whead';
+    const title = document.createElement('span');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'ytmc-wbulk';
+    head.append(title, toggle);
+    const body = document.createElement('div');
+    body.className = 'ytmc-wbody';
     const status = document.createElement('p');
-    status.className = 'ytmc-status';
+    status.className = 'ytmc-status ytmc-wstatus';
     status.setAttribute('role', 'status');
-    save.addEventListener('click', () => {
-      const list = parseWords(box.value);
+    let bulk = false;
+    let discardArmed = false;
+
+    const countTitle = () => {
+      title.textContent = `Keywords (${read(row).length})`;
+    };
+    const save = (list) => {
       put(row.key, list);
-      box.value = list.join('\n');
-      status.textContent = `Saved ${list.length} keyword${list.length === 1 ? '' : 's'}.`;
+      countTitle();
       notifyChange();
+    };
+    const fieldLabel = (id, text) => {
+      const label = document.createElement('label');
+      label.className = 'ytmc-label';
+      label.setAttribute('for', id);
+      label.textContent = text;
+      return label;
+    };
+    const action = (text, onClick) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ytmc-wbtn';
+      button.textContent = text;
+      button.addEventListener('click', onClick);
+      return button;
+    };
+
+    function drawChips() {
+      const input = document.createElement('input');
+      input.id = 'ytmc-word';
+      input.type = 'text';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      const list = document.createElement('ul');
+      list.className = 'ytmc-chips';
+      list.setAttribute('aria-label', 'Keywords');
+
+      const drawList = () => {
+        const words = read(row);
+        list.textContent = '';
+        if (!words.length) {
+          const empty = document.createElement('li');
+          empty.className = 'ytmc-wempty';
+          empty.textContent = 'No keywords yet.';
+          list.append(empty);
+        }
+        words.forEach((word, i) => {
+          const chip = document.createElement('li');
+          chip.className = 'ytmc-chip';
+          const text = document.createElement('span');
+          text.textContent = word;
+          text.title = word;
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.setAttribute('aria-label', `Remove ${word}`);
+          remove.textContent = '\u00d7';
+          remove.addEventListener('click', () => {
+            save(read(row).filter((w) => w !== word));
+            status.textContent = `Removed: "${word}"`;
+            drawList();
+            // Keeps a keyboard user in the list instead of back at the top of the panel
+            const left = list.querySelectorAll('button');
+            (left[Math.min(i, left.length - 1)] || input).focus();
+          });
+          chip.append(text, remove);
+          list.append(chip);
+        });
+      };
+
+      const add = () => {
+        const words = read(row);
+        const have = new Set(words.map((w) => w.toLowerCase()));
+        const typed = parseWords(input.value);
+        const fresh = typed.filter((w) => !have.has(w.toLowerCase()));
+        input.focus();
+        if (!typed.length) {
+          status.textContent = 'Type a keyword first.';
+          return;
+        }
+        if (!fresh.length) {
+          status.textContent = typed.length === 1 ? `Already in the list: "${typed[0]}"` : 'Those keywords are already in the list.';
+          input.select();
+          return;
+        }
+        const next = cleanWords([...words, ...fresh]);
+        const added = next.length - words.length;
+        if (added < fresh.length) {
+          // Nothing is dropped silently: what did not fit stays in the box
+          input.value = fresh.slice(added).join(', ');
+          status.textContent = `Added ${added}. The list is full (${MAX_WORDS} keywords).`;
+        } else {
+          input.value = '';
+          status.textContent = added === 1 ? `Added: "${fresh[0]}"` : `Added ${added} keywords.`;
+        }
+        if (!added) return;
+        save(next);
+        drawList();
+        list.scrollTop = list.scrollHeight;
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        add();
+      });
+      const line = document.createElement('div');
+      line.className = 'ytmc-wadd';
+      line.append(input, action('Add', add));
+      drawList();
+      body.replaceChildren(fieldLabel(input.id, 'Add a keyword'), line, status, list);
+    }
+
+    function drawBulk() {
+      const box = document.createElement('textarea');
+      box.id = 'ytmc-words';
+      box.dataset.key = row.key;
+      box.spellcheck = false;
+      box.placeholder = 'live\nremix\nsped up';
+      box.value = read(row).join('\n');
+      box.addEventListener('input', () => {
+        discardArmed = false;
+      });
+      const saveButton = action('Save keywords', () => {
+        const list = parseWords(box.value);
+        save(list);
+        box.value = list.join('\n');
+        discardArmed = false;
+        status.textContent = `Saved ${list.length} keyword${list.length === 1 ? '' : 's'}.`;
+      });
+      body.replaceChildren(fieldLabel(box.id, row.label), box, status, saveButton);
+    }
+
+    const draw = () => {
+      toggle.textContent = bulk ? 'Back to list' : 'Bulk edit';
+      if (bulk) drawBulk();
+      else drawChips();
+    };
+    toggle.addEventListener('click', () => {
+      const box = document.getElementById('ytmc-words');
+      if (bulk && !discardArmed && !sameWords(box)) {
+        discardArmed = true;
+        status.textContent = 'Not saved. Press again to discard.';
+        return;
+      }
+      // Text typed but not added yet moves into the bulk box
+      const pending = bulk ? '' : document.getElementById('ytmc-word').value.trim();
+      bulk = !bulk;
+      discardArmed = false;
+      status.textContent = '';
+      draw();
+      if (pending) {
+        const next = document.getElementById('ytmc-words');
+        next.value = [next.value, pending].filter(Boolean).join('\n');
+      }
     });
-    wrap.append(label, box, save, status);
+
+    countTitle();
+    draw();
+    wrap.append(head, body);
     return wrap;
   }
 
@@ -410,6 +632,28 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     return bar;
   }
 
+  // Reset rows: grey label with a reset icon, red and bold while waiting for the second click
+  function resetButton(text, armed) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of ['M3 12a9 9 0 1 0 3-6.7', 'M3 4v5h5']) {
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(svg, document.createElement('span'));
+    setResetButton(button, text, armed);
+    return button;
+  }
+  function setResetButton(button, text, armed) {
+    button.className = armed ? 'ytmc-reset ytmc-reset-armed' : 'ytmc-reset';
+    button.lastChild.textContent = text;
+  }
+
   function backToHub() {
     resetArmed = false;
     panelState.view = 'hub';
@@ -467,7 +711,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 
   function renderFeature(panel, feature) {
     panel.textContent = '';
-    const bar = panelHeader(feature.title, backToHub);
+    const bar = panelHeader(feature.short, backToHub, 'YouTube Music');
     const desc = document.createElement('p');
     desc.className = 'ytmc-desc';
     desc.textContent = feature.desc;
@@ -497,13 +741,12 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       panel.append(button);
     }
 
-    const reset = document.createElement('button');
-    reset.type = 'button';
-    reset.textContent = resetArmed === feature.id ? 'Press again to reset this feature' : 'Reset this feature';
+    const armed = resetArmed === feature.id;
+    const reset = resetButton(armed ? `Press again to reset ${feature.short}` : `Reset ${feature.short}`, armed);
     reset.addEventListener('click', () => {
       if (resetArmed !== feature.id) {
         resetArmed = feature.id;
-        reset.textContent = 'Press again to reset this feature';
+        setResetButton(reset, `Press again to reset ${feature.short}`, true);
         return;
       }
       resetArmed = false;
@@ -529,7 +772,14 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
     desc.textContent = 'Every feature in one place. Open one to change its settings.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'YouTube Music: Custom Collection');
+    const heading = (text) => {
+      const el = document.createElement('p');
+      el.className = 'ytmc-section';
+      el.textContent = text;
+      panel.append(el);
+    };
 
+    heading('Features');
     const rows = [];
     // Alphabetical by the label shown here, so a new feature lands in place on its own
     const ordered = [...FEATURES].sort((a, b) => a.short.localeCompare(b.short, 'en', { sensitivity: 'base' }));
@@ -545,9 +795,10 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       panel.append(button);
     }
 
+    heading('Tools');
     for (const [label, value, view] of [
-      ['Backup', 'JSON', 'backup'],
       ['Diagnostics', version(), 'diagnostics'],
+      ['Backup', 'JSON', 'backup'],
     ]) {
       const button = settingRow(label, value, () => {
         resetArmed = false;
@@ -558,13 +809,11 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       panel.append(button);
     }
 
-    const reset = document.createElement('button');
-    reset.type = 'button';
-    reset.textContent = resetArmed === true ? 'Press again to delete every setting' : 'Reset all settings';
+    const reset = resetButton(resetArmed === true ? 'Press again to delete every setting' : 'Reset all settings', resetArmed === true);
     reset.addEventListener('click', () => {
       if (resetArmed !== true) {
         resetArmed = true;
-        reset.textContent = 'Press again to delete every setting';
+        setResetButton(reset, 'Press again to delete every setting', true);
         return;
       }
       resetArmed = false;
@@ -576,7 +825,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
         const value = button.querySelector('.ytmc-value');
         if (value) value.textContent = isOn(feature) ? featureSummary(feature) : 'Off';
       }
-      reset.textContent = 'Reset all settings';
+      setResetButton(reset, 'Reset all settings', false);
       notifyChange();
       drawMenu();
     });
@@ -600,10 +849,10 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
   function renderDiagnostics(panel) {
     panel.textContent = '';
 
-    const bar = panelHeader('Diagnostics', backToHub);
+    const bar = panelHeader('Diagnostics', backToHub, 'YouTube Music');
     const desc = document.createElement('p');
     desc.className = 'ytmc-desc';
-    desc.textContent = 'What this copy of the script sees right now. Handy when a feature stays quiet on a page.';
+    desc.textContent = 'What the script sees on this page. Useful when a feature does not seem to work.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'Diagnostics');
 
@@ -852,12 +1101,11 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       exp.className = 'ytmc-bk-exp';
       exp.setAttribute('aria-expanded', 'false');
       exp.setAttribute('aria-label', `Details for ${g.label}`);
-      exp.textContent = '\u25b8';
+      exp.textContent = '\u203a';
       exp.addEventListener('click', () => {
         const open = det.hidden;
         det.hidden = !open;
         exp.setAttribute('aria-expanded', String(open));
-        exp.textContent = open ? '\u25be' : '\u25b8';
       });
       irow.append(label, exp);
       item.append(irow, det);
@@ -881,19 +1129,16 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 
       const fmtField = document.createElement('div');
       fmtField.className = 'ytmc-bk-field';
-      const fmtLab = document.createElement('label');
-      fmtLab.htmlFor = 'ytmc-export-format';
+      const fmtLab = document.createElement('span');
+      fmtLab.id = 'ytmc-export-format-label';
       fmtLab.textContent = 'Format';
-      const fmtSel = document.createElement('select');
-      fmtSel.id = 'ytmc-export-format';
-      fmtSel.className = 'ytmc-bk-select';
-      for (const [val, text] of [['json', 'JSON (Formatted)'], ['compact', 'JSON (Compact)'], ['txt', 'Plain text summary (.txt)']]) {
-        const o = document.createElement('option');
-        o.value = val;
-        o.textContent = text;
-        fmtSel.append(o);
-      }
-      fmtField.append(fmtLab, fmtSel);
+      let format = 'json';
+      const fmtSeg = segmentedControl('ytmc-export-format', [['json', 'JSON'], ['compact', 'Compact'], ['txt', 'TXT']], format, (v) => {
+        format = v;
+        syncExport();
+      });
+      fmtSeg.setAttribute('aria-labelledby', fmtLab.id);
+      fmtField.append(fmtLab, fmtSeg);
 
       const head = document.createElement('div');
       head.className = 'ytmc-bk-head';
@@ -945,7 +1190,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
         const empty = selected.size === 0;
         copyBtn.disabled = empty;
         dlBtn.disabled = empty;
-        dlBtn.textContent = fmtSel.value === 'txt' ? 'Download .txt' : 'Download .json';
+        dlBtn.textContent = format === 'txt' ? 'Download .txt' : 'Download .json';
         hideFallback();
       };
 
@@ -957,12 +1202,11 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
         for (const cb of listEl.querySelectorAll('input[type="checkbox"]')) cb.checked = checkAll;
         syncExport();
       });
-      fmtSel.addEventListener('change', syncExport);
 
       let copyTimer = 0;
       copyBtn.addEventListener('click', async () => {
         clearTimeout(copyTimer);
-        const payload = exportSelected(selected, fmtSel.value);
+        const payload = exportSelected(selected, format);
         try {
           await navigator.clipboard.writeText(payload);
           hideFallback();
@@ -981,8 +1225,8 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       let dlTimer = 0;
       dlBtn.addEventListener('click', () => {
         clearTimeout(dlTimer);
-        const ext = fmtSel.value === 'txt' ? 'txt' : 'json';
-        const content = exportSelected(selected, fmtSel.value);
+        const ext = format === 'txt' ? 'txt' : 'json';
+        const content = exportSelected(selected, format);
         const stamp = new Date().toISOString().slice(0, 10);
         const blob = new Blob([content], { type: ext === 'txt' ? 'text/plain' : 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -1000,7 +1244,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       card.append(fmtField, head, listEl, actions, fbWrap);
       panel.append(card, status);
       syncExport();
-      fmtSel.focus();
+      panel.focus({ preventScroll: true });
       return;
     }
 
@@ -1205,10 +1449,10 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
       return;
     }
 
-    const bar = panelHeader('Backup', backToHub);
+    const bar = panelHeader('Backup', backToHub, 'YouTube Music');
     const desc = document.createElement('p');
     desc.className = 'ytmc-desc';
-    desc.textContent = 'Export selected modules or preview and import a backup file or JSON text.';
+    desc.textContent = 'Save your settings to a file, or restore them from one.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'Backup');
 
