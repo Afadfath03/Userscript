@@ -1603,12 +1603,18 @@
           ['03b-yt-collection-video-audio-dark.png', 'Collection -> Playback Custom -> Video & Audio'],
           ['03c-yt-collection-autoplay-dark.png', 'Collection -> Playback Custom -> Autoplay'],
           ['03d-yt-collection-custom-grid-dark.png', 'Collection -> General Custom -> Custom Grid'],
+          ['03e-yt-collection-bookmarks-dark.png', 'Collection -> Playback Custom -> Video Bookmarks'],
+          ['03f-yt-collection-buffer-recovery-dark.png', 'Collection -> Playback Custom -> Buffer Recovery'],
           ['04-yt-collection-backup-dark.png', 'Collection -> Backup -> Export'],
           ['04b-yt-collection-backup-import-dark.png', 'Collection -> Backup -> Import Preview'],
           ['05-yt-collection-diagnostics-dark.png', 'Collection -> Diagnostics'],
+          ['05b-yt-collection-reapply-dark.png', 'Collection -> Reapply Settings'],
+          ['05c-yt-reapply-now-card-dark.png', 'Reapply Settings Now (floating card)'],
           ['06-yt-collection-shorts-layout-dark.png', 'Collection -> Shorts Custom -> Layout'],
           ['07-yt-collection-shorts-bar-dark.png', 'Collection -> Shorts Custom -> Player Bar & Overlay'],
           ['08-yt-collection-video-filter-dark.png', 'Collection -> Video Filter'],
+          ['08b-yt-collection-playlist-tools-dark.png', 'Collection -> Playlist Tools'],
+          ['08c-yt-collection-quiet-dark.png', 'Collection -> Quiet Page'],
           ['09-yt-video-filter-popover-dark.png', 'Video Filter Player Popover (Live Preview)'],
           ['10-yt-playlist-wl-dialog-dark.png', 'In-Page Dialog: Watch Later Tools (WL)'],
           ['11-yt-playlist-normal-dialog-dark.png', 'In-Page Dialog: Normal Playlist Tools'],
@@ -1859,7 +1865,7 @@
         label: 'Watch Later',
         listParam: 'WL',
         btnText: 'Open Watch Later Tools',
-        menuPattern: /^Playlist Tools\.\.\.$/,
+        menuPattern: /^Watch Later Tools$/,
         shot: '16-yt-playlist-wl-dialog-dark.png',
         items: [
           { title: 'Building Fast Browser Extensions', channel: 'Dev Channel', sec: 1420, watched: 92, avail: true, shorts: false },
@@ -1874,7 +1880,7 @@
         label: 'Normal Playlist',
         listParam: 'PLpreview123',
         btnText: 'Open Playlist Tools (Normal)',
-        menuPattern: /^Playlist Tools\.\.\.$/,
+        menuPattern: /^Playlist Tools$/,
         shot: '17-yt-playlist-normal-dialog-dark.png',
         items: [
           { title: 'Ambient Coding Mix Vol. 1', channel: 'Focus Beats', sec: 3600, watched: 85, avail: true, shorts: false },
@@ -1888,7 +1894,7 @@
         label: 'Liked Videos',
         listParam: 'LL',
         btnText: 'Open Liked Videos Tools',
-        menuPattern: /^Liked Videos Tools\.\.\.$/,
+        menuPattern: /^Liked Videos Tools$/,
         shot: '18-yt-playlist-liked-dialog-dark.png',
         items: [
           { title: 'Mechanical Keyboard Sound Test', channel: 'Switch Studio', sec: 615, watched: 100, avail: true, shorts: false },
@@ -2196,16 +2202,27 @@
         status.textContent = `Opened interactive ${meta.label} Tools dialog.`;
         return;
       }
+      // The script closes its dialog once the page stops being a playlist, so the playlist URL
+      // stays until the dialog closes, then the preview URL comes back.
       const prevUrl = location.pathname + location.search + location.hash;
-      try {
-        history.replaceState(null, '', `/playlist?list=${meta.listParam}`);
-        document.dispatchEvent(new Event('yt-navigate-finish'));
-        runScriptMenu('yt-collection', meta.menuPattern);
-        status.textContent = `Opened live ${meta.label} Tools dialog (/playlist?list=${meta.listParam}).`;
-      } finally {
+      history.replaceState(null, '', `/playlist?list=${meta.listParam}`);
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+      if (!runScriptMenu('yt-collection', meta.menuPattern) || !document.querySelector(PL_BACKDROPS)) {
         history.replaceState(null, '', prevUrl);
+        document.dispatchEvent(new Event('yt-navigate-finish'));
+        status.textContent = `${meta.label} Tools is off in Settings.`;
+        return;
       }
+      status.textContent = `Opened live ${meta.label} Tools dialog (/playlist?list=${meta.listParam}).`;
+      const watch = new MutationObserver(() => {
+        if (document.querySelector(PL_BACKDROPS)) return;
+        watch.disconnect();
+        history.replaceState(null, '', prevUrl);
+        document.dispatchEvent(new Event('yt-navigate-finish'));
+      });
+      watch.observe(document.body, { childList: true });
     });
+    const PL_BACKDROPS = '#ytc-pt-backdrop, #ytc-lt-backdrop';
 
     renderPlaylistStage();
 

@@ -125,6 +125,9 @@ async function runSuite(label, script, prefix, ids) {
       afterPlayClick.text.includes('2:05') &&
       afterPlayClick.text.includes('1080p') &&
       afterPlayClick.text.includes('1.25x'));
+    check(`${label}: the status line reads At 2:05 in plain words (no reason code, no quality code) at 12px`,
+      /At 2:05 \u00b7 1080p \u00b7 1\.25x/.test(afterPlayClick.text) && !afterPlayClick.text.includes('manual') && !afterPlayClick.text.includes('hd1080') &&
+      (await page.evaluate((floatId) => getComputedStyle(document.querySelector(`#${floatId} .ytc-bf-meta`)).fontSize, ids.float)) === '12px');
 
     check(`${label}: player button mounts right before Video Filter or settings button`,
       await page.evaluate((id) => {
@@ -180,34 +183,34 @@ async function runSuite(label, script, prefix, ids) {
     await page.waitForTimeout(60);
     const subText = await page.locator(`#${ids.panel}`).textContent();
     check(`${label}: Buffer Recovery defaults to Auto Off, Stall 5s, Button On`,
-      subText.includes('5s') && subText.includes('Refresh video stream now'));
+      subText.includes('5s') && subText.includes('Reload Buffer'));
 
-    await page.getByRole('button', { name: /^Stall timeout/ }).click();
-    await page.waitForTimeout(60);
-    const opts = await page.locator(`#${ids.panel} button`).evaluateAll((els) =>
-      els.map((e) => e.textContent.trim().match(/^\d+s|\d+s$/)?.[0]).filter(Boolean));
+    const reloadNote = await page.locator('#ytc-buf-reload-note').textContent().catch(() => '');
+    if (prefix === 'ytc') {
+      check(`${label}: reload row says where the video restarts`, /^Restarts at \d+:\d\d\.$/.test(reloadNote), reloadNote);
+    }
+
+    const opts = await page.getByLabel('Stall timeout').locator('option').allTextContents();
     check(`${label}: Stall timeout options are 3s, 5s, 8s, 10s, 15s, 20s`,
       JSON.stringify(opts) === JSON.stringify(['3s', '5s', '8s', '10s', '15s', '20s']));
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await page.waitForTimeout(60);
 
-    await page.getByRole('button', { name: /Show refresh button on player/ }).click();
+    await page.getByRole('button', { name: /Show reload button on player/ }).click();
     await page.waitForTimeout(60);
     check(`${label}: toggling bufferButton off removes player control bar button`,
       (await page.locator(`#${ids.btn}`).count()) === 0);
 
-    await page.getByRole('button', { name: /Refresh video stream now/ }).click();
+    await page.getByRole('button', { name: /Reload Buffer/ }).click();
     await page.waitForTimeout(80);
     const actionCalls = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'seekTo'));
-    check(`${label}: panel action Refresh video stream now triggers soft seekTo`,
+    check(`${label}: panel action Reload Buffer triggers soft seekTo`,
       actionCalls.length === 1 && actionCalls[0].arg.t === 125.75);
 
-    // Menu command Refresh Buffer sits right before Reapply Settings and triggers recovery
+    // Menu command Reload Buffer sits right before Reapply Settings and triggers recovery
     const menuCheck = await page.evaluate(() => {
       window.__nowOffset += 10000;
       window.__calls = [];
       const names = window.__menu.map((m) => m.name);
-      const idx = names.indexOf('Refresh Buffer');
+      const idx = names.indexOf('Reload Buffer');
       const raIdx = names.indexOf('Reapply Settings');
       if (idx >= 0) window.__menu[idx].cb();
       return {
@@ -215,7 +218,7 @@ async function runSuite(label, script, prefix, ids) {
         seeks: window.__calls.filter((c) => c.fn === 'seekTo').length,
       };
     });
-    check(`${label}: menu Refresh Buffer sits right before Reapply Settings and triggers recovery`,
+    check(`${label}: menu Reload Buffer sits right before Reapply Settings and triggers recovery`,
       menuCheck.beforeReapply && menuCheck.seeks === 1);
 
     await ctx.close();

@@ -44,8 +44,8 @@ await page.addScriptTag({ content: SCRIPT });
 await page.waitForTimeout(150);
 
 const menuNames = await page.evaluate(() => window.__menu.map((m) => m.name));
-check('menu has Settings, Playlist Tools, Refresh Buffer, Reapply Settings, and Reapply Settings Now (Video Bookmark hidden when bookmarksOn is off)',
-  JSON.stringify(menuNames) === JSON.stringify(['Settings', 'Playlist Tools', 'Refresh Buffer', 'Reapply Settings', 'Reapply Settings Now']));
+check('menu has Settings, Playlist Tools, Reload Buffer, Reapply Settings, and Reapply Settings Now (Video Bookmark hidden when bookmarksOn is off)',
+  JSON.stringify(menuNames) === JSON.stringify(['Settings', 'Playlist Tools', 'Reload Buffer', 'Reapply Settings', 'Reapply Settings Now']));
 
 await page.evaluate(() => window.__menu[0].cb());
 await page.waitForTimeout(100);
@@ -70,7 +70,7 @@ check('panel opens on Backup home with Export and Import sub-sections',
 await page.getByRole('button', { name: /^Export/ }).click();
 await page.waitForTimeout(80);
 check('Export view has format selector (JSON, Compact, TXT)',
-  (await page.locator('#ytc-export-format option').count()) === 3);
+  (await page.getByRole('radiogroup', { name: 'Format' }).getByRole('radio').allTextContents()).join() === 'JSON,Compact,TXT');
 
 await page.click('#ytc-export-copy');
 await page.waitForTimeout(80);
@@ -87,7 +87,7 @@ const partial = JSON.parse(await page.evaluate(() => navigator.clipboard.readTex
 check('unchecking a module excludes it from export', partial.settings.speed === 1.5 && partial.settings.quietOn === undefined);
 
 // Plain text summary (.txt) format
-await page.selectOption('#ytc-export-format', 'txt');
+await page.getByRole('radio', { name: 'TXT' }).click();
 check('download button label updates to .txt', (await page.locator('#ytc-export-download').textContent()) === 'Download .txt');
 await page.click('#ytc-export-copy');
 await page.waitForTimeout(80);
@@ -108,7 +108,7 @@ await page.locator('#ytc-backup').fill(
   JSON.stringify({
     script: 'youtube-custom-collection',
     format: 1,
-    settings: { speed: 2, quietOn: true, quality: 'ultra', bogus: 5, jumpOn: 'yes' },
+    settings: { speed: 2, quietOn: true, quality: 'ultra', audio: 'original', bogus: 5, jumpOn: 'yes' },
   })
 );
 check('pasting JSON disables Select .json file button', await page.locator('#ytc-backup-file-btn').isDisabled());
@@ -127,6 +127,7 @@ check('1-click apply replaces checked module and keeps unchecked module untouche
   store['ytc.speed'] === 2 && store['ytc.theater'] === undefined && store['ytc.quietComments'] === true);
 check('import skips invalid values and unknown keys',
   store['ytc.quality'] === undefined && store['ytc.bogus'] === undefined);
+check('import skips the removed Audio track setting of an older backup', store['ytc.audio'] === undefined);
 
 // Clear paste -> re-enables Select .json file button
 await page.click('#ytc-backup-paste-clear');

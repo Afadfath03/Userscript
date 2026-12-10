@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      7.2
+// @version      8.0
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -35,6 +35,17 @@
   const put = (key, value) => GM_setValue(`ytc.${key}`, value);
   const currentVideo = () => document.querySelector('#movie_player video');
   const playerEl = () => document.getElementById('movie_player');
+
+  // YouTube dropped the --yt-spec-* colors this script reads, so its own elements set them for both themes
+  if (isTop) {
+    const own = ':is(#ytc-panel,#ytc-dialog,#ytc-ra-float,#ytc-buf-float,#ytc-playlist-length)';
+    const theme = document.createElement('style');
+    theme.id = 'ytc-theme';
+    theme.textContent = `
+${own}{--yt-spec-base-background:#fff;--yt-spec-text-primary:#0f0f0f;--yt-spec-text-secondary:#606060;--yt-spec-call-to-action:#065fd4;--yt-spec-10-percent-layer:rgba(0,0,0,.14);--yt-spec-badge-chip-background:rgba(0,0,0,.05)}
+html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1f1;--yt-spec-text-secondary:#aaa;--yt-spec-call-to-action:#3ea6ff;--yt-spec-10-percent-layer:rgba(255,255,255,.2);--yt-spec-badge-chip-background:rgba(255,255,255,.1)}`;
+    (document.head || document.documentElement).append(theme);
+  }
 
   // Set by the clean share link, playlist tools and liked videos tools blocks, called from the menu
   let shareCopyAtTime = () => {};
@@ -349,10 +360,9 @@
   const ONOFF = [['leave', 'Leave as-is'], ['on', 'On'], ['off', 'Off']];
   const THEATERS = ONOFF;
   const SUBTITLES = ONOFF;
-  const AUDIOS = [['leave', 'Leave as-is'], ['original', 'Original (first track)']];
   const PROMPTS = [['yes', 'Yes'], ['no', 'No'], ['leave', 'Leave as-is']];
   const GRID_COLUMNS = [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']];
-  const SHORTS_LAYOUTS = [['off', 'Leave as is'], ['video', 'Video only'], ['description', 'Video + Description'], ['comments', 'Video + Comments']];
+  const SHORTS_LAYOUTS = [['off', 'Leave as-is'], ['video', 'Video only'], ['description', 'Video + Description'], ['comments', 'Video + Comments']];
   const SHORTS_CONTROLS_STYLES = [['floating', 'Floating pill'], ['watch-bar', 'Watch-like bar']];
   const SHORTS_PROGRESS_POS = [['bottom', 'Default (bottom)'], ['below', 'Below video'], ['top', 'Top inside'], ['hidden', 'Hidden']];
   const SHORTS_OVERLAY_POS = [['top-right', 'Top right'], ['top-left', 'Top left'], ['top-center', 'Top center'], ['bottom-right', 'Bottom right'], ['bottom-left', 'Bottom left'], ['bottom-center', 'Bottom center']];
@@ -366,29 +376,29 @@
       def: true,
       title: 'YouTube: General Custom',
       short: 'General Custom',
-      desc: 'Grid layout and Clean Share Link in one place.',
+      desc: 'Video grid size and clean share links.',
       subsections: [
         {
           id: 'grid',
           title: 'Custom Grid',
-          desc: 'Sets a custom number of videos per row on YouTube grids, scaling cards down uniformly.',
+          desc: 'Choose how many videos fit in each row.',
           rows: [
             { key: 'gridOn', label: 'Enable Custom Grid', type: 'toggle', def: true },
-            { key: 'gridColumns', label: 'Videos per row', type: 'choice', def: 4, options: GRID_COLUMNS },
-            { key: 'gridHome', label: 'Home', type: 'toggle', group: 'Sections', def: true },
-            { key: 'gridSubscriptions', label: 'Subscriptions', type: 'toggle', group: 'Sections', def: true },
-            { key: 'gridChannel', label: 'Channel', type: 'toggle', group: 'Sections', def: true },
-            { key: 'gridOther', label: 'Other grids', type: 'toggle', group: 'Sections', def: true },
+            { key: 'gridColumns', label: 'Videos per row', type: 'choice', ui: 'stepper', group: 'Layout', def: 4, options: GRID_COLUMNS, disabled: () => get('gridOn', true) !== true },
+            { key: 'gridHome', label: 'Home', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('gridOn', true) !== true },
+            { key: 'gridSubscriptions', label: 'Subscriptions', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('gridOn', true) !== true },
+            { key: 'gridChannel', label: 'Channel pages', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('gridOn', true) !== true },
+            { key: 'gridOther', label: 'Other pages', sub: 'Any other page that shows a video grid.', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('gridOn', true) !== true },
           ],
           summary: () => (get('gridOn', true) === true ? `${read(rowOf('gridColumns'))}/row` : 'Off'),
         },
         {
           id: 'share',
           title: 'Share Link',
-          desc: 'Removes si, pp and other tracking parameters from copied share links and optionally the address bar.',
+          desc: 'Removes tracking parts (like si=) from links you copy, and from the address bar if you want.',
           rows: [
-            { key: 'cleanShare', label: 'Clean copied share links', type: 'toggle', def: true },
-            { key: 'shareAddress', label: 'Clean address bar', type: 'toggle', def: false },
+            { key: 'cleanShare', label: 'Clean copied share links', sub: 'Links copied from the Share dialog.', type: 'toggle', def: true },
+            { key: 'shareAddress', label: 'Clean address bar', sub: 'The page URL shown by the browser.', type: 'toggle', def: false },
           ],
           summary: () => (get('cleanShare', true) === true ? (get('shareAddress', false) === true ? 'Share + URL' : 'On') : 'Off'),
         },
@@ -404,7 +414,7 @@
         {
           id: 'video',
           title: 'Video & Audio',
-          desc: 'Default quality, speed, theater mode, volume, subtitles, and audio track.',
+          desc: 'Default quality, speed, theater mode, volume, and subtitles.',
           rows: [
             { key: 'quality', label: 'Quality', type: 'choice', def: 'auto', options: QUALITY },
             { key: 'speed', label: 'Speed', type: 'choice', def: 'leave', options: SPEEDS },
@@ -412,7 +422,6 @@
             { key: 'theater', label: 'Theater mode', type: 'choice', def: 'leave', options: THEATERS },
             { key: 'volume', label: 'Volume', type: 'choice', def: 'leave', options: VOLUMES },
             { key: 'subtitles', label: 'Subtitles', type: 'choice', def: 'leave', options: SUBTITLES },
-            { key: 'audio', label: 'Audio track', type: 'choice', def: 'leave', options: AUDIOS },
           ],
           summary: () => {
             const q = QUALITY.find(([v]) => v === get('quality', 'auto'))?.[1] || 'Auto';
@@ -423,11 +432,11 @@
         {
           id: 'autoplay',
           title: 'Autoplay',
-          desc: 'End-of-video behavior, per-tab limit, Shorts skip, and tab visibility pause.',
+          desc: 'What happens when a video ends, and when to pause.',
           rows: [
             { key: 'behavior', label: 'When a video ends', type: 'choice', def: 'leave', options: BEHAVIORS },
-            { key: 'delay', label: 'Delay', type: 'choice', def: 5, options: DELAYS },
-            { key: 'limit', label: 'Video limit', type: 'choice', def: 0, options: LIMITS },
+            { key: 'delay', label: 'Delay', type: 'choice', def: 5, options: DELAYS, disabled: () => get('behavior', 'leave') !== 'wait' },
+            { key: 'limit', label: 'Video limit', type: 'choice', def: 0, options: LIMITS, disabled: () => !['next', 'wait'].includes(get('behavior', 'leave')) },
             { key: 'skipShorts', label: 'Skip Shorts', type: 'toggle', def: false },
             { key: 'pauseHidden', label: 'Pause when tab hidden', type: 'toggle', def: false },
             { key: 'pauseBlur', label: 'Pause when window loses focus', type: 'toggle', def: false },
@@ -437,17 +446,17 @@
         {
           id: 'watch',
           title: 'Watch Page',
-          desc: 'Automatic watch-page adjustments while opening a video.',
+          desc: 'Changes made when a video opens.',
           rows: [{ key: 'expandDesc', label: 'Auto expand description', type: 'toggle', def: true }],
           summary: () => (get('expandDesc', true) === true ? 'Expand on' : 'Off'),
         },
         {
           id: 'bookmarks',
           title: 'Video Bookmarks',
-          desc: 'Save labelled timestamp bookmarks, jump back to them, or copy as chapters.',
+          desc: 'Save moments in a video, jump back to them, or copy them as chapters.',
           rows: [
-            { key: 'bookmarksOn', label: 'Enable Video Bookmarks (hotkey b)', type: 'toggle', def: false },
-            { key: 'bookmarks', label: 'Show video bookmarks', type: 'list', def: {} },
+            { key: 'bookmarksOn', label: 'Video Bookmarks', sub: 'Press b on a video to save a moment.', type: 'toggle', def: false },
+            { key: 'bookmarks', label: 'Show video bookmarks', type: 'list', group: 'Library', def: {} },
           ],
           summary: () => {
             if (get('bookmarksOn', false) !== true) return 'Off';
@@ -459,11 +468,11 @@
         {
           id: 'buffer',
           title: 'Buffer Recovery',
-          desc: 'Refresh video stream state at the current timestamp when the connection changes or buffering stalls.',
+          desc: 'Reloads a stuck video at the same spot, by hand or on its own.',
           rows: [
             { key: 'bufferAuto', label: 'Auto-recover on network change or stall', type: 'toggle', def: false },
-            { key: 'bufferStallSec', label: 'Stall timeout', type: 'choice', def: 5, options: STALL_TIMEOUTS },
-            { key: 'bufferButton', label: 'Show refresh button on player', type: 'toggle', def: true },
+            { key: 'bufferStallSec', label: 'Stall timeout', type: 'choice', def: 5, options: STALL_TIMEOUTS, disabled: () => get('bufferAuto', false) !== true },
+            { key: 'bufferButton', label: 'Show reload button on player', type: 'toggle', def: true },
           ],
           summary: () => {
             if (get('bufferAuto', false) === true) {
@@ -471,7 +480,7 @@
               const ok = STALL_TIMEOUTS.some(([v]) => v === sec) ? sec : 5;
               return `Auto (${ok}s)`;
             }
-            return get('bufferButton', true) === true ? 'Manual button' : 'Off';
+            return get('bufferButton', true) === true ? 'Reload button' : 'Off';
           },
         },
       ],
@@ -481,12 +490,12 @@
       def: true,
       title: 'YouTube: Playlist Tools',
       short: 'Playlist Tools',
-      desc: 'Watch Later Tools, Playlist Tools, Liked Videos Tools, and Watch Page playlist length.',
+      desc: 'Cleanup, search and export for Watch Later, Liked Videos and your playlists.',
       subsections: [
         {
           id: 'wl',
           title: 'Watch Later (WL)',
-          desc: 'Dedicated Watch Later Tools on /playlist?list=WL.',
+          desc: 'Tools on your Watch Later playlist.',
           rows: [
             { key: 'wlOn', label: 'Enable on Watch Later', type: 'toggle', def: true },
             {
@@ -502,7 +511,7 @@
                 ['none', 'Delete all'],
               ],
             },
-            { key: 'playlistWatchedThreshold', label: 'Watched threshold (%)', type: 'number', min: 10, max: 100, def: 80 },
+            { key: 'playlistWatchedThreshold', label: 'Counts as watched at', type: 'number', min: 10, max: 100, def: 80 },
             { key: 'playlistShowFilterBar', label: 'Show search & filter bar', type: 'toggle', def: true },
             { key: 'playlistShowDuration', label: 'Show total duration badge', type: 'toggle', def: true },
           ],
@@ -511,9 +520,10 @@
         {
           id: 'normal',
           title: 'Normal Playlists',
-          desc: 'Bulk cleanup, search and filter, duration, export, and import on regular playlists.',
+          desc: 'Cleanup, search, export and import on your other playlists.',
           rows: [
             { key: 'normalOn', label: 'Enable on Normal Playlists', type: 'toggle', def: true },
+            { key: 'playlistWatchedThreshold', label: 'Counts as watched at', type: 'number', min: 10, max: 100, def: 80 },
             {
               key: 'playlistExportScope',
               label: 'Default export scope',
@@ -537,7 +547,6 @@
                 ['txt', 'Plain URLs (.txt)'],
               ],
             },
-            { key: 'playlistWatchedThreshold', label: 'Watched threshold (%)', type: 'number', min: 10, max: 100, def: 80 },
             { key: 'playlistResolveTitles', label: 'Resolve unavailable titles', type: 'toggle', def: false },
             { key: 'playlistImportSkipExisting', label: 'Skip existing on import', type: 'toggle', def: true },
           ],
@@ -546,7 +555,7 @@
         {
           id: 'liked',
           title: 'Liked Videos (LL)',
-          desc: 'Dedicated Liked Videos Tools on /playlist?list=LL.',
+          desc: 'Tools on your Liked Videos playlist.',
           rows: [
             { key: 'likedOn', label: 'Enable on Liked Videos', type: 'toggle', def: true },
             {
@@ -558,13 +567,13 @@
                 ['unavailable-only', 'Unlike unavailable only'],
                 ['unavailable-deleted', 'Unlike deleted only'],
                 ['unavailable-private', 'Unlike private only'],
-                ['skip-unavailable', 'Skip unavailable (unlike available)'],
+                ['skip-unavailable', 'Skip unavailable'],
                 ['skip-deleted', 'Skip deleted'],
                 ['skip-private', 'Skip private'],
                 ['none', 'Unlike all'],
               ],
             },
-            { key: 'likedWatchedThreshold', label: 'Watched threshold (%)', type: 'number', min: 10, max: 100, def: 80 },
+            { key: 'likedWatchedThreshold', label: 'Counts as watched at', type: 'number', min: 10, max: 100, def: 80 },
             {
               key: 'likedExportFormat',
               label: 'Default export format',
@@ -575,9 +584,9 @@
                 ['txt', 'Plain URLs (.txt)'],
               ],
             },
-            { key: 'likedResolveTitles', label: 'Resolve unavailable titles on export', type: 'toggle', def: false },
-            { key: 'likedShowDuration', label: 'Show total duration badge', type: 'toggle', def: true },
+            { key: 'likedResolveTitles', label: 'Resolve unavailable titles', type: 'toggle', def: false },
             { key: 'likedShowFilterBar', label: 'Show search & filter bar', type: 'toggle', def: true },
+            { key: 'likedShowDuration', label: 'Show total duration badge', type: 'toggle', def: true },
           ],
           summary: () => (get('likedOn', true) === true ? 'On' : 'Off'),
         },
@@ -595,7 +604,7 @@
       def: true,
       title: 'YouTube: Quiet Page',
       short: 'Quiet Page',
-      desc: 'Stops previews and paused prompts, hides Members-only cards, People Mentioned, and page/sidebar clutter.',
+      desc: 'Turns off previews and prompts, and hides clutter in feeds, watch pages and the sidebar.',
       subsections: [
         {
           id: 'playback',
@@ -616,15 +625,15 @@
         {
           id: 'feed',
           title: 'Feed & Cards',
-          desc: 'Members-only/Premium, People Mentioned, Shorts shelves, and feed clutter.',
+          desc: 'Cards and shelves to hide from your feeds.',
           rows: [
-            { key: 'quietMembersOnly', label: 'Hide Members-only & Premium', type: 'toggle', def: true },
-            { key: 'quietPeopleMentioned', label: 'Hide People Mentioned', type: 'toggle', def: true },
-            { key: 'quietShorts', label: 'Hide Shorts shelves', type: 'toggle', def: false },
-            { key: 'quietChips', label: 'Hide filter chips', type: 'toggle', def: false },
-            { key: 'quietPosts', label: 'Hide community posts', type: 'toggle', def: false },
-            { key: 'quietNudges', label: 'Hide feed nudges', type: 'toggle', def: false },
-            { key: 'quietPromos', label: 'Hide promo banners', type: 'toggle', def: false },
+            { key: 'quietMembersOnly', label: 'Hide Members-only & Premium', type: 'toggle', group: 'Cards & shelves', def: true },
+            { key: 'quietPeopleMentioned', label: 'Hide People Mentioned', type: 'toggle', group: 'Cards & shelves', def: true },
+            { key: 'quietShorts', label: 'Hide Shorts shelves', type: 'toggle', group: 'Cards & shelves', def: false },
+            { key: 'quietChips', label: 'Hide filter chips', type: 'toggle', group: 'Feed', def: false },
+            { key: 'quietPosts', label: 'Hide community posts', type: 'toggle', group: 'Feed', def: false },
+            { key: 'quietNudges', label: 'Hide feed nudges', type: 'toggle', group: 'Feed', def: false },
+            { key: 'quietPromos', label: 'Hide promo banners', type: 'toggle', group: 'Feed', def: false },
           ],
           summary: () => {
             const sub = featureById('quiet').subsections[1];
@@ -636,16 +645,16 @@
           title: 'Watch & Channel',
           desc: 'Optional panels on watch and channel pages.',
           rows: [
-            { key: 'quietComments', label: 'Hide comments', type: 'toggle', def: false },
-            { key: 'quietChat', label: 'Hide live chat', type: 'toggle', def: false },
-            { key: 'quietMerch', label: 'Hide merch shelf', type: 'toggle', def: false },
-            { key: 'quietDonation', label: 'Hide donation shelves', type: 'toggle', def: false },
-            { key: 'quietClarification', label: 'Hide info panels', type: 'toggle', def: false },
-            { key: 'quietInfoPanels', label: 'Hide large info panels', type: 'toggle', def: false },
-            { key: 'quietPlaylist', label: 'Hide playlist panel', type: 'toggle', def: false },
-            { key: 'quietChannelVideo', label: 'Hide channel featured video', type: 'toggle', def: false },
-            { key: 'quietSuggested', label: 'Hide player suggestion bubble', type: 'toggle', def: false },
-            { key: 'quietMiniplayer', label: 'Hide miniplayer', type: 'toggle', def: false },
+            { key: 'quietComments', label: 'Hide comments', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietChat', label: 'Hide live chat', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietMerch', label: 'Hide merch shelf', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietDonation', label: 'Hide donation shelves', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietClarification', label: 'Hide info panels', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietInfoPanels', label: 'Hide large info panels', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietPlaylist', label: 'Hide playlist panel', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietChannelVideo', label: 'Hide channel featured video', type: 'toggle', group: 'Channel', def: false },
+            { key: 'quietSuggested', label: 'Hide player suggestion bubble', type: 'toggle', group: 'Player', def: false },
+            { key: 'quietMiniplayer', label: 'Hide miniplayer', type: 'toggle', group: 'Player', def: false },
           ],
           summary: () => {
             const sub = featureById('quiet').subsections[2];
@@ -655,7 +664,7 @@
         {
           id: 'sidebar',
           title: 'Sidebar',
-          desc: 'Left navigation drawer sections.',
+          desc: 'Sections of the left menu.',
           rows: [
             { key: 'quietShortsEntry', label: 'Hide Shorts entry', type: 'toggle', def: false },
             { key: 'quietSidebarYou', label: 'Hide You section', type: 'toggle', def: false },
@@ -676,12 +685,12 @@
       def: true,
       title: 'YouTube: Shorts Custom',
       short: 'Shorts Custom',
-      desc: 'Redirect Shorts to Watch or enhance the native Shorts player with layout, bar, loop, and hotkey controls.',
+      desc: 'Open Shorts in the normal player, or change how the Shorts player looks and works.',
       subsections: [
         {
           id: 'shorts-watch',
           title: 'Open in Watch',
-          desc: 'Redirect all Shorts to the normal watch player or add a quick watch-page button on each Short.',
+          desc: 'Play Shorts in the normal player, always or with one click.',
           rows: [
             { key: 'shortsToWatch', label: 'Open Shorts in Watch Page', type: 'toggle', def: false },
             { key: 'shortsWatchBtn', label: 'Quick "Open in Watch" button', type: 'toggle', def: true, disabled: () => get('shortsToWatch', false) === true },
@@ -695,11 +704,11 @@
           disabled: () => get('shortsToWatch', false) === true,
           rows: [
             { key: 'shortsLayout', label: 'Shorts layout', type: 'choice', def: 'off', options: SHORTS_LAYOUTS },
-            { key: 'shortsDescBtn', label: 'Show Description button in action bar', type: 'toggle', group: 'Player & Action Bar', def: false },
-            { key: 'shortsCommentLabel', label: 'Replace comment count with "Comment"', type: 'toggle', group: 'Player & Action Bar', def: false },
-            { key: 'shortsHideVideoMeta', label: 'Hide video info overlay', type: 'toggle', group: 'Player & Action Bar', def: false },
-            { key: 'shortsNoAmbient', label: 'Disable Ambient mode', type: 'toggle', group: 'Player & Action Bar', def: false },
-            { key: 'shortsNavBesideVideo', label: 'Move Next/Prev buttons beside video', type: 'toggle', group: 'Player & Action Bar', def: false },
+            { key: 'shortsDescBtn', label: 'Show Description button in action bar', type: 'toggle', group: 'Player & action bar', def: false },
+            { key: 'shortsCommentLabel', label: 'Replace comment count with "Comment"', type: 'toggle', group: 'Player & action bar', def: false },
+            { key: 'shortsHideVideoMeta', label: 'Hide video info overlay', type: 'toggle', group: 'Player & action bar', def: false },
+            { key: 'shortsNoAmbient', label: 'Disable ambient mode', type: 'toggle', group: 'Player & action bar', def: false },
+            { key: 'shortsNavBesideVideo', label: 'Move Next/Prev buttons beside video', type: 'toggle', group: 'Player & action bar', def: false },
           ],
           summary: () => {
             if (get('shortsToWatch', false) === true) return 'Redirected';
@@ -708,21 +717,21 @@
             if (l === 'description') return 'Video + Desc';
             if (l === 'video') return 'Video only';
             if (get('shortsNavBesideVideo', false) === true) return 'Nav beside';
-            return 'Leave as is';
+            return 'Leave as-is';
           },
         },
         {
           id: 'shorts-controls',
           title: 'Player Bar & Overlay',
-          desc: 'Customize the progress bar style, overlay position, and visible player indicators.',
+          desc: 'What the Shorts player shows, and where.',
           disabled: () => get('shortsToWatch', false) === true,
           rows: [
-            { key: 'shortsTimestamp', label: 'Show timestamp (current / duration)', type: 'toggle', group: 'Visible Elements', def: true },
-            { key: 'shortsSpeedBadge', label: 'Show speed badge', type: 'toggle', group: 'Visible Elements', def: true },
-            { key: 'shortsLoopBtn', label: 'Show loop button', type: 'toggle', group: 'Visible Elements', def: true },
-            { key: 'shortsControlsStyle', label: 'Controls style', type: 'choice', group: 'Style & Position', def: 'floating', options: SHORTS_CONTROLS_STYLES },
-            { key: 'shortsProgressPos', label: 'Progress bar position', type: 'choice', group: 'Style & Position', def: 'bottom', options: SHORTS_PROGRESS_POS, disabled: () => get('shortsControlsStyle', 'floating') === 'watch-bar' },
-            { key: 'shortsOverlayPos', label: 'Overlay pill position', type: 'choice', group: 'Style & Position', def: 'top-right', options: SHORTS_OVERLAY_POS, disabled: () => get('shortsControlsStyle', 'floating') === 'watch-bar' || (get('shortsTimestamp', true) !== true && get('shortsSpeedBadge', true) !== true && get('shortsLoopBtn', true) !== true) },
+            { key: 'shortsTimestamp', label: 'Show timestamp (current / duration)', type: 'toggle', group: 'Visible elements', def: true },
+            { key: 'shortsSpeedBadge', label: 'Show speed badge', type: 'toggle', group: 'Visible elements', def: true },
+            { key: 'shortsLoopBtn', label: 'Show loop button', type: 'toggle', group: 'Visible elements', def: true },
+            { key: 'shortsControlsStyle', label: 'Controls style', type: 'choice', group: 'Style & position', def: 'floating', options: SHORTS_CONTROLS_STYLES },
+            { key: 'shortsProgressPos', label: 'Progress bar position', type: 'choice', group: 'Style & position', def: 'bottom', options: SHORTS_PROGRESS_POS, disabled: () => get('shortsControlsStyle', 'floating') === 'watch-bar' },
+            { key: 'shortsOverlayPos', label: 'Overlay pill position', type: 'choice', group: 'Style & position', def: 'top-right', options: SHORTS_OVERLAY_POS, disabled: () => get('shortsControlsStyle', 'floating') === 'watch-bar' || (get('shortsTimestamp', true) !== true && get('shortsSpeedBadge', true) !== true && get('shortsLoopBtn', true) !== true) },
           ],
           summary: () => {
             if (get('shortsToWatch', false) === true) return 'Redirected';
@@ -743,17 +752,17 @@
         {
           id: 'shorts-playback',
           title: 'Playback & Hotkeys',
-          desc: 'Control loop, auto-advance, default playback speed, and keyboard shortcuts on Shorts.',
+          desc: 'Looping, auto-advance, speed and keyboard shortcuts for Shorts.',
           disabled: () => get('shortsToWatch', false) === true,
           rows: [
-            { key: 'shortsLoop', label: 'Loop Short', type: 'toggle', group: 'Loop & Auto-Advance', def: true },
-            { key: 'shortsAutoAdvance', label: 'Auto-advance to next Short', type: 'toggle', group: 'Loop & Auto-Advance', def: false },
-            { key: 'shortsAutoAdvanceDelay', label: 'Auto-advance delay', type: 'choice', group: 'Loop & Auto-Advance', def: 3, options: SHORTS_ADVANCE_DELAYS, disabled: () => get('shortsAutoAdvance', false) !== true },
-            { key: 'shortsPauseAdvanceComments', label: 'Pause while comments open', type: 'toggle', group: 'Loop & Auto-Advance', def: true, disabled: () => get('shortsAutoAdvance', false) !== true },
-            { key: 'shortsSpeed', label: 'Default Shorts speed', type: 'choice', group: 'Speed & Seek', def: 1, options: SHORTS_SPEEDS },
-            { key: 'shortsSpeedHotkeys', label: 'Enable speed hotkeys (< / >)', type: 'toggle', group: 'Speed & Seek', def: true },
-            { key: 'shortsSeekHotkeys', label: 'Enable seek hotkeys (Left/Right, 0-9)', type: 'toggle', group: 'Speed & Seek', def: true },
-            { key: 'shortsSeekStep', label: 'Arrow key seek step', type: 'choice', group: 'Speed & Seek', def: 5, options: SHORTS_SEEK_STEPS, disabled: () => get('shortsSeekHotkeys', true) !== true },
+            { key: 'shortsLoop', label: 'Loop Short', type: 'toggle', group: 'Loop & auto-advance', def: true },
+            { key: 'shortsAutoAdvance', label: 'Auto-advance to next Short', type: 'toggle', group: 'Loop & auto-advance', def: false },
+            { key: 'shortsAutoAdvanceDelay', label: 'Auto-advance delay', type: 'choice', group: 'Loop & auto-advance', def: 3, options: SHORTS_ADVANCE_DELAYS, disabled: () => get('shortsAutoAdvance', false) !== true },
+            { key: 'shortsPauseAdvanceComments', label: 'Pause while comments open', type: 'toggle', group: 'Loop & auto-advance', def: true, disabled: () => get('shortsAutoAdvance', false) !== true },
+            { key: 'shortsSpeed', label: 'Default Shorts speed', type: 'choice', group: 'Speed & seek', def: 1, options: SHORTS_SPEEDS },
+            { key: 'shortsSpeedHotkeys', label: 'Speed hotkeys', sub: '< and > change the speed.', type: 'toggle', group: 'Speed & seek', def: true },
+            { key: 'shortsSeekHotkeys', label: 'Seek hotkeys', sub: 'Left/Right arrows and 0-9.', type: 'toggle', group: 'Speed & seek', def: true },
+            { key: 'shortsSeekStep', label: 'Arrow key seek step', type: 'choice', group: 'Speed & seek', def: 5, options: SHORTS_SEEK_STEPS, disabled: () => get('shortsSeekHotkeys', true) !== true },
           ],
           summary: () => {
             if (get('shortsToWatch', false) === true) return 'Redirected';
@@ -773,7 +782,7 @@
       def: true,
       title: 'YouTube: Video Filter',
       short: 'Video Filter',
-      desc: 'Real-time video visual filters (brightness, contrast, saturation, hue, sepia, grayscale, invert, gamma, sharpness) with presets, global defaults, and per-video overrides.',
+      desc: 'Brightness, contrast, color and more, for every video or just one.',
       subsections: [
         {
           id: 'vf-global',
@@ -785,7 +794,7 @@
         {
           id: 'vf-videos',
           title: 'Saved Videos',
-          desc: 'Manage per-video filter overrides (up to 255 saved videos).',
+          desc: 'Videos with their own filter. Up to 255.',
           rows: [],
           summary: () => `${Object.keys(vfReadVideos()).length}/${VF_LIMIT}`,
         },
@@ -837,17 +846,10 @@
     return row.options.some(([value]) => value === v) ? v : row.def;
   }
 
-  function valueLabel(row) {
-    const value = read(row);
-    if (row.type === 'toggle') return value ? 'On' : 'Off';
-    if (row.type === 'number') return `${value}%`;
-    if (row.type === 'list') {
-      const id = videoIdFromUrl();
-      const count = id ? marksFor(id).length : 0;
-      return count ? `${count} mark${count === 1 ? '' : 's'}` : 'None';
-    }
-    const hit = row.options.find(([v]) => v === value);
-    return hit ? hit[1] : String(value);
+  function markCountLabel() {
+    const id = videoIdFromUrl();
+    const count = id ? marksFor(id).length : 0;
+    return count ? `${count} mark${count === 1 ? '' : 's'}` : 'None';
   }
 
   const CSS = `
@@ -862,29 +864,39 @@
 #ytc-panel h2{margin:0;padding:0;font-size:15px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-group.is-disabled,#ytc-panel button.is-disabled{opacity:.42;pointer-events:none;user-select:none}
 #ytc-panel .ytc-reset-armed{color:#e05a52;font-weight:500}
+html:not([dark]) #ytc-panel .ytc-reset-armed{color:#cc3329}
+#ytc-panel .ytc-reset{color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-reset svg{width:18px;height:18px;flex:0 0 auto;fill:none!important;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytc-panel .ytc-reset.ytc-reset-armed{color:#e05a52;font-weight:600}
 #ytc-panel .ytc-close,#ytc-panel .ytc-back{width:44px;height:44px;min-height:44px;justify-content:center;padding:0;border-radius:50%;font-size:18px;line-height:1}
 #ytc-panel .ytc-close{font-size:22px}
 #ytc-panel .ytc-desc{margin:12px 0 0;padding:0 20px;font-size:13px;line-height:1.5;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel hr{margin:14px 20px 16px;border:0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3))}
 #ytc-panel .ytc-section{display:block;margin:0;padding:8px 20px 2px;font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 20px;border:0;background:none;color:inherit;font:inherit;font-size:14px;line-height:1.4;text-align:left;cursor:pointer}
-#ytc-panel button:hover{background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05))}
-#ytc-panel button:active{background:var(--yt-spec-10-percent-layer,rgba(0,0,0,.08))}
+/* A neutral grey shows on light and dark; the site's own hover token is close to invisible on dark */
+#ytc-panel{--ytc-hover:rgba(128,128,128,.26)}
+#ytc-panel button:hover,#ytc-panel .ytc-ctl:hover{background:var(--ytc-hover)}
+#ytc-panel :is(.ytc-ctl,.ytc-group>button):hover,#ytc-panel>button:hover:not(:disabled){box-shadow:inset 3px 0 0 var(--yt-spec-call-to-action,#065fd4)}
+#ytc-panel .ytc-vf-srow{border-radius:8px}
+#ytc-panel .ytc-vf-srow:hover{background:var(--ytc-hover);box-shadow:0 0 0 4px var(--ytc-hover)}
+#ytc-panel .ytc-vf-sname:hover{background:none}
+#ytc-panel select:hover{border-color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel button:active{background:rgba(128,128,128,.38)}
 #ytc-panel button:disabled{opacity:.45;cursor:not-allowed}
-#ytc-panel button:disabled:hover{background:none}
+#ytc-panel button:disabled:hover{background:none;box-shadow:none}
 #ytc-panel button:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-2px}
-#ytc-panel .ytc-mark{flex:0 0 14px;font-size:14px;line-height:1;color:inherit}
 #ytc-panel .ytc-value{margin-left:auto;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-chevron{padding-left:10px;font-size:18px;line-height:1;color:var(--yt-spec-text-secondary,#606060)}
-#ytc-panel button[aria-current="true"]{font-weight:500}
 #ytc-panel textarea{display:block;width:calc(100% - 40px);height:140px;margin:0 20px 10px;padding:8px 10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));border-radius:8px;background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
-#ytc-panel .ytc-status{min-height:1.4em;margin:0;padding:8px 20px 12px;font-size:12px;line-height:1.4;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-status{min-height:calc(1.4em + 20px);margin:0;padding:8px 20px 12px;font-size:12px;line-height:1.4;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-info{display:flex;gap:10px;align-items:baseline;padding:6px 20px;font-size:13px;line-height:1.4}
 #ytc-panel .ytc-label{display:block;padding:0 20px 6px;font-size:12px;line-height:1.4;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-switch{position:relative;flex:0 0 34px;width:34px;height:20px;margin-left:auto;border-radius:10px;background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.45));transition:background .15s}
 #ytc-panel .ytc-switch::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
 #ytc-panel button[aria-pressed="true"] .ytc-switch{background:var(--yt-spec-call-to-action,#065fd4)}
 #ytc-panel button[aria-pressed="true"] .ytc-switch::after{transform:translateX(14px)}
+#ytc-panel :is(.is-disabled[aria-pressed="true"],.is-disabled [aria-pressed="true"]) .ytc-switch{background:rgba(128,128,128,.45)}
 #ytc-panel .ytc-row{display:flex;align-items:center;padding-right:6px}
 #ytc-panel .ytc-row .ytc-main{flex:1;min-width:0;padding-right:4px}
 #ytc-panel .ytc-row .ytc-time{flex:0 0 60px;font-variant-numeric:tabular-nums;color:var(--yt-spec-text-secondary,#606060)}
@@ -897,61 +909,80 @@
 #ytc-panel .ytc-empty{margin:0;padding:10px 20px 16px;font-size:13px;line-height:1.5;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-error{margin:0;padding:0 20px 8px;font-size:12px;line-height:1.4;color:#c00}
 #ytc-panel .ytc-vf-box{padding:8px 20px 12px;display:flex;flex-direction:column;gap:10px}
-#ytc-panel .ytc-vf-mode-row{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:8px}
-#ytc-panel .ytc-vf-mode-row label{font-size:13px}
-#ytc-panel .ytc-vf-select,#ytc-panel .ytc-vf-search{min-height:34px;margin:0;padding:4px 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:13px}
+#ytc-panel .ytc-vf-mode-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+#ytc-panel .ytc-vf-select,#ytc-panel .ytc-vf-search{height:36px;min-height:36px;margin:0;padding:4px 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:13px}
 #ytc-panel .ytc-vf-srow{display:grid;grid-template-columns:76px 1fr 52px 24px;align-items:center;gap:6px}
 #ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sname{opacity:.48;text-decoration:line-through}
 #ytc-panel .ytc-vf-srow.is-muted input[type="range"],#ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sval{opacity:.42}
 #ytc-panel .ytc-vf-sname{width:auto;min-height:24px;padding:0;font-size:13px;cursor:pointer;user-select:none}
 #ytc-panel .ytc-vf-srow input[type="range"]{width:100%;min-height:24px;margin:0;padding:0;border:0;background:none;accent-color:var(--yt-spec-call-to-action,#3ea6ff)}
-#ytc-panel .ytc-vf-sval{width:auto;min-height:24px;padding:0;justify-content:flex-end;font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums;cursor:text}
+#ytc-panel .ytc-vf-sval{width:auto;min-height:24px;padding:0 6px;justify-content:center;border-radius:999px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums;cursor:text}
 #ytc-panel .ytc-vf-snum{width:52px;min-height:24px;margin:0;padding:2px 4px;border-radius:4px;border:1px solid var(--yt-spec-call-to-action,#3ea6ff);background:var(--yt-spec-base-background,#181818);color:inherit;font:inherit;font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 #ytc-panel .ytc-vf-srst{width:24px;min-height:24px;padding:0;justify-content:center;border-radius:50%;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-vf-srst:disabled{opacity:.25;cursor:default}
 #ytc-panel .ytc-vf-vbar{display:flex;gap:8px;padding:8px 20px 6px}
 #ytc-panel .ytc-vf-vbar .ytc-vf-search{flex:1 1 auto;min-width:0;width:auto}
-#ytc-panel .ytc-vf-vbar .ytc-vf-select{flex:0 0 auto;max-width:136px}
+#ytc-panel .ytc-vf-vbar .ytc-vf-select{flex:0 0 136px;width:136px}
 #ytc-panel .ytc-vf-vitem{display:flex;align-items:center;gap:8px;padding:8px 20px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.14))}
 #ytc-panel .ytc-vf-vinfo{flex:1 1 auto;min-width:0}
 #ytc-panel .ytc-vf-vtitle{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-vf-vmeta{font-size:11.5px;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-vf-vrm{width:auto;min-height:30px;padding:0 10px;border-radius:8px;font-size:12px;color:#e05a52}
+#ytc-panel .ytc-bk-card+.ytc-status{min-height:calc(1.4em + 4px);padding-top:0;padding-bottom:4px}
 #ytc-panel .ytc-bk-card{margin:10px 16px;padding:12px 14px;border-radius:12px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.18));display:flex;flex-direction:column;gap:10px}
 #ytc-panel .ytc-bk-title{margin:0;font-size:13.5px;font-weight:600}
 #ytc-panel .ytc-bk-warn{margin:10px 16px 2px;padding:10px 12px;border-radius:8px;border-left:3px solid #f9ab00;background:rgba(249,171,0,.12);font-size:12.5px;line-height:1.45}
 #ytc-panel .ytc-bk-field{display:flex;flex-direction:column;gap:4px}
-#ytc-panel .ytc-bk-field label{font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
-#ytc-panel .ytc-bk-select{width:100%;min-height:36px;padding:6px 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-base-background,#121212);color:inherit;font:inherit;font-size:13px;cursor:pointer}
-#ytc-panel .ytc-bk-select:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#3ea6ff);outline-offset:-1px}
+#ytc-panel .ytc-bk-field>span{font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-bk-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #ytc-panel .ytc-bk-link{width:auto;min-height:28px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--yt-spec-call-to-action,#3ea6ff)}
 #ytc-panel button[hidden]{display:none}
 #ytc-panel .ytc-bk-list{display:flex;flex-direction:column;gap:4px}
+#ytc-panel .ytc-bk-item:hover{border-color:var(--yt-spec-call-to-action,#065fd4)}
 #ytc-panel .ytc-bk-item{border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16));background:var(--yt-spec-base-background,rgba(0,0,0,.12))}
 #ytc-panel .ytc-bk-irow{display:flex;align-items:center;gap:8px;padding:6px 10px}
 #ytc-panel .ytc-bk-ilabel{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 #ytc-panel input[type="checkbox"].ytc-bk-cb{display:inline-block;flex:0 0 auto;width:16px;height:16px;min-height:16px;margin:0;padding:0;accent-color:var(--yt-spec-call-to-action,#3ea6ff);cursor:pointer}
 #ytc-panel .ytc-bk-cnt{margin-left:auto;font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums}
-#ytc-panel .ytc-bk-exp{width:28px;min-height:28px;padding:0;justify-content:center;border-radius:6px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bk-exp{width:28px;min-height:28px;padding:0;justify-content:center;border-radius:6px;font-size:18px;color:var(--yt-spec-text-secondary,#606060);transition:transform .15s}
+#ytc-panel .ytc-bk-exp[aria-expanded="true"]{transform:rotate(90deg)}
 #ytc-panel .ytc-bk-det{padding:6px 12px 8px 34px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.12));font-size:12px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060);word-break:break-word}
 #ytc-panel .ytc-bk-det[hidden]{display:none}
 #ytc-panel .ytc-bk-actions{display:flex;gap:8px}
 #ytc-panel .ytc-bk-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:20px;justify-content:center;font-size:13px;font-weight:500;background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.18))}
 #ytc-panel .ytc-bk-btn.is-primary{background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f}
-#ytc-panel .ytc-bk-btn.is-primary:hover:not(:disabled){filter:brightness(1.06)}
+#ytc-panel .ytc-bk-btn:hover:not(:disabled,.is-primary){background:rgba(128,128,128,.42)}
+#ytc-panel .ytc-bk-btn.is-primary:hover:not(:disabled){filter:brightness(1.15)}
 #ytc-panel .ytc-bk-src{display:flex;align-items:center;gap:8px}
 #ytc-panel .ytc-bk-file-name{flex:1 1 auto;min-width:0;font-size:12px;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-bk-ta{width:100%;height:110px;margin:0;padding:8px 10px;box-sizing:border-box}
 #ytc-panel .ytc-bk-ta:disabled{opacity:.45;cursor:not-allowed}
 #ytc-panel .ytc-bk-hint{margin:0;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel.ytc-foot-mode{display:flex;flex-direction:column}
+#ytc-panel.ytc-foot-mode>*{flex-shrink:0}
+#ytc-panel.ytc-foot-mode{padding-bottom:0}
+#ytc-panel .ytc-foot{margin-top:auto;position:sticky;bottom:0;z-index:1;background:var(--yt-spec-base-background,#fff);border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
+/* Even space above and below the label and button, so both sit in the middle of the bar */
+#ytc-panel .ytc-ctl.ytc-foot{padding:12px 20px}
+#ytc-panel .ytc-foot-armed{color:#e05a52;font-weight:600}
+html:not([dark]) #ytc-panel .ytc-foot-armed{color:#cc3329}
+#ytc-panel .ytc-foot:hover{background:linear-gradient(var(--ytc-hover),var(--ytc-hover)) var(--yt-spec-base-background,#fff)}
+#ytc-panel .ytc-pill{width:auto;flex:0 0 auto;min-height:36px;padding:0 14px 0 12px;gap:6px;border-radius:18px;justify-content:center;font-size:13px;font-weight:500;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:none}
+#ytc-panel .ytc-pill svg{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytc-panel .ytc-pill.is-primary,#ytc-panel .ytc-pill.is-primary:hover{border-color:transparent;background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f}
+html:not([dark]) #ytc-panel .ytc-pill.is-primary{color:#fff}
+#ytc-panel .ytc-pill.is-danger,#ytc-panel .ytc-pill.is-danger:hover{border-color:transparent;background:#cc3329;color:#fff}
+#ytc-panel .ytc-pill:is(.is-primary,.is-danger):hover:not(:disabled){filter:brightness(1.1)}
+#ytc-panel .ytc-tabs-wrap{padding:12px 16px 4px}
+#ytc-panel .ytc-acts{display:flex;justify-content:flex-end;gap:8px;padding:2px 20px 10px}
+#ytc-panel input[hidden]{display:none}
 #ytc-panel .ytc-bk-err{margin:0;font-size:12px;color:#e05a52}
 #ytc-panel.ytc-bm-mode{position:relative;display:flex;flex-direction:column;overflow:hidden;padding:0}
 #ytc-panel.ytc-bm-mode .ytc-header{position:static;flex:0 0 auto}
 #ytc-panel .ytc-bm-tabs{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25))}
 #ytc-panel .ytc-bm-tab{min-height:32px;padding:0 10px;border-radius:8px;justify-content:center;gap:5px;font-size:12.5px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-bm-tab[aria-selected="true"]{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14));color:var(--yt-spec-text-primary,inherit);font-weight:600;box-shadow:inset 0 0 0 1px var(--yt-spec-10-percent-layer,rgba(128,128,128,.25))}
-#ytc-panel .ytc-bm-tcnt{font-size:11px;font-variant-numeric:tabular-nums;opacity:.78}
+#ytc-panel .ytc-bm-tcnt{min-width:18px;padding:0 6px;border-radius:9px;font-size:12px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums;background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.2));color:var(--yt-spec-text-primary,#0f0f0f)}
 #ytc-panel .ytc-bm-ctx{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25))}
 #ytc-panel .ytc-bm-back{width:auto;min-height:30px;padding:0 8px 0 6px;border-radius:7px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));font-size:12.5px;font-weight:500;gap:3px;flex:0 0 auto}
 #ytc-panel .ytc-bm-dot{width:7px;height:7px;border-radius:50%;background:#2ba640;flex:0 0 auto}
@@ -962,10 +993,10 @@
 #ytc-panel .ytc-bm-cta.is-subtle{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));color:var(--yt-spec-call-to-action,#3ea6ff)}
 #ytc-panel .ytc-bm-filter{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px 6px}
 #ytc-panel .ytc-bm-swrap{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center}
-#ytc-panel .ytc-bm-search{width:100%;height:32px;min-height:32px;margin:0;padding:0 28px 0 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:12.5px}
+#ytc-panel .ytc-bm-search{width:100%;height:36px;min-height:36px;margin:0;padding:0 28px 0 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:12.5px}
 #ytc-panel .ytc-bm-search:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-1px}
 #ytc-panel .ytc-bm-sclr{position:absolute;right:3px;width:24px;height:24px;min-height:24px;padding:0;justify-content:center;border-radius:5px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
-#ytc-panel .ytc-bm-sort{flex:0 0 auto;height:32px;max-width:128px;padding:0 6px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-base-background,#161616);color:inherit;font:inherit;font-size:12px;cursor:pointer}
+#ytc-panel .ytc-bm-sort{flex:0 0 136px;width:136px;height:36px;padding:0 6px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:var(--yt-spec-base-background,#161616);color:inherit;font:inherit;font-size:12px;cursor:pointer}
 #ytc-panel .ytc-bm-sort:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:1px}
 #ytc-panel .ytc-bm-body{flex:1 1 auto;overflow-y:auto;padding:2px 0 8px}
 #ytc-panel .ytc-bm-note{margin:0 12px 4px;font-size:11.5px;color:var(--yt-spec-text-secondary,#606060)}
@@ -980,7 +1011,7 @@
 #ytc-panel.ytc-bm-mode .ytc-row{display:flex;align-items:center;gap:2px;padding:0 8px 0 0}
 #ytc-panel.ytc-bm-mode .ytc-row.ytc-armed{background:rgba(224,90,82,.14)}
 #ytc-panel.ytc-bm-mode .ytc-row .ytc-main{flex:1 1 auto;min-width:0;min-height:44px;padding:5px 8px 5px 12px;display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;text-align:left;cursor:pointer}
-#ytc-panel.ytc-bm-mode .ytc-row .ytc-main:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.1))}
+#ytc-panel.ytc-bm-mode .ytc-row .ytc-main:hover{background:var(--ytc-hover)}
 #ytc-panel.ytc-bm-mode .ytc-row .ytc-main:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-2px}
 #ytc-panel.ytc-bm-mode .ytc-row .ytc-time{flex:0 0 auto;min-width:48px;padding:2px 6px;border-radius:5px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));color:var(--yt-spec-call-to-action,#3ea6ff);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
 #ytc-panel.ytc-bm-mode .ytc-row .ytc-name{flex:1 1 auto;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1006,7 +1037,7 @@
 #ytc-panel .ytc-bm-fbtns{display:flex;gap:8px;margin-top:4px}
 #ytc-panel .ytc-bm-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:19px;font-size:13px;font-weight:500;justify-content:center;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
 #ytc-panel .ytc-bm-btn.is-primary{background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f}
-#ytc-panel.ytc-ra-mode{display:flex;flex-direction:column;height:min(82dvh,620px);overflow:hidden;padding:0}
+#ytc-panel.ytc-ra-mode{display:flex;flex-direction:column;overflow:hidden;padding:0}
 #ytc-panel.ytc-ra-mode .ytc-head{flex:0 0 auto;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
 #ytc-panel .ytc-ra-body{flex:1 1 auto;overflow-y:auto;padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
 #ytc-panel .ytc-ra-banner{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.22));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08))}
@@ -1016,9 +1047,9 @@
 #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#2ba640}
 html:not([dark]) #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#137333}
 #ytc-panel .ytc-ra-btitle{margin:0;font-size:13.5px;font-weight:600;line-height:1.35}
-#ytc-panel .ytc-ra-bmeta{margin:2px 0 0;font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums}
+#ytc-panel .ytc-ra-bmeta{margin:2px 0 0;overflow-wrap:anywhere;font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums}
 #ytc-panel .ytc-ra-sec{display:flex;flex-direction:column;gap:6px}
-#ytc-panel .ytc-ra-label{margin:0;font-size:12.5px;font-weight:600;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-ra-label{margin:0;font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-ra-copy{margin:0;font-size:13px;line-height:1.5}
 #ytc-panel .ytc-ra-card{border-radius:10px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2));overflow:hidden}
 #ytc-panel .ytc-ra-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;font-size:13px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
@@ -1033,24 +1064,51 @@ html:not([dark]) #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#137333
 #ytc-panel .ytc-ra-hicon{width:15px;height:15px;margin-top:2px;flex:0 0 auto;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-ra-foot{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
 #ytc-panel .ytc-ra-btn{width:auto;min-height:44px;padding:0 18px;border-radius:999px;font-size:13.5px;font-weight:600;justify-content:center;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.28));background:transparent;color:inherit}
-#ytc-panel .ytc-ra-btn:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
+#ytc-panel .ytc-ra-btn:hover{background:var(--ytc-hover)}
 #ytc-panel .ytc-ra-btn:active{background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.22))}
 #ytc-panel .ytc-ra-btn.is-primary{min-width:120px;border:0;background:var(--yt-spec-call-to-action,#3ea6ff);color:var(--yt-spec-text-primary-inverse,#0f0f0f)}
 #ytc-panel .ytc-bk-fallback{display:flex;flex-direction:column;gap:4px}
 #ytc-panel .ytc-bk-fallback[hidden]{display:none}
 #ytc-panel .ytc-bk-fallback label{font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-bk-fallback textarea{width:100%;height:92px;margin:0;padding:8px 10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.35));border-radius:8px;background:var(--yt-spec-base-background,#121212);color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;box-sizing:border-box}
-#ytc-panel .ytc-sh-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:8px 20px;box-sizing:border-box}
-#ytc-panel .ytc-sh-row.is-disabled{opacity:.42;pointer-events:none;user-select:none}
-#ytc-panel .ytc-sh-row>label{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35;cursor:pointer}
-#ytc-panel .ytc-sh-tlabel{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
-#ytc-panel .ytc-sh-sub{display:block;font-size:11.5px;line-height:1.35;min-height:16px;color:var(--yt-spec-text-secondary,#aaa)}
-html:not([dark]) #ytc-panel .ytc-sh-sub{color:#606060}
-#ytc-panel .ytc-sh-select{flex:0 0 auto;max-width:168px;min-height:34px;padding:5px 8px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-base-background,#181818);color:inherit;font:inherit;font-size:12.5px;cursor:pointer;color-scheme:light dark}
-#ytc-panel .ytc-sh-select.is-uniform{width:152px}
-html:not([dark]) #ytc-panel .ytc-sh-select{background:#fff;color:#0f0f0f}
-#ytc-panel .ytc-sh-select:focus-visible{outline:2px solid #065fd4;outline-offset:-1px}
-html[dark] #ytc-panel .ytc-sh-select:focus-visible{outline-color:#3ea6ff}
+#ytc-panel .ytc-ctl{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:4px 20px}
+#ytc-panel .ytc-ctl.is-stacked{flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:8px 20px}
+#ytc-panel .ytc-ctl.is-disabled{opacity:.42;pointer-events:none;user-select:none}
+#ytc-panel .ytc-ctl.is-disabled+.ytc-preview-box{opacity:.42}
+#ytc-panel .ytc-ctl-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35;text-align:left}
+#ytc-panel .ytc-ctl>.ytc-ctl-text,#ytc-panel .ytc-vf-mode-row>label{cursor:default;user-select:none}
+#ytc-panel .ytc-ctl-sub{display:block;font-size:12px;line-height:1.35;min-height:16px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel button>.ytc-ctl-text{padding:6px 0}
+#ytc-panel select{color-scheme:light dark}
+html[dark] #ytc-panel select{color-scheme:dark}
+html:not([dark]) #ytc-panel select{color-scheme:light}
+#ytc-panel select:focus-visible,#ytc-panel input[type="range"]:focus-visible{outline:2px solid #065fd4;outline-offset:1px}
+html[dark] #ytc-panel select:focus-visible,html[dark] #ytc-panel input[type="range"]:focus-visible{outline-color:#3ea6ff}
+/* Values stay quieter than their labels: no box, grey at the default, and the text color once changed */
+#ytc-panel .ytc-ctl-select{appearance:none;flex:0 0 auto;width:auto;max-width:168px;height:36px;padding:5px 26px 5px 0;border:0;border-radius:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23606060' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 4px center;color:var(--yt-spec-text-secondary,#606060);font:inherit;font-size:13px;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
+html[dark] #ytc-panel .ytc-ctl-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23aaaaaa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")}
+#ytc-panel .ytc-ctl-select option{background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);font-weight:400}
+#ytc-panel :is(.ytc-ctl-select,.ytc-step output).is-changed{color:var(--yt-spec-text-primary,#0f0f0f);font-weight:500}
+#ytc-panel .ytc-vf-select{background:var(--yt-spec-base-background,#fff)}
+html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.ytc-ra-btn.is-primary,.ytc-bm-cta:not(.is-subtle)){color:#fff}
+#ytc-panel .ytc-seg{display:flex;gap:2px;height:36px;padding:2px;border-radius:10px;background:rgba(128,128,128,.14)}
+#ytc-panel .ytc-ctl>.ytc-seg{flex:0 0 168px}
+#ytc-panel .ytc-seg button{flex:1 1 0;width:auto;min-width:0;min-height:0;padding:0;border-radius:8px;justify-content:center;font-size:13px;white-space:nowrap;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-seg button:is([aria-checked="true"],[aria-selected="true"]){background:rgba(128,128,128,.34);color:var(--yt-spec-text-primary,#0f0f0f);font-weight:500}
+#ytc-panel .ytc-seg button:focus-visible{outline-offset:2px}
+#ytc-panel .ytc-step{flex:0 0 116px;width:116px;height:36px;display:flex;align-items:center;justify-content:space-between}
+#ytc-panel .ytc-step button{width:36px;height:36px;min-height:36px;padding:0;justify-content:center;border-radius:50%;font-size:18px;line-height:1;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
+#ytc-panel .ytc-step button:hover:not(:disabled){background:rgba(128,128,128,.42)}
+#ytc-panel .ytc-step output{min-width:32px;font-size:15px;color:var(--yt-spec-text-secondary,#606060);text-align:center;font-variant-numeric:tabular-nums}
+#ytc-panel .ytc-slide{display:flex;align-items:center;gap:12px}
+#ytc-panel .ytc-slide input[type="range"]{flex:1 1 auto;width:auto;min-width:0;min-height:28px;margin:0;padding:0;border:0;background:none;accent-color:var(--yt-spec-call-to-action,#065fd4);cursor:pointer}
+#ytc-panel .ytc-badge{flex:0 0 68px;display:flex;align-items:center;justify-content:center;height:36px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-base-background,#fff);font-size:13px;cursor:text}
+#ytc-panel .ytc-badge:hover{border-color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-badge:focus-within{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:1px}
+#ytc-panel .ytc-badge .ytc-num{width:25px;min-height:0;height:100%;margin:0;padding:0 1px 0 0;border:0;background:none;outline:0;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
+#ytc-panel .ytc-num::-webkit-inner-spin-button,#ytc-panel .ytc-num::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+#ytc-panel .ytc-preview-box.is-grid{display:grid;align-content:start;align-items:start;gap:6px}
+#ytc-panel .ytc-pv-card{aspect-ratio:16/11;border-radius:4px;background:linear-gradient(rgba(128,128,128,.42) 78%,transparent 78% 86%,rgba(128,128,128,.28) 86%)}
 #ytc-panel .ytc-preview-box{margin:6px 20px 10px;height:98px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));background:rgba(128,128,128,.08);display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;position:relative;overflow:hidden}
 #ytc-panel .ytc-pv-panel{width:54px;height:78px;border-radius:6px;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.3);display:flex;flex-direction:column;gap:4px;padding:6px 5px;font-size:9px;color:var(--yt-spec-text-secondary,#aaa)}
 #ytc-panel .ytc-pv-line{height:4px;border-radius:2px;background:rgba(128,128,128,.45)}
@@ -1065,7 +1123,7 @@ html[dark] #ytc-panel .ytc-sh-select:focus-visible{outline-color:#3ea6ff}
 #ytc-panel .ytc-pv-wb{position:absolute;left:0;right:0;bottom:0;height:14px;background:rgba(15,15,15,.85);border-top:2px solid #ff0033;display:flex;align-items:center;justify-content:space-between;padding:0 3px;font-size:7px;color:#fff}
 #ytc-panel .ytc-ra-btn.is-primary:hover{opacity:.92}
 #ytc-panel .ytc-ra-btn.is-primary:active{opacity:.82}
-@media (prefers-reduced-motion:reduce){#ytc-panel .ytc-switch,#ytc-panel .ytc-switch::after{transition:none}}
+@media (prefers-reduced-motion:reduce){#ytc-panel .ytc-switch,#ytc-panel .ytc-switch::after,#ytc-panel .ytc-bk-exp{transition:none}}
 `;
 
   const REAPPLY_FLOAT_CSS = `
@@ -1081,17 +1139,17 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 #ytc-ra-float .ytc-raf-head.is-disabled .ytc-raf-icon{color:var(--yt-spec-call-to-action,#3ea6ff)}
 #ytc-ra-float .ytc-raf-text{flex:1 1 auto;min-width:0}
 #ytc-ra-float .ytc-raf-title{margin:0;font-size:13px;font-weight:600;line-height:1.3}
-#ytc-ra-float .ytc-raf-meta{margin:1px 0 0;font-size:11px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums}
+#ytc-ra-float .ytc-raf-meta{margin:1px 0 0;font-size:12px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums}
 #ytc-ra-float .ytc-raf-close{width:44px;height:44px;margin:-7px -6px -7px 0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
 #ytc-ra-float .ytc-raf-close:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14))}
 #ytc-ra-float .ytc-raf-close:active{background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.24))}
 #ytc-ra-float .ytc-raf-close:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#3ea6ff);outline-offset:-2px}
 #ytc-ra-float .ytc-raf-list{padding:6px 12px 8px;display:flex;flex-direction:column}
-#ytc-ra-float .ytc-raf-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
+#ytc-ra-float .ytc-raf-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12.5px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
 #ytc-ra-float .ytc-raf-row:last-child{border-bottom:0}
 #ytc-ra-float .ytc-raf-name{font-weight:500}
 #ytc-ra-float .ytc-raf-val{color:var(--yt-spec-text-secondary,#aaa);text-align:right;font-variant-numeric:tabular-nums}
-#ytc-ra-float .ytc-raf-off{padding:5px 0 2px;font-size:11px;color:var(--yt-spec-text-secondary,#aaa)}
+#ytc-ra-float .ytc-raf-off{padding:5px 0 2px;font-size:12px;color:var(--yt-spec-text-secondary,#aaa)}
 `;
 
   let panelState = null;
@@ -1159,7 +1217,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     // The add dialog owns every key while it is open, including Tab and Escape
     if (document.getElementById('ytc-dialog')) return;
     if (e.key === 'Escape') {
-      if (document.activeElement?.classList.contains('ytc-vf-snum')) return;
+      if (document.activeElement?.matches('.ytc-vf-snum, .ytc-num')) return;
       e.stopPropagation();
       const box = document.getElementById('ytc-backup') || document.getElementById('ytc-marks-backup');
       // A pasted export is worth one keystroke of protection
@@ -1191,7 +1249,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         closePanel();
         return;
       }
-      if (panelState && (panelState.view === 'featureBackup' || panelState.view === 'number' || panelState.view === 'options')) {
+      if (panelState && panelState.view === 'featureBackup') {
         panelState.view = panelState.sub ? 'sub' : 'settings';
         render();
         return;
@@ -1221,7 +1279,9 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     if (e.key !== 'Tab') return;
     const panel = document.getElementById('ytc-panel');
     if (!panel) return;
-    const items = [...panel.querySelectorAll('a[href], button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')];
+    const items = [...panel.querySelectorAll('a[href], button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')]
+      // Unchecked radios and rows disabled in place are not Tab stops
+      .filter((el) => el.tabIndex >= 0 && !el.closest('[inert]'));
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -1237,12 +1297,32 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     }
   }
 
-  function settingRow(label, value, onClick, pressed) {
+  // Label with an optional one-line note under it
+  function rowText(tag, label, sub) {
+    const text = document.createElement(tag);
+    text.className = 'ytc-ctl-text';
+    const main = document.createElement('span');
+    main.textContent = label;
+    text.append(main);
+    if (sub !== undefined) {
+      const note = document.createElement('span');
+      note.className = 'ytc-ctl-sub';
+      note.textContent = sub;
+      text.append(note);
+    }
+    return text;
+  }
+
+  function settingRow(label, value, onClick, pressed, sub) {
     const button = document.createElement('button');
     button.type = 'button';
-    const name = document.createElement('span');
-    name.textContent = label;
-    button.append(name);
+    if (sub === undefined) {
+      const name = document.createElement('span');
+      name.textContent = label;
+      button.append(name);
+    } else {
+      button.append(rowText('span', label, sub));
+    }
     if (typeof pressed === 'boolean') {
       button.setAttribute('aria-pressed', String(pressed));
       const toggle = document.createElement('span');
@@ -1260,20 +1340,231 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     return button;
   }
 
-  function optionRow(label, active, onClick) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    const mark = document.createElement('span');
-    mark.className = 'ytc-mark';
-    mark.setAttribute('aria-hidden', 'true');
-    mark.textContent = active ? '\u2713' : '';
-    button.append(mark, document.createTextNode(label));
-    if (active) button.setAttribute('aria-current', 'true');
-    button.addEventListener('click', onClick);
-    return button;
+  // Rows stay in place when they do not apply, so nothing below them moves
+  function setRowDisabled(row, disabled) {
+    row.classList.toggle('is-disabled', disabled);
+    if (row.tagName === 'BUTTON') {
+      row.disabled = disabled;
+      return;
+    }
+    row.toggleAttribute('inert', disabled);
+    for (const el of row.querySelectorAll('select, input')) el.disabled = disabled;
   }
 
-  function panelHeader(titleText, onBack, crumb) {
+  function controlRow(id, label, control, { sub, stacked = false } = {}) {
+    const row = document.createElement('div');
+    row.className = stacked ? 'ytc-ctl is-stacked' : 'ytc-ctl';
+    // Grouped buttons are named by aria-labelledby, native controls by <label for>
+    const grouped = control.hasAttribute('role');
+    const text = rowText(grouped ? 'span' : 'label', label, sub);
+    if (grouped) {
+      text.firstChild.id = `${id}-label`;
+      control.setAttribute('aria-labelledby', `${id}-label`);
+    } else {
+      text.htmlFor = id;
+      // The label names the control for screen readers, but a click on it does nothing (chosen by the user)
+      text.addEventListener('click', (e) => e.preventDefault());
+    }
+    // Arrow keys change the control and must not also seek the video
+    row.addEventListener('keydown', (e) => {
+      if (e.key.startsWith('Arrow')) e.stopPropagation();
+    });
+    row.append(text, control);
+    return row;
+  }
+
+  // A dropdown is as wide as its longest option. A changed value uses another font weight, which can
+  // change that width, so the wider of both weights is kept and nothing beside it moves on a change
+  function holdSelectWidth(sel) {
+    queueMicrotask(() => {
+      if (!sel.isConnected) return;
+      const changed = sel.classList.contains('is-changed');
+      sel.classList.remove('is-changed');
+      const plain = sel.getBoundingClientRect().width;
+      sel.classList.add('is-changed');
+      const bold = sel.getBoundingClientRect().width;
+      sel.classList.toggle('is-changed', changed);
+      const width = Math.ceil(Math.max(plain, bold));
+      if (width) sel.style.width = `${width}px`;
+    });
+  }
+
+  // `def` is the default value: anything else is shown as changed
+  function selectControl(id, options, value, def, onChange) {
+    const sel = document.createElement('select');
+    sel.id = id;
+    sel.className = 'ytc-ctl-select';
+    for (const [v, text] of options) {
+      const o = document.createElement('option');
+      o.value = String(v);
+      o.textContent = text;
+      if (v === value) o.selected = true;
+      sel.append(o);
+    }
+    sel.classList.toggle('is-changed', value !== def);
+    sel.addEventListener('change', () => {
+      const hit = options.find(([v]) => String(v) === sel.value);
+      if (!hit) return;
+      sel.classList.toggle('is-changed', hit[0] !== def);
+      onChange(hit[0]);
+    });
+    holdSelectWidth(sel);
+    return sel;
+  }
+
+  function segmentedControl(id, options, value, onChange) {
+    const group = document.createElement('div');
+    group.id = id;
+    group.className = 'ytc-seg';
+    group.setAttribute('role', 'radiogroup');
+    let current = Math.max(0, options.findIndex(([v]) => v === value));
+    const radios = options.map(([, text], i) => {
+      const radio = document.createElement('button');
+      radio.type = 'button';
+      radio.setAttribute('role', 'radio');
+      radio.textContent = text;
+      radio.addEventListener('click', () => pick(i));
+      return radio;
+    });
+    const mark = () => {
+      radios.forEach((radio, i) => {
+        radio.setAttribute('aria-checked', String(i === current));
+        radio.tabIndex = i === current ? 0 : -1;
+      });
+    };
+    const pick = (i) => {
+      if (i === current) return;
+      current = i;
+      mark();
+      onChange(options[i][0]);
+    };
+    group.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = (current + step + radios.length) % radios.length;
+      radios[next].focus();
+      pick(next);
+    });
+    mark();
+    group.append(...radios);
+    return group;
+  }
+
+  function stepperControl(id, label, options, value, def, onChange) {
+    const box = document.createElement('div');
+    box.id = id;
+    box.className = 'ytc-step';
+    box.setAttribute('role', 'group');
+    let current = Math.max(0, options.findIndex(([v]) => v === value));
+    const out = document.createElement('output');
+    const button = (text, verb, step) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.setAttribute('aria-label', `${verb} ${label.toLowerCase()}`);
+      b.addEventListener('click', () => {
+        current += step;
+        sync();
+        // A button that just hit its limit is disabled and would drop the focus
+        if (b.disabled) (b === less ? more : less).focus();
+        onChange(options[current][0]);
+      });
+      return b;
+    };
+    const less = button('-', 'Decrease', -1);
+    const more = button('+', 'Increase', 1);
+    const sync = () => {
+      out.textContent = options[current][1];
+      out.classList.toggle('is-changed', options[current][0] !== def);
+      less.disabled = current === 0;
+      more.disabled = current === options.length - 1;
+    };
+    sync();
+    box.append(less, out, more);
+    return box;
+  }
+
+  // A slider for quick changes and a number box for an exact value; both show the same number
+  function sliderControl(id, row, value, onChange) {
+    const box = document.createElement('div');
+    box.className = 'ytc-slide';
+    const field = (type) => {
+      const input = document.createElement('input');
+      input.type = type;
+      input.min = String(row.min);
+      input.max = String(row.max);
+      return input;
+    };
+    const range = field('range');
+    range.id = id;
+    const num = field('number');
+    num.className = 'ytc-num';
+    num.setAttribute('aria-label', `${row.label}, exact value`);
+    let saved = value;
+    const show = (v) => {
+      range.value = String(v);
+      num.value = String(v);
+      range.setAttribute('aria-valuetext', `${v}%`);
+    };
+    const save = (v) => {
+      show(v);
+      if (v === saved) return;
+      saved = v;
+      onChange(v);
+    };
+    const saveTyped = () => {
+      const typed = num.value.trim() === '' ? NaN : Math.round(Number(num.value));
+      save(Number.isFinite(typed) ? Math.min(row.max, Math.max(row.min, typed)) : saved);
+    };
+    range.addEventListener('input', () => show(Number(range.value)));
+    // Stored on release only, so a drag is one write
+    range.addEventListener('change', () => save(Number(range.value)));
+    num.addEventListener('focus', () => num.select());
+    num.addEventListener('change', saveTyped);
+    num.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Enter') saveTyped();
+      else show(saved);
+      range.focus();
+    });
+    show(value);
+    // A label, so a click on the percent sign also starts typing
+    const badge = document.createElement('label');
+    badge.className = 'ytc-badge';
+    badge.append(num, '%');
+    box.append(range, badge);
+    return box;
+  }
+
+  // Builds the control a schema row asks for and stores its value
+  function inlineControl(row, onChange) {
+    const id = `ytc-ctl-${row.key}`;
+    const value = read(row);
+    const save = (v) => {
+      put(row.key, v);
+      onChange(v);
+    };
+    if (row.type === 'number') return controlRow(id, row.label, sliderControl(id, row, value, save), { stacked: true });
+    if (row.ui === 'stepper') return controlRow(id, row.label, stepperControl(id, row.label, row.options, value, row.def, save));
+    return controlRow(id, row.label, selectControl(id, row.options, value, row.def, save));
+  }
+
+  function drawGridPreview(box, columns) {
+    box.style.gridTemplateColumns = `repeat(${columns},1fr)`;
+    box.replaceChildren(
+      ...Array.from({ length: columns * 4 }, () => {
+        const card = document.createElement('span');
+        card.className = 'ytc-pv-card';
+        return card;
+      })
+    );
+  }
+
+  function panelHeader(titleText, onBack, crumb, onClose = closePanel) {
     const bar = document.createElement('div');
     bar.className = onBack ? 'ytc-header with-back' : 'ytc-header';
     if (onBack) {
@@ -1306,7 +1597,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     close.className = 'ytc-close';
     close.setAttribute('aria-label', 'Close');
     close.textContent = '\u00d7';
-    close.addEventListener('click', closePanel);
+    close.addEventListener('click', onClose);
     bar.append(wrap, close);
     return bar;
   }
@@ -1327,6 +1618,33 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     return mark;
   };
 
+  // Circular arrow, built with DOM calls so it works under Trusted Types
+  const reloadIcon = () => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of ['M3 12a9 9 0 1 0 3-6.7', 'M3 4v5h5']) {
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+    }
+    return svg;
+  };
+
+  // Reset rows: grey label with a reset icon, red and bold while waiting for the second click
+  function resetButton(text, armed) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(reloadIcon(), document.createElement('span'));
+    setResetButton(button, text, armed);
+    return button;
+  }
+  function setResetButton(button, text, armed) {
+    button.className = armed ? 'ytc-reset ytc-reset-armed' : 'ytc-reset';
+    button.lastChild.textContent = text;
+  }
+
   function notifyChange() {
     document.dispatchEvent(new Event('ytc-change'));
   }
@@ -1336,6 +1654,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     if (!panel || !panelState) return;
     panel.classList.toggle('ytc-bm-mode', panelState.view === 'list');
     panel.classList.toggle('ytc-ra-mode', panelState.view === 'reapply');
+    panel.classList.remove('ytc-foot-mode');
     if (panelState.view === 'hub') {
       renderHub(panel);
       return;
@@ -1367,77 +1686,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       renderHub(panel);
       return;
     }
-    if (panelState.view === 'number') {
-      const row = feature.rows.find((r) => r.key === panelState.rowKey);
-      const sub = feature.subsections?.find((s) => s.id === panelState.sub);
-      const backView = sub ? 'sub' : 'settings';
-      if (!row) {
-        panelState.view = backView;
-        render();
-        return;
-      }
-      panel.textContent = '';
-      panel.append(
-        panelHeader(row.label, () => {
-          panelState.view = backView;
-          render();
-        }, sub ? `${feature.short} \u203a ${sub.title}` : feature.short)
-      );
-      panel.setAttribute('aria-label', row.label);
-      const lbl = document.createElement('label');
-      lbl.className = 'ytc-label';
-      lbl.setAttribute('for', 'ytc-number-input');
-      lbl.textContent = `Value (${row.min} to ${row.max})`;
-      const inp = document.createElement('input');
-      inp.id = 'ytc-number-input';
-      inp.type = 'number';
-      inp.min = String(row.min);
-      inp.max = String(row.max);
-      inp.value = String(read(row));
-      const save = document.createElement('button');
-      save.type = 'button';
-      save.textContent = 'Save';
-      save.addEventListener('click', () => {
-        const n = Math.min(row.max, Math.max(row.min, Math.round(Number(inp.value) || row.def)));
-        put(row.key, n);
-        panelState.view = backView;
-        render();
-        notifyChange();
-      });
-      panel.append(lbl, inp, save);
-      inp.focus();
-      return;
-    }
-    if (panelState.view === 'options') {
-      const row = feature.rows.find((r) => r.key === panelState.rowKey);
-      const sub = feature.subsections?.find((s) => s.id === panelState.sub);
-      const backView = sub ? 'sub' : 'settings';
-      if (!row) {
-        panelState.view = backView;
-        render();
-        return;
-      }
-      panel.textContent = '';
-      panel.append(
-        panelHeader(row.label, () => {
-          panelState.view = backView;
-          render();
-        }, sub ? `${feature.short} \u203a ${sub.title}` : feature.short)
-      );
-      panel.setAttribute('aria-label', row.label);
-
-      const current = read(row);
-      for (const [value, label] of row.options) {
-        panel.append(
-          optionRow(label, current === value, () => {
-            put(row.key, value);
-            panelState.view = backView;
-            render();
-            notifyChange();
-          })
-        );
-      }
-    } else if (panelState.view === 'sub') {
+    if (panelState.view === 'sub') {
       const sub = feature.subsections?.find((s) => s.id === panelState.sub);
       if (!sub) {
         panelState.view = 'settings';
@@ -1460,24 +1709,25 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         const box = document.createElement('div');
         box.className = 'ytc-vf-box';
         let glob = vfReadGlobal();
-        const commitGlobal = (next) => {
+        const commitGlobal = (next, store = true) => {
           glob = vfNormalize(next);
-          vfWriteGlobal(glob);
+          if (store) vfWriteGlobal(glob);
           const id = videoIdFromUrl();
           if (id && !vfReadVideos()[id] && !vfLive.dirty) {
             vfLive.values = { ...glob };
           }
           vfApply();
-          if (document.getElementById('ytc-vf-popover')) vfRenderPopover();
+          if (store && document.getElementById('ytc-vf-popover')) vfRenderPopover();
         };
         const modeRow = document.createElement('div');
         modeRow.className = 'ytc-vf-mode-row';
         const modeLab = document.createElement('label');
         modeLab.htmlFor = 'ytc-vf-g-mode';
         modeLab.textContent = 'Mode';
+        modeLab.addEventListener('click', (e) => e.preventDefault());
         const modeSelect = document.createElement('select');
         modeSelect.id = 'ytc-vf-g-mode';
-        modeSelect.className = 'ytc-vf-select';
+        modeSelect.className = 'ytc-ctl-select';
         modeSelect.setAttribute('aria-label', 'Global filter mode');
         for (const [val, label] of [...VF_PRESETS.map((pr) => [pr.id, pr.label]), ['custom', 'Custom']]) {
           const opt = document.createElement('option');
@@ -1485,7 +1735,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           opt.textContent = label;
           modeSelect.append(opt);
         }
-        modeSelect.value = vfDetectMode(glob, false);
+        const syncMode = () => {
+          modeSelect.value = vfDetectMode(glob, false);
+          modeSelect.classList.toggle('is-changed', modeSelect.value !== 'neutral');
+        };
+        syncMode();
+        holdSelectWidth(modeSelect);
         modeSelect.addEventListener('change', () => {
           if (modeSelect.value === 'custom') return;
           const preset = VF_PRESETS.find((pr) => pr.id === modeSelect.value);
@@ -1532,11 +1787,11 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             input.value = String(glob[p.key]);
             valBtn.textContent = vfFormat(p, glob[p.key]);
             rstBtn.disabled = !muted && glob[p.key] === p.def;
-            modeSelect.value = vfDetectMode(glob, false);
+            syncMode();
           };
-          const update = (v) => {
+          const update = (v, store = true) => {
             const nextDisabled = (glob.disabled || []).filter((k) => k !== p.key);
-            commitGlobal({ ...glob, [p.key]: v, disabled: nextDisabled });
+            commitGlobal({ ...glob, [p.key]: v, disabled: nextDisabled }, store);
             syncRow();
           };
           nameBtn.addEventListener('click', () => {
@@ -1546,7 +1801,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             commitGlobal({ ...glob, disabled: [...nextDisabled] });
             syncRow();
           });
-          input.addEventListener('input', () => update(Number(input.value)));
+          input.addEventListener('input', () => update(Number(input.value), false));
+          input.addEventListener('change', () => update(Number(input.value)));
           valBtn.addEventListener('click', () => {
             const numIn = document.createElement('input');
             numIn.type = 'number';
@@ -1685,9 +1941,15 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
           const clearAll = document.createElement('button');
           clearAll.type = 'button';
-          clearAll.className = 'ytc-reset-armed';
           clearAll.textContent = 'Clear all saved videos';
+          let clearArmed = false;
           clearAll.addEventListener('click', () => {
+            if (!clearArmed) {
+              clearArmed = true;
+              clearAll.className = 'ytc-reset-armed';
+              clearAll.textContent = 'Click again to clear all saved videos';
+              return;
+            }
             vfWriteVideos({});
             vfPanelFilter.query = '';
             notifyChange();
@@ -1700,62 +1962,20 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
       if (feature.id === 'shorts') {
         const shToggle = (label, pressed, onClick, opts = {}) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.setAttribute('aria-pressed', String(pressed));
-          if (opts.disabled) {
-            btn.disabled = true;
-            btn.classList.add('is-disabled');
-          }
-          const wrap = document.createElement('span');
-          wrap.className = 'ytc-sh-tlabel';
-          const main = document.createElement('span');
-          main.textContent = label;
-          wrap.append(main);
-          if (opts.sub !== undefined) {
-            const subEl = document.createElement('span');
-            subEl.className = 'ytc-sh-sub';
-            subEl.textContent = opts.sub;
-            wrap.append(subEl);
-          }
-          const sw = document.createElement('span');
-          sw.className = 'ytc-switch';
-          sw.setAttribute('aria-hidden', 'true');
-          btn.append(wrap, sw);
-          btn.addEventListener('click', onClick);
+          const btn = settingRow(label, '', onClick, pressed, opts.sub);
+          if (opts.disabled) setRowDisabled(btn, true);
           return btn;
         };
-        const shSelect = (id, label, value, options, onChange, opts = {}) => {
-          const row = document.createElement('div');
-          row.className = `ytc-sh-row${opts.disabled ? ' is-disabled' : ''}`;
-          if (opts.disabled) row.setAttribute('inert', '');
-          const lab = document.createElement('label');
-          lab.htmlFor = id;
-          const main = document.createElement('span');
-          main.textContent = label;
-          lab.append(main);
-          if (opts.sub !== undefined) {
-            const subEl = document.createElement('span');
-            subEl.className = 'ytc-sh-sub';
-            subEl.textContent = opts.sub;
-            lab.append(subEl);
-          }
-          const sel = document.createElement('select');
-          sel.id = id;
-          sel.className = `ytc-sh-select${opts.uniform ? ' is-uniform' : ''}`;
-          if (opts.disabled) sel.disabled = true;
-          for (const [v, text] of options) {
-            const o = document.createElement('option');
-            o.value = String(v);
-            o.textContent = text;
-            if (v === value) o.selected = true;
-            sel.append(o);
-          }
-          sel.addEventListener('change', () => {
-            const hit = options.find(([v]) => String(v) === sel.value);
-            if (hit) onChange(hit[0]);
-          });
-          row.append(lab, sel);
+        // These views redraw on change, so the control that was used gets its focus back
+        const shSelect = (id, label, key, options, opts = {}) => {
+          const setting = sub.rows.find((r) => r.key === key);
+          const row = controlRow(id, label, selectControl(id, options, read(setting), setting.def, (v) => {
+            put(key, v);
+            notifyChange();
+            render();
+            document.getElementById(id)?.focus({ preventScroll: true });
+          }), opts);
+          if (opts.disabled) setRowDisabled(row, true);
           return row;
         };
         const shSec = (text) => {
@@ -1827,11 +2047,11 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             const left = document.createElement('span');
             left.textContent = showTime ? '\u25b6 0:12' : '\u25b6';
             const right = document.createElement('span');
-            right.textContent = [showSpeed ? '1x' : '', showLoop ? '\u21bb' : ''].filter(Boolean).join(' ');
+            right.textContent = [showSpeed ? '1x' : '', showLoop ? '\u21ba' : ''].filter(Boolean).join(' ');
             wb.append(left, right);
             vid.append(wb);
           } else {
-            const segs = [showTime ? '0:12' : '', showSpeed ? '1x' : '', showLoop ? '\u21bb' : ''].filter(Boolean);
+            const segs = [showTime ? '0:12' : '', showSpeed ? '1x' : '', showLoop ? '\u21ba' : ''].filter(Boolean);
             if (segs.length) {
               const pill = document.createElement('span');
               pill.className = 'ytc-pv-pill';
@@ -1861,7 +2081,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           panel.append(
             shToggle('Open Shorts in Watch Page', toWatch, () => {
               put('shortsToWatch', !toWatch); notifyChange(); render();
-            }, { sub: 'Redirects all Shorts to /watch and pauses all Shorts player settings.' }),
+            }, { sub: 'Every Short opens in the normal player, so the other Shorts settings do nothing.' }),
             shToggle('Quick "Open in Watch" button', get('shortsWatchBtn', true) === true, () => {
               put('shortsWatchBtn', !(get('shortsWatchBtn', true) === true)); notifyChange(); render();
             }, { disabled: toWatch })
@@ -1877,26 +2097,24 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             comments: 'Starts with Comments open on the right.',
           };
           panel.append(
-            shSelect('ytc-sh-layout-sel', 'Shorts layout', curLayout, SHORTS_LAYOUTS, (v) => {
-              put('shortsLayout', v); notifyChange(); render();
-            }, { sub: layoutSubs[curLayout] || layoutSubs.off }),
-            shSec('Player & Action Bar'),
+            shSelect('ytc-sh-layout-sel', 'Shorts layout', 'shortsLayout', SHORTS_LAYOUTS, { sub: layoutSubs[curLayout] || layoutSubs.off }),
+            shSec('Player & action bar'),
             shToggle('Show Description button in action bar', get('shortsDescBtn', false) === true, () => {
               put('shortsDescBtn', !(get('shortsDescBtn', false) === true)); notifyChange(); render();
-            }, { sub: 'Adds a Desc toggle button to the Shorts action bar.' }),
+            }, { sub: 'Adds a Desc button next to Like and Comment.' }),
             shToggle('Replace comment count with "Comment"', get('shortsCommentLabel', false) === true, () => {
               put('shortsCommentLabel', !(get('shortsCommentLabel', false) === true)); notifyChange(); render();
             }),
             shToggle('Hide video info overlay', get('shortsHideVideoMeta', false) === true, () => {
               put('shortsHideVideoMeta', !(get('shortsHideVideoMeta', false) === true)); notifyChange(); render();
-            }, { sub: 'Hide channel & title shown at the bottom of the video.' }),
-            shToggle('Disable Ambient mode', get('shortsNoAmbient', false) === true, () => {
+            }, { sub: 'The channel and title over the bottom of the video.' }),
+            shToggle('Disable ambient mode', get('shortsNoAmbient', false) === true, () => {
               put('shortsNoAmbient', !(get('shortsNoAmbient', false) === true)); notifyChange(); render();
-            }, { sub: 'Remove colored glow behind the Shorts player.' }),
+            }, { sub: 'The colored glow behind the player.' }),
             shToggle('Move Next/Prev buttons beside video', get('shortsNavBesideVideo', false) === true, () => {
               put('shortsNavBesideVideo', !(get('shortsNavBesideVideo', false) === true)); notifyChange(); render();
             }),
-            shSec('Preview below'),
+            shSec('Preview'),
             buildShortsLayoutPreview()
           );
           return;
@@ -1909,7 +2127,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           const isWatchBar = styleMode === 'watch-bar';
           const overlayDisabled = isWatchBar || (!showTime && !showSpeed && !showLoop);
           panel.append(
-            shSec('Visible Elements'),
+            shSec('Visible elements'),
             shToggle('Show timestamp (current / duration)', showTime, () => {
               put('shortsTimestamp', !showTime); notifyChange(); render();
             }),
@@ -1918,18 +2136,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             }),
             shToggle('Show loop button', showLoop, () => {
               put('shortsLoopBtn', !showLoop); notifyChange(); render();
-            }, { sub: 'Synced with YouTube loop (priority over Auto-Advance).' }),
-            shSec('Style & Position'),
-            shSelect('ytc-sh-style-sel', 'Controls style', styleMode, SHORTS_CONTROLS_STYLES, (v) => {
-              put('shortsControlsStyle', v); notifyChange(); render();
-            }, { uniform: true, sub: isWatchBar ? 'Docks a Watch-style control bar at the bottom.' : 'Compact translucent pill over the video.' }),
-            shSelect('ytc-sh-prog-sel', 'Progress bar position', get('shortsProgressPos', 'bottom'), SHORTS_PROGRESS_POS, (v) => {
-              put('shortsProgressPos', v); notifyChange(); render();
-            }, { uniform: true, disabled: isWatchBar }),
-            shSelect('ytc-sh-ov-sel', 'Overlay pill position', get('shortsOverlayPos', 'top-right'), SHORTS_OVERLAY_POS, (v) => {
-              put('shortsOverlayPos', v); notifyChange(); render();
-            }, { uniform: true, disabled: overlayDisabled }),
-            shSec('Preview below'),
+            }, { sub: "Same switch as YouTube's own loop." }),
+            shSec('Style & position'),
+            shSelect('ytc-sh-style-sel', 'Controls style', 'shortsControlsStyle', SHORTS_CONTROLS_STYLES, { sub: isWatchBar ? 'Bar docked at the bottom.' : 'Small pill over the video.' }),
+            shSelect('ytc-sh-prog-sel', 'Progress bar position', 'shortsProgressPos', SHORTS_PROGRESS_POS, { disabled: isWatchBar }),
+            shSelect('ytc-sh-ov-sel', 'Overlay pill position', 'shortsOverlayPos', SHORTS_OVERLAY_POS, { disabled: overlayDisabled }),
+            shSec('Preview'),
             buildShortsControlsPreview()
           );
           return;
@@ -1939,45 +2151,40 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           const autoOn = get('shortsAutoAdvance', false) === true;
           const pauseComm = get('shortsPauseAdvanceComments', true) === true;
           const seekOn = get('shortsSeekHotkeys', true) === true;
-          const autoSub = !autoOn
-            ? 'Advance automatically when a Short ends.'
-            : loopOn
-              ? 'Paused while Loop is ON (Loop takes priority).'
-              : 'Active when Loop is OFF.';
+          const autoSub = autoOn && loopOn
+            ? 'Waits while Loop is on.'
+            : 'Plays the next one after the delay below.';
           panel.append(
-            shSec('Loop & Auto-Advance'),
+            shSec('Loop & auto-advance'),
             shToggle('Loop Short', loopOn, () => {
               put('shortsLoop', !loopOn); notifyChange(); render();
-            }, { sub: 'Priority over Auto-Advance; when both off, video stops at end.' }),
+            }, { sub: 'Wins over auto-advance. With both off, the Short stops at the end.' }),
             shToggle('Auto-advance to next Short', autoOn, () => {
               put('shortsAutoAdvance', !autoOn); notifyChange(); render();
             }, { sub: autoSub }),
-            shSelect('ytc-sh-delay-sel', 'Auto-advance delay', get('shortsAutoAdvanceDelay', 3), SHORTS_ADVANCE_DELAYS, (v) => {
-              put('shortsAutoAdvanceDelay', v); notifyChange(); render();
-            }, { disabled: !autoOn }),
+            shSelect('ytc-sh-delay-sel', 'Auto-advance delay', 'shortsAutoAdvanceDelay', SHORTS_ADVANCE_DELAYS, { disabled: !autoOn }),
             shToggle('Pause while comments open', pauseComm, () => {
               put('shortsPauseAdvanceComments', !pauseComm); notifyChange(); render();
-            }, { disabled: !autoOn, sub: 'Includes Video + Comments layout; turn off to override.' }),
-            shSec('Speed & Seek'),
-            shSelect('ytc-sh-speed-sel', 'Default Shorts speed', get('shortsSpeed', 1), SHORTS_SPEEDS, (v) => {
-              put('shortsSpeed', v); notifyChange(); render();
-            }),
-            shToggle('Enable speed hotkeys (< / >)', get('shortsSpeedHotkeys', true) === true, () => {
+            }, { disabled: !autoOn, sub: 'Also in the Video + Comments layout.' }),
+            shSec('Speed & seek'),
+            shSelect('ytc-sh-speed-sel', 'Default Shorts speed', 'shortsSpeed', SHORTS_SPEEDS),
+            shToggle('Speed hotkeys', get('shortsSpeedHotkeys', true) === true, () => {
               put('shortsSpeedHotkeys', !(get('shortsSpeedHotkeys', true) === true)); notifyChange(); render();
-            }),
-            shToggle('Enable seek hotkeys (Left/Right, 0-9)', seekOn, () => {
+            }, { sub: '< and > change the speed.' }),
+            shToggle('Seek hotkeys', seekOn, () => {
               put('shortsSeekHotkeys', !seekOn); notifyChange(); render();
-            }),
-            shSelect('ytc-sh-seek-sel', 'Arrow key seek step', get('shortsSeekStep', 5), SHORTS_SEEK_STEPS, (v) => {
-              put('shortsSeekStep', v); notifyChange(); render();
-            }, { disabled: !seekOn })
+            }, { sub: 'Left/Right arrows and 0-9.' }),
+            shSelect('ytc-sh-seek-sel', 'Arrow key seek step', 'shortsSeekStep', SHORTS_SEEK_STEPS, { disabled: !seekOn })
           );
           return;
         }
       }
 
       let group = null;
-      const rowButtons = [];
+      const drawn = [];
+      const syncDisabled = () => {
+        for (const [row, el] of drawn) if (row.disabled) setRowDisabled(el, row.disabled());
+      };
       for (const row of sub.rows) {
         if (row.group && row.group !== group) {
           group = row.group;
@@ -1986,52 +2193,41 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           heading.textContent = group;
           panel.append(heading);
         }
-        const isToggle = row.type === 'toggle';
-        const rowDisabled = typeof row.disabled === 'function' && row.disabled();
-        const button = settingRow(
-          row.label,
-          valueLabel(row),
-          () => {
-            if (isToggle) {
-              put(row.key, !read(row));
-              button.setAttribute('aria-pressed', String(read(row)));
-              const valEl = button.querySelector('.ytc-value');
-              if (valEl) valEl.textContent = valueLabel(row);
-              for (const entry of rowButtons) {
-                const d = typeof entry.row.disabled === 'function' && entry.row.disabled();
-                entry.button.disabled = d;
-                entry.button.classList.toggle('is-disabled', d);
-              }
-              notifyChange();
-              return;
-            }
-            if (row.type === 'list') {
-              resetBmState();
-              panelState.openedFrom = 'settings';
-              panelState.view = 'list';
-              render();
-              return;
-            }
-            if (row.type === 'number') {
-              panelState.view = 'number';
-              panelState.rowKey = row.key;
-              render();
-              return;
-            }
-            panelState.view = 'options';
-            panelState.rowKey = row.key;
+        let el;
+        if (row.type === 'toggle') {
+          el = settingRow(row.label, '', () => {
+            put(row.key, !read(row));
+            el.setAttribute('aria-pressed', String(read(row)));
+            syncDisabled();
+            notifyChange();
+          }, read(row), row.sub);
+        } else if (row.type === 'list') {
+          el = settingRow(row.label, markCountLabel(), () => {
+            resetBmState();
+            panelState.openedFrom = 'settings';
+            panelState.view = 'list';
             render();
-          },
-          isToggle ? read(row) : undefined
-        );
-        if (rowDisabled) {
-          button.disabled = true;
-          button.classList.add('is-disabled');
+          });
+          el.append(chevron());
+        } else {
+          el = inlineControl(row, (v) => {
+            if (row.key === 'gridColumns') drawGridPreview(document.getElementById('ytc-grid-preview'), v);
+            syncDisabled();
+            notifyChange();
+          });
         }
-        if (!isToggle) button.append(chevron());
-        rowButtons.push({ row, button });
-        panel.append(button);
+        drawn.push([row, el]);
+        panel.append(el);
+        if (row.key === 'gridColumns') {
+          const preview = document.createElement('div');
+          preview.id = 'ytc-grid-preview';
+          preview.className = 'ytc-preview-box is-grid';
+          preview.setAttribute('aria-hidden', 'true');
+          drawGridPreview(preview, read(row));
+          panel.append(preview);
+        }
       }
+      syncDisabled();
       if (sub.id === 'bookmarks') {
         const backup = settingRow('Backup', 'JSON', () => {
           panelState.view = 'featureBackup';
@@ -2041,11 +2237,35 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         panel.append(backup);
       }
       if (sub.id === 'buffer') {
-        const refreshRow = settingRow('Refresh video stream now', '', () => {
+        // A one-off action, not a setting, so it sits apart at the bottom of the panel
+        panel.classList.add('ytc-foot-mode');
+        const foot = document.createElement('div');
+        foot.className = 'ytc-ctl ytc-foot';
+        const text = rowText('span', 'Video stuck?', '');
+        const note = text.lastChild;
+        note.id = 'ytc-buf-reload-note';
+        const reload = document.createElement('button');
+        reload.type = 'button';
+        reload.className = 'ytc-pill';
+        reload.setAttribute('aria-describedby', note.id);
+        reload.append(reloadIcon(), document.createTextNode('Reload Buffer'));
+        reload.addEventListener('click', () => {
           closePanel();
           document.dispatchEvent(new CustomEvent('ytc-buffer-refresh'));
         });
-        panel.append(refreshRow);
+        // The note shows where the video restarts and follows playback while the panel is open
+        const sync = () => {
+          const video = videoIdFromUrl() ? currentVideo() : null;
+          reload.disabled = !video;
+          note.textContent = video ? `Restarts at ${clock(video.currentTime)}.` : 'Open a video first.';
+        };
+        sync();
+        const timer = setInterval(() => {
+          if (!note.isConnected) clearInterval(timer);
+          else sync();
+        }, 500);
+        foot.append(text, reload);
+        panel.append(foot);
       }
     } else {
       panel.textContent = '';
@@ -2070,7 +2290,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       groupWrap.className = on ? 'ytc-group' : 'ytc-group is-disabled';
       const secHeading = document.createElement('p');
       secHeading.className = 'ytc-section';
-      secHeading.textContent = 'Sub-sections';
+      secHeading.textContent = 'Settings';
       groupWrap.append(secHeading);
 
       for (const sub of feature.subsections) {
@@ -2088,15 +2308,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       }
       panel.append(groupWrap, document.createElement('hr'));
 
-      const reset = document.createElement('button');
-      reset.type = 'button';
-      if (armedFeature === feature.id) reset.className = 'ytc-reset-armed';
-      reset.textContent = armedFeature === feature.id ? `Click again to reset ${feature.short}` : `Reset ${feature.short}`;
+      const armed = armedFeature === feature.id;
+      const reset = resetButton(armed ? `Click again to reset ${feature.short}` : `Reset ${feature.short}`, armed);
       reset.addEventListener('click', () => {
         if (armedFeature !== feature.id) {
           armedFeature = feature.id;
-          reset.className = 'ytc-reset-armed';
-          reset.textContent = `Click again to reset ${feature.short}`;
+          setResetButton(reset, `Click again to reset ${feature.short}`, true);
           return;
         }
         armedFeature = null;
@@ -2145,7 +2362,6 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     panelState = {
       feature: featureId,
       view: view || (featureById(featureId) ? 'settings' : featureId),
-      rowKey: null,
       openedFrom: opts.openedFrom || (view === 'list' ? 'menu' : 'settings'),
     };
     render();
@@ -2835,10 +3051,6 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       const value = get('subtitles', 'leave');
       return SUBTITLES.some(([v]) => v === value) ? value : 'leave';
     };
-    const audio = () => {
-      const value = get('audio', 'leave');
-      return AUDIOS.some(([v]) => v === value) ? value : 'leave';
-    };
     const hotkeys = () => get('hotkeys', false) === true;
     const pauseHidden = () => get('pauseHidden', false) === true;
 
@@ -2904,26 +3116,6 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       return false;
     }
 
-    let audioSetAt = 0;
-    let audioClicks = 0;
-
-    function applyAudio() {
-      if (audio() === 'leave') return true;
-      const el = playerEl();
-      if (!el || typeof el.getAvailableAudioTracks !== 'function') return location.pathname !== '/watch';
-      const tracks = el.getAvailableAudioTracks() || [];
-      if (tracks.length < 2) return location.pathname !== '/watch';
-      const first = tracks[0];
-      const active = typeof el.getAudioTrack === 'function' ? el.getAudioTrack() : null;
-      if (active && active.id === first.id) return true;
-      if (Date.now() - audioSetAt < 1200) return false;
-      if (audioClicks >= 3) return true;
-      audioSetAt = Date.now();
-      audioClicks++;
-      if (typeof el.setAudioTrack === 'function') el.setAudioTrack(first);
-      return false;
-    }
-
     let tries = 0;
     let syncTimer = 0;
 
@@ -2932,8 +3124,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       const videoDone = applyVideo();
       const theaterDone = applyTheater();
       const subtitlesDone = applySubtitles();
-      const audioDone = applyAudio();
-      return videoDone && theaterDone && subtitlesDone && audioDone;
+      return videoDone && theaterDone && subtitlesDone;
     }
 
     function startSync() {
@@ -2943,7 +3134,6 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       theaterClicks = 0;
       if (!enabled()) return;
       subtitleClicks = 0;
-      audioClicks = 0;
       const tick = () => {
         if (pass() || ++tries > 16) return;
         syncTimer = setTimeout(tick, 250);
@@ -3047,7 +3237,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
 #ytc-buf-float.is-warn .ytc-bf-icon{color:#eab308}
 #ytc-buf-float .ytc-bf-text{flex:1 1 auto;min-width:0}
 #ytc-buf-float .ytc-bf-title{margin:0;font-size:13px;font-weight:600;line-height:1.3}
-#ytc-buf-float .ytc-bf-meta{margin:2px 0 0;font-size:11.5px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-buf-float .ytc-bf-meta{margin:2px 0 0;font-size:12px;color:var(--yt-spec-text-secondary,#aaa);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-buf-float .ytc-bf-close{width:44px;height:44px;margin:-7px -6px -7px 0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
 #ytc-buf-float .ytc-bf-close:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.14))}
 #ytc-buf-float .ytc-bf-close:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#3ea6ff);outline-offset:-2px}`;
@@ -3127,7 +3317,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         card = document.createElement('div');
         card.id = 'ytc-buf-float';
         card.setAttribute('role', 'region');
-        card.setAttribute('aria-label', 'Video Buffer Recovery');
+        card.setAttribute('aria-label', 'Buffer Recovery');
         card.addEventListener('mouseenter', () => { clearTimeout(bufFloatTimer); bufFloatTimer = 0; });
         card.addEventListener('mouseleave', () => { if (card.isConnected) scheduleBufferFloatHide(); });
         document.body.append(card);
@@ -3248,22 +3438,22 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     function refreshVideoStream(reason) {
       const isAuto = reason !== 'manual';
       if (!bufEnabled()) {
-        if (!isAuto) showBufferFloat('Refresh unavailable', 'Enable Playback Custom first', true);
+        if (!isAuto) showBufferFloat("Can't reload", 'Turn on Playback Custom first.', true);
         return false;
       }
       const videoId = videoIdFromUrl();
       const el = document.getElementById('movie_player');
       const video = document.querySelector('#movie_player video');
       if (!videoId || !el || !video) {
-        if (!isAuto) showBufferFloat('Refresh unavailable', 'Open a YouTube watch page first', true);
+        if (!isAuto) showBufferFloat("Can't reload", 'Open a video first.', true);
         return false;
       }
       if (el.classList.contains('ad-showing')) {
-        if (!isAuto) showBufferFloat('Refresh skipped', 'Advertisement is playing', true);
+        if (!isAuto) showBufferFloat('Reload skipped', 'Wait for the ad to end.', true);
         return false;
       }
       if (isLiveStream(el)) {
-        if (!isAuto) showBufferFloat('Refresh skipped', 'Not available on live streams', true);
+        if (!isAuto) showBufferFloat('Reload skipped', "Live streams can't be reloaded.", true);
         return false;
       }
       const now = Date.now();
@@ -3334,7 +3524,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       document.dispatchEvent(new CustomEvent('ytc-buffer-recovered'));
 
       const ts = formatBufClock(targetTime);
-      showBufferFloat(usedHard ? 'Stream reloaded' : 'Stream refreshed', formatBufDetail(el, video, ts, reason));
+      showBufferFloat(usedHard ? 'Video reloaded' : 'Buffer reloaded', formatBufDetail(el, video, ts, reason));
       return true;
     }
 
@@ -3345,11 +3535,17 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
           (typeof playerEl?.getPlaybackQualityLabel === 'function' && playerEl.getPlaybackQualityLabel()) ||
           (typeof playerEl?.getPlaybackQuality === 'function' && playerEl.getPlaybackQuality()) ||
           '';
-        if (q && q !== 'unknown' && q !== 'auto') parts.push(String(q));
+        // getPlaybackQuality gives codes such as hd1080; show them the way YouTube's menu does (1080p)
+        if (q && q !== 'unknown' && q !== 'auto') parts.push(QUALITY.find(([v]) => v === q)?.[1] || String(q));
       } catch (_) {}
-      const rate = Number(videoEl?.playbackRate);
-      if (Number.isFinite(rate) && rate > 0) parts.push(`${Number(rate.toFixed(2))}x`);
-      return parts.length ? `${ts} \u00b7 ${reason} \u00b7 ${parts.join(', ')}` : `${ts} \u00b7 ${reason}`;
+      // A reload you asked for shows the speed; one that happened on its own says why instead
+      const why = { stall: 'it got stuck', network: 'network error' }[reason];
+      if (why) parts.unshift(why);
+      else {
+        const rate = Number(videoEl?.playbackRate);
+        if (Number.isFinite(rate) && rate > 0) parts.push(`${Number(rate.toFixed(2))}x`);
+      }
+      return [`At ${ts}`, ...parts].join(' \u00b7 ');
     }
 
     function startStallTimer() {
@@ -3436,8 +3632,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         btn.type = 'button';
         btn.id = 'ytc-buf-refresh';
         btn.className = 'ytp-button';
-        btn.setAttribute('aria-label', 'Refresh video buffer');
-        btn.title = 'Refresh video buffer';
+        btn.setAttribute('aria-label', 'Reload video buffer');
+        btn.title = 'Reload video buffer';
         btn.append(makeBufSvg());
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -4174,12 +4370,11 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       exp.className = 'ytc-bk-exp';
       exp.setAttribute('aria-expanded', 'false');
       exp.setAttribute('aria-label', `Details for ${g.label}`);
-      exp.textContent = '\u25b8';
+      exp.textContent = '\u203a';
       exp.addEventListener('click', () => {
         const open = det.hidden;
         det.hidden = !open;
         exp.setAttribute('aria-expanded', String(open));
-        exp.textContent = open ? '\u25be' : '\u25b8';
       });
 
       irow.append(label, exp);
@@ -4205,23 +4400,16 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
 
       const fmtField = document.createElement('div');
       fmtField.className = 'ytc-bk-field';
-      const fmtLab = document.createElement('label');
-      fmtLab.htmlFor = 'ytc-export-format';
+      const fmtLab = document.createElement('span');
+      fmtLab.id = 'ytc-export-format-label';
       fmtLab.textContent = 'Format';
-      const fmtSel = document.createElement('select');
-      fmtSel.id = 'ytc-export-format';
-      fmtSel.className = 'ytc-bk-select';
-      for (const [val, text] of [
-        ['json', 'JSON (Formatted)'],
-        ['compact', 'JSON (Compact)'],
-        ['txt', 'Plain text summary (.txt)'],
-      ]) {
-        const o = document.createElement('option');
-        o.value = val;
-        o.textContent = text;
-        fmtSel.append(o);
-      }
-      fmtField.append(fmtLab, fmtSel);
+      let format = 'json';
+      const fmtSeg = segmentedControl('ytc-export-format', [['json', 'JSON'], ['compact', 'Compact'], ['txt', 'TXT']], format, (v) => {
+        format = v;
+        syncExport();
+      });
+      fmtSeg.setAttribute('aria-labelledby', fmtLab.id);
+      fmtField.append(fmtLab, fmtSeg);
 
       const head = document.createElement('div');
       head.className = 'ytc-bk-head';
@@ -4274,7 +4462,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         const empty = selected.size === 0;
         copyBtn.disabled = empty;
         dlBtn.disabled = empty;
-        dlBtn.textContent = fmtSel.value === 'txt' ? 'Download .txt' : 'Download .json';
+        dlBtn.textContent = format === 'txt' ? 'Download .txt' : 'Download .json';
         hideFallback();
       };
 
@@ -4288,12 +4476,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         syncExport();
       });
 
-      fmtSel.addEventListener('change', syncExport);
-
       let copyTimer = 0;
       copyBtn.addEventListener('click', async () => {
         clearTimeout(copyTimer);
-        const content = exportSelected(selected, fmtSel.value);
+        const content = exportSelected(selected, format);
         try {
           await navigator.clipboard.writeText(content);
           hideFallback();
@@ -4312,8 +4498,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       let dlTimer = 0;
       dlBtn.addEventListener('click', () => {
         clearTimeout(dlTimer);
-        const ext = fmtSel.value === 'txt' ? 'txt' : 'json';
-        const content = exportSelected(selected, fmtSel.value);
+        const ext = format === 'txt' ? 'txt' : 'json';
+        const content = exportSelected(selected, format);
         const stamp = new Date().toISOString().slice(0, 10);
         const blob = new Blob([content], { type: ext === 'txt' ? 'text/plain' : 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -4331,7 +4517,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       card.append(fmtField, head, listEl, actions, fbWrap);
       panel.append(card, status);
       syncExport();
-      fmtSel.focus();
+      panel.focus({ preventScroll: true });
       return;
     }
 
@@ -4554,7 +4740,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     const bar = panelHeader('Backup', backToHub, 'Custom Collection');
     const desc = document.createElement('p');
     desc.className = 'ytc-desc';
-    desc.textContent = 'Export selected modules or preview and import a backup file or JSON text.';
+    desc.textContent = 'Save your settings to a file, or restore them from one.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'Backup');
 
@@ -4741,33 +4927,11 @@ html.${NS}-nav-beside [data-${NS}-active-reel] reel-action-bar-view-model{gap:2p
 html.${NS}-nav-beside ytd-reel-video-renderer[is-active] #actions::-webkit-scrollbar,
 html.${NS}-nav-beside [data-${NS}-active-reel] #actions::-webkit-scrollbar,
 html.${NS}-nav-beside [data-${NS}-active-reel] reel-action-bar-view-model::-webkit-scrollbar{display:none}
+html.${NS}-nav-beside ytd-reel-video-renderer[is-active] #actions,
+html.${NS}-nav-beside [data-${NS}-active-reel] #actions,
+html.${NS}-nav-beside [data-${NS}-active-reel] reel-action-bar-view-model{padding-left:6px!important;padding-right:6px!important;margin-left:-6px!important;margin-right:-6px!important}
 html.${NS}-nav-beside .${NS}-action-wrap{gap:2px;margin:1px 0;flex-shrink:0}
 html.${NS}-nav-beside .${NS}-action-btn{width:40px;height:40px}
-@media (min-width:960px){
-  html.${NS}-layout-comments ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"],
-  html.${NS}-layout-description ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"],
-  html.${NS}-layout-comments [data-comments-panel][data-open="true"],
-  html.${NS}-layout-description [data-desc-panel][data-open="true"]{width:clamp(300px,25vw,360px)!important;border-radius:12px!important}
-  .${NS}-desc-card.is-right{position:fixed;left:var(--ytc-shorts-desc-right-left,calc(50vw + 280px));top:calc(56px + (100vh - 56px)/2);transform:translateY(-50%);width:var(--ytc-shorts-desc-right-w,clamp(260px,24vw,350px));z-index:2025;box-shadow:0 8px 28px rgba(0,0,0,.22)}
-}
-@media (max-width:959px){
-  .${NS}-desc-card{display:none!important}
-}
-.${NS}-desc-avatar{width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;background:rgba(128,128,128,.2)}
-.${NS}-desc-extra{padding-top:10px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));font-size:12px;color:var(--yt-spec-text-secondary,#aaa)}
-.${NS}-desc-extra strong{display:block;margin-bottom:4px;color:var(--yt-spec-text-primary,#f1f1f1);font-size:12.5px}
-.${NS}-desc-card{width:clamp(240px,19vw,320px);max-height:min(78vh,640px);border-radius:12px;border:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.14));background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);display:flex;flex-direction:column;overflow:hidden;font-family:Roboto,Arial,sans-serif;flex-shrink:0;box-sizing:border-box}
-html:not([dark]) .${NS}-desc-card{background:var(--yt-spec-base-background,#ffffff);color:var(--yt-spec-text-primary,#0f0f0f);border-color:var(--yt-spec-10-percent-layer,rgba(0,0,0,.12))}
-html:not([dark]) .${NS}-desc-head,html:not([dark]) .${NS}-desc-stats,html:not([dark]) .${NS}-desc-extra{border-color:var(--yt-spec-10-percent-layer,rgba(0,0,0,.1))}
-html:not([dark]) .${NS}-desc-stat-lbl,html:not([dark]) .${NS}-desc-extra{color:var(--yt-spec-text-secondary,#606060)}
-html:not([dark]) .${NS}-desc-extra strong{color:var(--yt-spec-text-primary,#0f0f0f)}
-.${NS}-desc-head{padding:14px 16px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
-.${NS}-desc-body{padding:14px 16px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.48}
-.${NS}-desc-title{margin:0;font-size:15px;font-weight:700;line-height:1.35}
-.${NS}-desc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.12));text-align:center;font-variant-numeric:tabular-nums}
-.${NS}-desc-stat-val{font-size:13px;font-weight:700;white-space:nowrap}
-.${NS}-desc-stat-lbl{font-size:11px;color:var(--yt-spec-text-secondary,#aaa)}
-.${NS}-desc-text{margin:0;white-space:pre-wrap;word-break:break-word}
 .${NS}-pill{position:absolute;z-index:30;display:inline-flex;align-items:center;border-radius:8px;background:rgba(15,15,15,.78);color:#f1f1f1;font-family:Roboto,Arial,sans-serif;font-size:12px;line-height:1;box-shadow:0 2px 10px rgba(0,0,0,.35);pointer-events:auto;backdrop-filter:blur(4px)}
 .${NS}-pill.pos-top-right{top:64px;right:12px}
 .${NS}-pill.pos-top-left{top:64px;left:12px}
@@ -4780,7 +4944,7 @@ html.${NS}-hide-meta .${NS}-pill.pos-bottom-left,
 html.${NS}-hide-meta .${NS}-pill.pos-bottom-center{bottom:18px}
 .${NS}-pill-seg{display:inline-flex;align-items:center;justify-content:center;height:28px;border:0;background:transparent;color:#f1f1f1;font:inherit;padding:0;margin:0;position:relative}
 .${NS}-pill-seg+.${NS}-pill-seg{border-left:1px solid rgba(255,255,255,.18)}
-.${NS}-time{width:92px;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;pointer-events:none;user-select:none}
+.${NS}-time{width:92px;font-variant-numeric:tabular-nums;font-family:Roboto,Arial,sans-serif;font-size:12px;pointer-events:none;user-select:none}
 .${NS}-speed-btn{width:52px;cursor:pointer;font-weight:600;font-variant-numeric:tabular-nums}
 .${NS}-speed-btn::before{content:'';position:absolute;left:-4px;right:-4px;top:-8px;bottom:-8px}
 .${NS}-speed-btn.is-active{color:#3ea6ff}
@@ -4798,7 +4962,8 @@ html.${NS}-hide-meta .${NS}-pill.pos-bottom-center{bottom:18px}
 .${NS}-wb-scrub{width:100%;height:14px;display:flex;align-items:center;cursor:pointer;touch-action:none}
 .${NS}-wb-row{display:flex;align-items:center;gap:8px;min-height:32px}
 .${NS}-wb-play{width:32px;height:32px;border:0;background:transparent;color:#f1f1f1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-.${NS}-wb-play svg{width:18px;height:18px}
+.${NS}-wb-play svg{width:20px;height:20px}
+.${NS}-watch-bar .${NS}-time,.${NS}-watch-bar .${NS}-speed-btn{font-size:13px}
 .${NS}-wb-spacer{flex:1 1 auto}
 .${NS}-hud{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:35;padding:8px 14px;border-radius:10px;background:rgba(15,15,15,.82);color:#f1f1f1;font:600 14px/1.2 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none;opacity:1;transition:opacity 140ms ease,transform 140ms ease}
 .${NS}-hud.is-hiding{opacity:0;transition-duration:90ms}
@@ -4811,6 +4976,7 @@ html.${NS}-hide-meta .${NS}-pill.pos-bottom-center{bottom:18px}
 html:not([dark]) .${NS}-action-btn{background:rgba(0,0,0,.06);color:#0f0f0f}
 .${NS}-action-btn:hover:not(:disabled){background:rgba(62,166,255,.22);color:#3ea6ff}
 .${NS}-action-btn[aria-pressed="true"]{background:rgba(62,166,255,.24);color:#3ea6ff}
+html:not([dark]) .${NS}-action-btn[aria-pressed="true"]{color:#065fd4;background:rgba(6,95,212,.12)}
 .${NS}-action-btn:disabled{opacity:.42;cursor:default}
 .${NS}-action-btn svg{width:20px;height:20px}
 .${NS}-action-lbl{font-size:11px;line-height:1.2;color:var(--yt-spec-text-primary,#f1f1f1);font-family:Roboto,Arial,sans-serif;text-align:center}
@@ -4873,6 +5039,10 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
 
     function isCommentsOpen() {
       return Boolean(document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"], [data-comments-panel][data-open="true"]'));
+    }
+
+    function isDescOpen() {
+      return Boolean(document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"], [data-desc-panel][data-open="true"]'));
     }
 
     function isModalOpen() {
@@ -4952,7 +5122,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       const on = sBool('shortsLoop', true);
       for (const btn of document.querySelectorAll(`[data-${NS}-loop-btn]`)) {
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        btn.title = on ? 'Loop: On' : 'Loop: Off';
+        btn.title = on ? 'Loop on' : 'Loop off';
       }
     }
 
@@ -5005,7 +5175,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       const next = !sBool('shortsLoop', true);
       put('shortsLoop', next);
       applyLoopState();
-      showHud(next ? 'Loop ON' : (sBool('shortsAutoAdvance', false) ? 'Loop OFF (Auto-next)' : 'Loop OFF (Stop at end)'), 900);
+      showHud(next ? 'Loop on' : (sBool('shortsAutoAdvance', false) ? 'Loop off, next Short plays' : 'Loop off, stops at the end'), 900);
       if (document.getElementById('ytc-panel')) render();
     }
 
@@ -5036,7 +5206,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       wrap.className = cls;
       wrap.setAttribute(`data-${NS}-progress`, '');
       wrap.setAttribute('role', 'slider');
-      wrap.setAttribute('aria-label', 'Seek video');
+      wrap.setAttribute('aria-label', 'Seek');
       wrap.setAttribute('aria-valuemin', '0');
       wrap.setAttribute('aria-valuemax', '100');
       wrap.tabIndex = 0;
@@ -5086,7 +5256,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       btn.type = 'button';
       btn.className = `${NS}-pill-seg ${NS}-speed-btn`;
       btn.setAttribute(`data-${NS}-speed-btn`, '');
-      btn.setAttribute('aria-label', 'Shorts playback speed');
+      btn.setAttribute('aria-label', 'Playback speed');
       btn.addEventListener('click', (e) => { e.stopPropagation(); cycleSpeedFromUi(e.shiftKey); });
       return btn;
     }
@@ -5096,7 +5266,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       btn.type = 'button';
       btn.className = `${NS}-pill-seg ${NS}-loop-btn`;
       btn.setAttribute(`data-${NS}-loop-btn`, '');
-      btn.setAttribute('aria-label', 'Toggle Short loop');
+      btn.setAttribute('aria-label', 'Loop');
       btn.setAttribute('aria-pressed', sBool('shortsLoop', true) ? 'true' : 'false');
       btn.append(sSvg(S_ICONS.loop));
       btn.addEventListener('click', (e) => { e.stopPropagation(); toggleLoopFromUi(); });
@@ -5127,7 +5297,6 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         `[data-${NS}-watch-btn]`,
         `[data-${NS}-desc-btn]`,
         `[data-${NS}-nav-beside]`,
-        `[data-${NS}-desc-card]`,
       ]) {
         for (const el of document.querySelectorAll(sel)) el.remove();
       }
@@ -5154,127 +5323,10 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       }
     }
 
-    function dedupeRepeatedText(raw) {
-      const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
-      if (!cleaned) return '';
-      const parts = cleaned.split(' ');
-      if (parts.length % 2 === 0) {
-        const half = parts.length / 2;
-        const a = parts.slice(0, half).join(' ');
-        const b = parts.slice(half).join(' ');
-        if (a && a === b) return a;
-      }
-      return cleaned;
-    }
-
-    function fmtCompactCount(raw) {
-      const str = String(raw || '').trim();
-      if (!str) return '';
-      if (!/^\d+$/.test(str)) return str;
-      const n = Number(str);
-      if (!Number.isFinite(n)) return str;
-      if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`;
-      if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
-      if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
-      return String(n);
-    }
-
-    function getPlayerResponseForShort(id) {
-      const win = typeof unsafeWindow !== 'undefined' && unsafeWindow ? unsafeWindow : window;
-      try {
-        const player = document.querySelector('#shorts-player');
-        if (player && typeof player.getPlayerResponse === 'function') {
-          const pr = player.getPlayerResponse();
-          if (pr && (!id || pr.videoDetails?.videoId === id)) return pr;
-        }
-      } catch {}
-      try {
-        const init = win.ytInitialPlayerResponse || window.ytInitialPlayerResponse;
-        if (init && (!id || init.videoDetails?.videoId === id)) return init;
-      } catch {}
-      return null;
-    }
-
-    function extractShortMeta(reel) {
-      const id = shortIdFromPath();
-      const descPanelEl = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]');
-      const pr = getPlayerResponseForShort(id);
-      const vd = pr?.videoDetails || null;
-      const mf = pr?.microformat?.playerMicroformatRenderer || null;
-
-      const chNode = reel && (
-        reel.querySelector('[data-short-channel]') ||
-        reel.querySelector('yt-reel-channel-bar-view-model a') ||
-        reel.querySelector('yt-reel-channel-bar-view-model .yt-core-attributed-string') ||
-        reel.querySelector('ytd-channel-name #text-container a') ||
-        reel.querySelector('ytd-channel-name a') ||
-        reel.querySelector('#channel-name a')
-      );
-      const chRaw = (chNode?.textContent || descPanelEl?.querySelector('#channel-name a, #channel-name')?.textContent || vd?.author || '').trim();
-      const chName = dedupeRepeatedText(chRaw) || 'Channel';
-
-      const titleNode = reel && (
-        reel.querySelector('[data-short-title]') ||
-        reel.querySelector('yt-shorts-video-title-view-model .yt-core-attributed-string') ||
-        reel.querySelector('yt-shorts-video-title-view-model h2') ||
-        reel.querySelector('ytd-reel-player-header-renderer h2.title') ||
-        reel.querySelector('h2.title, .title')
-      );
-      const cleanDocTitle = document.title.replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '').trim();
-      const titleTxt = (
-        titleNode?.textContent ||
-        descPanelEl?.querySelector('#title')?.textContent ||
-        vd?.title ||
-        mf?.title?.simpleText ||
-        document.querySelector('meta[name="title"]')?.getAttribute('content') ||
-        ''
-      ).trim() || cleanDocTitle || 'YouTube Short';
-
-      const likesNode = reel && (
-        reel.querySelector('[data-short-likes]') ||
-        reel.querySelector('like-button-view-model .ytSpecButtonShapeWithLabelLabel') ||
-        reel.querySelector('like-button-view-model .yt-spec-button-shape-with-label__label') ||
-        reel.querySelector('#like-button .yt-spec-button-shape-with-label__label') ||
-        reel.querySelector('reel-action-bar-view-model like-button-view-model [role="text"]')
-      );
-      const likesTxt = (likesNode?.textContent || '').trim() || '-';
-
-      const factoids = descPanelEl ? [...descPanelEl.querySelectorAll('ytd-factoid-renderer, factoid-renderer')] : [];
-      let factViews = '';
-      let factDate = '';
-      for (const f of factoids) {
-        const lbl = (f.querySelector('.factoid-label, #label')?.textContent || '').trim().toLowerCase();
-        const val = (f.querySelector('.factoid-value, #value')?.textContent || '').trim();
-        if (!val) continue;
-        if (lbl.includes('view')) factViews = val;
-        else if (/^\d{4}$/.test(lbl) || lbl.includes('date')) factDate = `${val} ${lbl}`.trim();
-      }
-      const viewsTxt = (
-        reel?.querySelector('[data-short-views]')?.textContent ||
-        factViews ||
-        fmtCompactCount(vd?.viewCount) ||
-        fmtCompactCount(mf?.viewCount) ||
-        fmtCompactCount(document.querySelector('meta[itemprop="interactionCount"]')?.getAttribute('content')) ||
-        ''
-      ).trim() || '-';
-      const rawDate = (reel?.querySelector('[data-short-date]')?.textContent || factDate || mf?.publishDate || mf?.uploadDate || '').trim();
-      const dateTxt = (/^\d{4}-\d{2}-\d{2}T/.test(rawDate) ? rawDate.slice(0, 10) : rawDate) || '-';
-
-      const descTxt = (
-        reel?.querySelector('[data-short-desc]')?.textContent ||
-        descPanelEl?.querySelector('#description-inline-expander, #description, yt-attributed-string')?.textContent ||
-        vd?.shortDescription ||
-        ''
-      ).trim() || 'No description available.';
-
-      const avatarSrc = (
-        descPanelEl?.querySelector('img#img, img.yt-img-shadow')?.getAttribute('src') ||
-        reel?.querySelector('yt-reel-channel-bar-view-model img, yt-avatar-shape img, img#img, img.yt-img-shadow')?.getAttribute('src') ||
-        ''
-      ).trim();
-      const howMadeTxt = (descPanelEl?.querySelector('ytd-how-this-was-made-section-view-model, [data-short-how-made]')?.textContent || '').trim();
-
-      return { chName, titleTxt, likesTxt, viewsTxt, dateTxt, descTxt, avatarSrc, howMadeTxt };
+    // YouTube opens its own description panel when the Short's title is clicked
+    function findDescTrigger(reel = getActiveReel()) {
+      return (reel || document).querySelector('yt-shorts-video-title-view-model') ||
+        document.querySelector('ytd-shorts yt-shorts-video-title-view-model');
     }
 
     function findCommentsTrigger(reel = getActiveReel()) {
@@ -5312,38 +5364,6 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       }
     }
 
-    function syncDescCard(reel = getActiveReel(), host = getOverlayHost(reel), actions = getActionsContainer(reel)) {
-      for (const el of document.querySelectorAll(`[data-${NS}-desc-card]`)) el.remove();
-      syncDescBtnPressed();
-      if (!playerActive() || !isOnShorts() || isAdShowing()) return;
-      if (manualPanelState !== 'description' || isCommentsOpen() || window.innerWidth < 960) return;
-      if (!host) return;
-      const mount = document.querySelector('ytd-shorts') || document.body;
-      if (!mount) return;
-      const card = buildDescCard(reel, 'is-right');
-      mount.append(card);
-      const posRight = () => {
-        if (!card.isConnected || !host.isConnected) return;
-        if (isCommentsOpen() || manualPanelState !== 'description') { card.remove(); syncDescBtnPressed(); return; }
-        const pRect = host.getBoundingClientRect();
-        const aRect = actions ? actions.getBoundingClientRect() : null;
-        const rightEdge = aRect && aRect.right > pRect.right ? aRect.right : pRect.right;
-        const leftPx = Math.round(rightEdge) + 20;
-        const availRight = window.innerWidth - leftPx - 20;
-        if (availRight < 220) {
-          card.style.display = 'none';
-          return;
-        }
-        card.style.display = '';
-        document.documentElement.style.setProperty('--ytc-shorts-desc-right-left', `${leftPx}px`);
-        document.documentElement.style.setProperty('--ytc-shorts-desc-right-w', `${Math.min(350, availRight)}px`);
-      };
-      posRight();
-      requestAnimationFrame(posRight);
-      setTimeout(posRight, 250);
-      setTimeout(posRight, 550);
-    }
-
     function applyPanelVisibility(mode) {
       if (syncingPanelVisibility) return;
       syncingPanelVisibility = true;
@@ -5352,12 +5372,16 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         const descPanel = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]');
         const setOpen = (el, open, triggerFn) => {
           if (!el) return;
-          const isOpen = el.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' || el.getAttribute('data-open') === 'true';
+          // YouTube's own panels are judged only by YouTube's visibility attribute, so a stale data-open never hides a closed panel
+          const isOpen = el.matches('ytd-engagement-panel-section-list-renderer')
+            ? el.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED'
+            : el.getAttribute('data-open') === 'true';
           if (open && !isOpen && triggerFn) {
             const trig = triggerFn();
             if (trig && !trig.disabled && trig.getAttribute('aria-disabled') !== 'true') trig.click();
           } else if (!open && isOpen) {
-            const closeBtn = el.querySelector('#visibility-button button, [data-close-comments]');
+            // Comments keep their X in #visibility-button; the Shorts description keeps it in its title header
+            const closeBtn = el.querySelector('#visibility-button button, yt-video-title-header-view-model button-view-model button, [data-close-comments]');
             if (closeBtn && !closeBtn.disabled) closeBtn.click();
           }
           el.setAttribute('visibility', open ? 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' : 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
@@ -5365,51 +5389,10 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         };
         if (mode === 'none') { setOpen(commentsPanel, false); setOpen(descPanel, false); }
         else if (mode === 'comments') { setOpen(commentsPanel, true, () => findCommentsTrigger()); setOpen(descPanel, false); }
-        else if (mode === 'description') { setOpen(commentsPanel, false); setOpen(descPanel, true); }
+        else if (mode === 'description') { setOpen(commentsPanel, false); setOpen(descPanel, true, () => findDescTrigger()); }
       } finally {
         syncingPanelVisibility = false;
       }
-    }
-
-    function buildDescCard(reel, extraCls = '') {
-      const card = document.createElement('aside');
-      card.className = `${NS}-desc-card${extraCls ? ' ' + extraCls : ''}`;
-      card.setAttribute(`data-${NS}-desc-card`, '');
-      card.setAttribute('aria-label', 'Short description');
-      const { chName, titleTxt, likesTxt, viewsTxt, dateTxt, descTxt, avatarSrc, howMadeTxt } = extractShortMeta(reel);
-      const head = document.createElement('div'); head.className = `${NS}-desc-head`;
-      if (/^(https?:|data:image\/)/i.test(avatarSrc)) {
-        const av = document.createElement('img');
-        av.className = `${NS}-desc-avatar`;
-        av.alt = '';
-        av.src = avatarSrc;
-        head.append(av);
-      }
-      const chSpan = document.createElement('span'); chSpan.textContent = chName;
-      head.append(chSpan);
-      const body = document.createElement('div'); body.className = `${NS}-desc-body`;
-      const h3 = document.createElement('h3'); h3.className = `${NS}-desc-title`; h3.textContent = titleTxt;
-      const stats = document.createElement('div'); stats.className = `${NS}-desc-stats`;
-      for (const [val, lbl] of [[likesTxt, 'Likes'], [viewsTxt, 'Views'], [dateTxt, 'Date']]) {
-        const box = document.createElement('div');
-        const v = document.createElement('div'); v.className = `${NS}-desc-stat-val`; v.textContent = val;
-        const l = document.createElement('div'); l.className = `${NS}-desc-stat-lbl`; l.textContent = lbl;
-        box.append(v, l); stats.append(box);
-      }
-      const p = document.createElement('p'); p.className = `${NS}-desc-text`; p.textContent = descTxt;
-      body.append(h3, stats, p);
-      if (howMadeTxt) {
-        const extra = document.createElement('div');
-        extra.className = `${NS}-desc-extra`;
-        const extraTitle = document.createElement('strong');
-        extraTitle.textContent = 'How this was made';
-        const extraBody = document.createElement('span');
-        extraBody.textContent = howMadeTxt;
-        extra.append(extraTitle, extraBody);
-        body.append(extra);
-      }
-      card.append(head, body);
-      return card;
     }
 
     function syncOverlays() {
@@ -5437,7 +5420,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         playBtn.type = 'button';
         playBtn.className = `${NS}-wb-play`;
         playBtn.setAttribute(`data-${NS}-wb-play`, '');
-        playBtn.setAttribute('aria-label', 'Play or Pause');
+        playBtn.setAttribute('aria-label', attachedVideo && !attachedVideo.paused ? 'Pause' : 'Play');
         playBtn.append(sSvg(attachedVideo && !attachedVideo.paused ? S_ICONS.pause : S_ICONS.play));
         playBtn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -5505,7 +5488,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         wrap.className = `${NS}-action-wrap`;
         wrap.setAttribute(`data-${NS}-desc-btn`, '');
         const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = `${NS}-action-btn ${NS}-desc-btn`; btn.setAttribute('aria-label', 'Description'); btn.title = 'Description';
+        btn.type = 'button'; btn.className = `${NS}-action-btn ${NS}-desc-btn`; btn.setAttribute('aria-label', 'Info'); btn.title = 'Show description';
         btn.setAttribute('aria-pressed', manualPanelState === 'description' && !isCommentsOpen() ? 'true' : 'false');
         btn.append(sSvg(S_ICONS.desc));
         btn.addEventListener('click', (e) => {
@@ -5513,9 +5496,9 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
           const descActive = manualPanelState === 'description' && !isCommentsOpen();
           manualPanelState = descActive ? (layout === 'comments' ? 'comments' : 'none') : 'description';
           applyPanelVisibility(manualPanelState);
-          syncDescCard(reel, host, actions);
+          syncDescBtnPressed();
         });
-        const lbl = document.createElement('span'); lbl.className = `${NS}-action-lbl`; lbl.textContent = 'Desc';
+        const lbl = document.createElement('span'); lbl.className = `${NS}-action-lbl`; lbl.textContent = 'Info';
         wrap.append(btn, lbl);
         actions.append(wrap);
       }
@@ -5536,7 +5519,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
           wrap.className = `${NS}-action-wrap`;
           wrap.setAttribute(`data-${NS}-watch-btn`, '');
           const btn = document.createElement('button');
-          btn.type = 'button'; btn.className = `${NS}-action-btn ${NS}-watch-btn`; btn.setAttribute('aria-label', 'Open in Watch Page'); btn.title = 'Open in Watch Page';
+          btn.type = 'button'; btn.className = `${NS}-action-btn ${NS}-watch-btn`; btn.setAttribute('aria-label', 'Open in the watch page'); btn.title = 'Open in the watch page';
           btn.append(sSvg(S_ICONS.watch));
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -5553,7 +5536,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         }
       }
 
-      syncDescCard(reel, host, actions);
+      syncDescBtnPressed();
 
       if (sBool('shortsCommentLabel', false) && reel) {
         const labelEl = findCommentLabelEl(reel);
@@ -5587,7 +5570,18 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         layoutAppliedSession = true;
         lastAppliedLayoutPreset = layout;
         if (layout === 'video') { manualPanelState = 'none'; applyPanelVisibility('none'); }
-        else if (layout === 'description') { manualPanelState = 'description'; applyPanelVisibility('description'); }
+        else if (layout === 'description') {
+          manualPanelState = 'description';
+          applyPanelVisibility('description');
+          // On a slow load YouTube may not answer the first title click yet; try once more
+          setTimeout(() => {
+            if (!playerActive() || !isOnShorts() || sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) !== 'description') return;
+            if (isDescOpen() || isCommentsOpen()) return;
+            manualPanelState = 'description';
+            applyPanelVisibility('description');
+            syncDescBtnPressed();
+          }, 1500);
+        }
         else if (layout === 'comments') { manualPanelState = 'comments'; applyPanelVisibility('comments'); }
         else manualPanelState = null;
       }
@@ -5794,7 +5788,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
           if (m.type === 'attributes' && m.attributeName === 'is-active' && watchPlayer) shouldSyncPlayer = true;
           if (m.type === 'attributes' && (m.attributeName === 'visibility' || m.attributeName === 'data-open') && watchPlayer && !syncingPanelVisibility) {
             const t = m.target instanceof Element ? m.target : null;
-            if (t && t.matches('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]')) {
+            if (t && t.matches('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel], ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]')) {
               panelVisibilityChanged = true;
             }
           }
@@ -5813,14 +5807,12 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
             }
           }
         }
+        // Follow YouTube's own panels, so the Info button stays right when a panel is opened or closed by YouTube's controls
         if (panelVisibilityChanged) {
-          if (isCommentsOpen()) {
-            manualPanelState = 'comments';
-            syncDescCard();
-          } else if (manualPanelState === 'comments') {
-            manualPanelState = 'none';
-            syncDescBtnPressed();
-          }
+          if (isCommentsOpen()) manualPanelState = 'comments';
+          else if (isDescOpen()) manualPanelState = 'description';
+          else if (manualPanelState === 'comments' || manualPanelState === 'description') manualPanelState = 'none';
+          syncDescBtnPressed();
         }
         if (!linkQueue.size && !shouldSyncPlayer) return;
         if (mutRaf) return;
@@ -5846,9 +5838,6 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       syncShorts(false);
     });
     document.addEventListener('ytc-reapply', () => syncShorts(true));
-    window.addEventListener('resize', () => {
-      if (playerActive() && isOnShorts() && manualPanelState === 'description') syncDescCard();
-    });
     syncShorts(true);
   }
 
@@ -5858,7 +5847,9 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     const LINE_ID = 'ytc-playlist-length';
     const STYLE_ID = 'ytc-playlist-style';
     const TIME = /^(?:(\d+):)?([0-5]?\d):([0-5]\d)$/;
-    const CSS = `#ytc-playlist-length{padding:8px 16px;font:500 12px/1.4 Roboto,Arial,sans-serif;color:var(--yt-spec-text-secondary,#606060);border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}`;
+    // Written like the duration line on playlist pages: the total first, in medium weight
+    const CSS = `#ytc-playlist-length{padding:8px 16px;font:400 13px/1.4 Roboto,Arial,sans-serif;color:var(--yt-spec-text-secondary,#606060);border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.2))}
+#ytc-playlist-length .ytc-pl-total{font-weight:500;color:var(--yt-spec-text-primary,#0f0f0f)}`;
 
     const enabled = () => isTop && featureOn('playlist');
 
@@ -5894,23 +5885,17 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       if (!panel) return null;
       const items = [...panel.querySelectorAll('ytd-playlist-panel-video-renderer')];
       if (items.length < 2) return null;
-      const selected = items.findIndex(
-        (item) => item.hasAttribute('selected') || item.getAttribute('aria-current') === 'true'
-      );
       let total = 0;
-      let left = 0;
       let unknown = 0;
-      items.forEach((item, index) => {
+      items.forEach((item) => {
         const seconds = durationOf(item);
         if (seconds === null) {
           unknown++;
           return;
         }
         total += seconds;
-        // With no selected item the whole playlist still lies ahead
-        if (selected === -1 || index >= selected) left += seconds;
       });
-      return { panel, count: items.length, total, left, unknown };
+      return { panel, count: items.length, total, unknown };
     }
 
     const label = (seconds) => clock(seconds, seconds >= 3600);
@@ -5930,10 +5915,9 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         remove();
         return;
       }
-      const text =
-        `${data.count} videos · ${label(data.total)}` +
-        (data.unknown ? ` (+${data.unknown} unknown)` : '') +
-        ` · ${label(data.left)} left`;
+      const totalText = label(data.total);
+      const rest = ` \u00b7 ${data.count} videos` + (data.unknown ? ` (+${data.unknown} unknown)` : '');
+      const text = totalText + rest;
       let line = document.getElementById(LINE_ID);
       if (line && line.isConnected && line.textContent === text) return;
       if (!line) {
@@ -5944,7 +5928,10 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         line = document.createElement('div');
         line.id = LINE_ID;
       }
-      line.textContent = text;
+      const total = document.createElement('span');
+      total.className = 'ytc-pl-total';
+      total.textContent = totalText;
+      line.replaceChildren(total, rest);
       const container = data.panel.querySelector('#container') || data.panel;
       const contents = container.querySelector('#contents');
       if (contents) contents.before(line);
@@ -5996,6 +5983,478 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     document.addEventListener('yt-navigate-finish', () => { retryTries = 0; start(); });
     document.addEventListener('ytc-change', () => { retryTries = 0; start(); });
     start();
+  }
+
+  // ---------- tool sheets ----------
+  // Playlist Tools and Liked Videos Tools share one dialog design, built from the settings panel's rows:
+  // tabs, a list of actions with live counts, one page per action, and the action button in a footer.
+  // Each module keeps its own actions; these helpers only draw.
+
+  // The settings panel's styles, scoped to a tool dialog's id, so both can exist side by side
+  const toolSheetCss = (id) => CSS.replace(/^#ytc-backdrop\{.*\}$/m, '').split('#ytc-panel').join(`#${id}`);
+
+  const SHEET_ICONS = {
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+    heart: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
+    down: 'M12 4v12M6 12l6 6 6-6M4 20h16',
+    up: 'M12 20V8M6 12l6-6 6 6M4 4h16',
+    copy: 'M8 8h12v12H8zM4 16V4h12',
+    eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    clock: 'M12 7v5l3 2m7-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0z',
+    search: 'M21 21l-4.35-4.35M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z',
+    x: 'M18 6 6 18M6 6l12 12',
+    chev: 'M6 9l6 6 6-6',
+    reset: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+    video: 'M3 6h18v12H3zM10 9l5 3-5 3z',
+    globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+  };
+
+  const sheetCount = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+  function sheetIcon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', SHEET_ICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  function sheetPill(text, icon, kind) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = kind ? `ytc-pill is-${kind}` : 'ytc-pill';
+    if (icon) button.append(sheetIcon(icon));
+    button.append(document.createTextNode(text));
+    return button;
+  }
+
+  function sheetDesc(text) {
+    const p = document.createElement('p');
+    p.className = 'ytc-desc';
+    p.textContent = text;
+    return p;
+  }
+
+  function sheetSection(text) {
+    const span = document.createElement('span');
+    span.className = 'ytc-section';
+    span.textContent = text;
+    return span;
+  }
+
+  // A warning box, shown only while `show` is true
+  function sheetWarn(text, show) {
+    const box = document.createElement('div');
+    box.className = 'ytc-bk-warn';
+    box.setAttribute('role', 'note');
+    box.textContent = text;
+    box.hidden = !show;
+    return box;
+  }
+
+  function sheetToggle(id, label, on, onChange, sub) {
+    let pressed = on;
+    const button = settingRow(label, undefined, () => {
+      pressed = !pressed;
+      button.setAttribute('aria-pressed', String(pressed));
+      onChange(pressed);
+    }, pressed, sub);
+    button.id = id;
+    return button;
+  }
+
+  // A text box with its label above it
+  function sheetInput(id, label, value, placeholder, onInput, { multiline = false } = {}) {
+    const field = document.createElement(multiline ? 'textarea' : 'input');
+    field.id = id;
+    if (multiline) field.className = 'ytc-bk-ta';
+    else {
+      field.type = 'text';
+      field.className = 'ytc-bm-input';
+    }
+    field.value = value;
+    field.placeholder = placeholder;
+    field.spellcheck = false;
+    field.addEventListener('input', () => onInput(field.value));
+    // Typing must not reach the page's own keyboard shortcuts
+    field.addEventListener('keydown', (e) => e.stopPropagation());
+    return controlRow(id, label, field, { stacked: true });
+  }
+
+  // Drives one tool dialog. `draw(sheet)` fills it for the current tab and page.
+  function createToolSheet(dialog, { title, tabs, draw, onClose, afterDraw }) {
+    let footFn = null;
+    const sheet = {
+      tab: tabs[0][0],
+      view: null,
+      armed: false,
+      dialog,
+      render(focusSelector) {
+        const keepScroll = sheet.lastKey === `${sheet.tab}|${sheet.view}`;
+        const top = dialog.scrollTop;
+        sheet.lastKey = `${sheet.tab}|${sheet.view}`;
+        footFn = null;
+        dialog.replaceChildren();
+        dialog.classList.remove('ytc-foot-mode');
+        draw(sheet);
+        dialog.scrollTop = keepScroll ? top : 0;
+        afterDraw?.();
+        if (focusSelector) dialog.querySelector(focusSelector)?.focus();
+      },
+      // The header: tabs on the main page, a back arrow and the tool's name on an action page
+      top(viewTitle) {
+        if (sheet.view) {
+          dialog.append(panelHeader(viewTitle, () => sheet.back(), title, onClose));
+          return;
+        }
+        dialog.append(panelHeader(title, null, null, onClose), sheetTabs(tabs, sheet.tab, (id, focus) => {
+          sheet.tab = id;
+          sheet.view = null;
+          sheet.armed = false;
+          sheet.render(focus ? '[role="tab"][aria-selected="true"]' : null);
+        }));
+      },
+      open(view) {
+        sheet.view = view;
+        sheet.armed = false;
+        sheet.render('.ytc-back');
+      },
+      back() {
+        const from = sheet.view;
+        sheet.view = null;
+        sheet.armed = false;
+        sheet.render(`[data-view="${from}"]`);
+      },
+      nav(label, value, view) {
+        const row = settingRow(label, value, () => sheet.open(view));
+        row.dataset.view = view;
+        row.append(chevron());
+        dialog.append(row);
+        return row;
+      },
+      // `fn` returns the footer: { title, note, label, icon, primary, disabled, confirm: { title, note }, run }.
+      // With `confirm`, the first click only arms the button and the second one runs it
+      foot(fn) {
+        footFn = fn;
+        sheet.drawFoot(false);
+      },
+      // Something on the page changed: drop a pending second click and count again
+      refresh() {
+        sheet.armed = false;
+        if (footFn) sheet.drawFoot(false);
+      },
+      arm() {
+        sheet.armed = true;
+        if (footFn) sheet.drawFoot(true);
+      },
+      drawFoot(focus) {
+        const spec = footFn();
+        const armed = sheet.armed && !!spec.confirm && !spec.disabled;
+        const button = sheetPill(spec.label, spec.icon, spec.primary ? 'primary' : armed ? 'danger' : '');
+        button.disabled = !!spec.disabled;
+        button.addEventListener('click', () => {
+          if (spec.confirm && !sheet.armed) {
+            sheet.arm();
+            return;
+          }
+          sheet.armed = false;
+          spec.run();
+        });
+        dialog.querySelector('.ytc-foot')?.remove();
+        dialog.classList.add('ytc-foot-mode');
+        const foot = document.createElement('div');
+        foot.className = 'ytc-ctl ytc-foot';
+        const text = rowText('span', armed ? spec.confirm.title : spec.title, (armed ? spec.confirm.note : spec.note) || '');
+        text.setAttribute('aria-live', 'polite');
+        if (armed && !spec.primary) text.firstChild.className = 'ytc-foot-armed';
+        text.id = `${dialog.id}-foot-text`;
+        button.setAttribute('aria-describedby', text.id);
+        foot.append(text, button);
+        dialog.append(foot);
+        afterDraw?.();
+        if (focus) button.focus();
+      },
+    };
+    return sheet;
+  }
+
+  function sheetTabs(tabs, current, onPick) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ytc-tabs-wrap';
+    const list = document.createElement('div');
+    list.className = 'ytc-seg';
+    list.setAttribute('role', 'tablist');
+    for (const [id, label] of tabs) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.dataset.tab = id;
+      tab.textContent = label;
+      tab.setAttribute('aria-selected', String(id === current));
+      tab.tabIndex = id === current ? 0 : -1;
+      tab.addEventListener('click', () => {
+        if (id !== current) onPick(id, false);
+      });
+      list.append(tab);
+    }
+    list.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const i = tabs.findIndex(([id]) => id === current);
+      onPick(tabs[(i + step + tabs.length) % tabs.length][0], true);
+    });
+    wrap.append(list);
+    return wrap;
+  }
+
+  // Long lists load in pieces; counts only cover what has loaded so far
+  function sheetLoadRow(loaded, total, onLoad) {
+    const row = document.createElement('div');
+    row.className = 'ytc-ctl';
+    const button = sheetPill('Load all', 'down');
+    button.addEventListener('click', onLoad);
+    row.append(rowText('span', `${loaded} of ${total} videos loaded`, 'Counts and actions only cover loaded videos.'), button);
+    return row;
+  }
+
+  // ---------- playlist page bar ----------
+  // The duration line under the Tools button, the filter bar above the list, and the box shown when
+  // nothing matches. Playlist Tools ('pt') and Liked Videos Tools ('lt') draw the same parts; `p` keeps
+  // their class names apart. Every part wraps between items on a narrow page instead of scrolling sideways.
+
+  function pageBarCss(p, dur, bar, empty) {
+    return `
+#${dur},#${bar},#${empty}{font-family:Roboto,Arial,sans-serif;box-sizing:border-box}
+:is(#${dur},#${bar},#${empty}) svg[viewBox]:not([fill]){width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#${dur}{display:block;width:100%;max-width:100%;margin:10px 0 4px;color:#606060;font-size:13px;line-height:28px;font-variant-numeric:tabular-nums}
+html[dark] #${dur}{color:#aaa}
+#${dur} .ytc-${p}-dur-it{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle}
+#${dur} .ytc-${p}-dur-total{color:#0f0f0f;font-weight:500}
+html[dark] #${dur} .ytc-${p}-dur-total{color:#f1f1f1}
+#${dur} .ytc-${p}-dur-dot{margin:0 4px;color:#909090}
+#${dur} button{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:14px;background:none;color:#065fd4;font:500 13px/1 Roboto,Arial,sans-serif;white-space:nowrap;vertical-align:middle;cursor:pointer;transition:background .15s}
+#${dur} button:hover{background:rgba(6,95,212,.1)}
+html[dark] #${dur} button{color:#3ea6ff}
+html[dark] #${dur} button:hover{background:rgba(62,166,255,.15)}
+#${dur} button:disabled{opacity:.45;cursor:not-allowed}
+#${bar}{display:flex;flex-direction:column;gap:10px;max-width:100%;margin:0 0 10px;padding:4px 24px 12px;color:#0f0f0f;font-size:13px;line-height:1.4}
+@media (max-width:600px){#${bar}{padding:4px 12px 12px}}
+html[dark] #${bar}{color:#f1f1f1}
+#${bar} [hidden]{display:none!important}
+#${bar} .ytc-${p}-frow,#${bar} .ytc-${p}-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#${bar} .ytc-${p}-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#${bar} .ytc-${p}-search-wrap{display:flex;align-items:center;gap:4px;flex:1 1 240px;max-width:360px;min-width:0;height:40px;padding:0 0 0 16px;overflow:hidden;border:1px solid rgba(0,0,0,.15);border-radius:20px;background:#fff;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
+html[dark] #${bar} .ytc-${p}-search-wrap{border-color:rgba(255,255,255,.18);background:#121212}
+#${bar} .ytc-${p}-search-wrap:focus-within{border-color:#065fd4;box-shadow:0 0 0 1px #065fd4}
+html[dark] #${bar} .ytc-${p}-search-wrap:focus-within{border-color:#3ea6ff;box-shadow:0 0 0 1px #3ea6ff}
+#${bar} input[type="search"]{flex:1;min-width:0;height:100%;padding:0;border:0;background:transparent;color:inherit;font:400 14px Roboto,Arial,sans-serif;outline:none;-webkit-appearance:none;appearance:none}
+#${bar} input[type="search"]:focus-visible{outline:none}
+#${bar} input[type="search"]::-webkit-search-cancel-button{display:none;-webkit-appearance:none}
+#${bar} .ytc-${p}-sclear{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
+#${bar} .ytc-${p}-sclear:hover{background:rgba(0,0,0,.08)}
+html[dark] #${bar} .ytc-${p}-sclear:hover{background:rgba(255,255,255,.12)}
+#${bar} .ytc-${p}-sbtn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:40px;height:100%;padding:0;border:0;border-left:1px solid rgba(0,0,0,.15);background:rgba(0,0,0,.04);color:inherit;cursor:pointer;transition:background .15s}
+#${bar} .ytc-${p}-sbtn:hover{background:rgba(0,0,0,.09)}
+html[dark] #${bar} .ytc-${p}-sbtn{border-left-color:rgba(255,255,255,.18);background:rgba(255,255,255,.08)}
+html[dark] #${bar} .ytc-${p}-sbtn:hover{background:rgba(255,255,255,.14)}
+#${bar} .ytc-${p}-search-wrap .ytc-${p}-sbtn:focus-visible{outline-offset:-3px}
+#${bar} .ytc-${p}-counter{margin-left:auto;padding:0 4px;color:#606060;font-variant-numeric:tabular-nums;white-space:nowrap}
+html[dark] #${bar} .ytc-${p}-counter{color:#aaa}
+#${bar} .ytc-${p}-chip,#${empty} button{height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(0,0,0,.05);color:#0f0f0f;font:500 14px/1 Roboto,Arial,sans-serif;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+#${bar} .ytc-${p}-chip:hover,#${empty} button:hover{background:rgba(0,0,0,.1)}
+html[dark] #${bar} .ytc-${p}-chip,html[dark] #${empty} button{background:rgba(255,255,255,.1);color:#f1f1f1}
+html[dark] #${bar} .ytc-${p}-chip:hover,html[dark] #${empty} button:hover{background:rgba(255,255,255,.18)}
+#${bar} .ytc-${p}-chip[aria-pressed="true"]{background:#0f0f0f;color:#fff}
+html[dark] #${bar} .ytc-${p}-chip[aria-pressed="true"]{background:#f1f1f1;color:#0f0f0f}
+#${bar} .ytc-${p}-tbtn{height:32px;margin-left:4px;padding:0 12px;border:0;border-radius:16px;background:none;color:#065fd4;font:500 14px/1 Roboto,Arial,sans-serif;white-space:nowrap;cursor:pointer;transition:background .15s}
+#${bar} .ytc-${p}-tbtn:hover{background:rgba(6,95,212,.1)}
+html[dark] #${bar} .ytc-${p}-tbtn{color:#3ea6ff}
+html[dark] #${bar} .ytc-${p}-tbtn:hover{background:rgba(62,166,255,.15)}
+#${bar} .ytc-${p}-fbtn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px 0 10px;border:1px solid rgba(0,0,0,.15);border-radius:16px;background:none;color:inherit;font:500 13px/1 Roboto,Arial,sans-serif;white-space:nowrap;cursor:pointer;transition:background .15s}
+#${bar} .ytc-${p}-fbtn:hover{background:rgba(0,0,0,.05)}
+html[dark] #${bar} .ytc-${p}-fbtn{border-color:rgba(255,255,255,.2)}
+html[dark] #${bar} .ytc-${p}-fbtn:hover{background:rgba(255,255,255,.08)}
+#${bar} .ytc-${p}-fbtn:disabled{opacity:.45;cursor:not-allowed}
+#${empty}{display:flex;flex-direction:column;align-items:center;gap:10px;margin:8px 24px;padding:28px 16px;border-radius:12px;background:rgba(0,0,0,.04);color:#0f0f0f;font-size:14px;line-height:1.4;text-align:center}
+@media (max-width:600px){#${empty}{margin:8px 12px}}
+html[dark] #${empty}{background:rgba(255,255,255,.05);color:#f1f1f1}
+#${empty} button:focus-visible,#${bar} .ytc-${p}-search-wrap button:focus-visible{outline:2px solid #065fd4;outline-offset:2px}
+html[dark] #${empty} button:focus-visible,html[dark] #${bar} .ytc-${p}-search-wrap button:focus-visible{outline-color:#3ea6ff}
+@media (prefers-reduced-motion:reduce){#${dur} button,#${bar} *,#${empty} button{transition:none}}
+`;
+  }
+
+  // Fills the duration line. o: { p, fmt, totalSec, shownSec, filtered, shown, untimed, count, countUntimed, loaded, total, busy, onLoadAll }
+  // Reads like `35m 15s · 4 videos · 1 without a length · 1.25x 28m 12s · 1.5x 23m 30s · 2x 17m 38s`.
+  // While a filter matches nothing, it keeps showing the whole list; the empty box says why.
+  function renderDurationLine(line, o) {
+    if (o.filtered && !o.shown) o = { ...o, filtered: false, shown: o.count, untimed: o.countUntimed };
+    const partial = o.total > o.loaded;
+    const sec = o.filtered ? o.shownSec : o.totalSec;
+    const items = [];
+    const item = (text) => {
+      const span = document.createElement('span');
+      span.className = `ytc-${o.p}-dur-it`;
+      span.textContent = text;
+      items.push(span);
+      return span;
+    };
+    const main = item('');
+    main.classList.add(`ytc-${o.p}-dur-total`);
+    main.append(sheetIcon('clock'), document.createTextNode(o.fmt(sec)));
+    if (o.filtered) item(`of ${o.fmt(o.totalSec)} shown`);
+    item(partial ? `${o.loaded} of ${o.total} loaded` : sheetCount(o.shown, 'video'));
+    if (!partial && o.untimed > 0) item(`${o.untimed} without a length`);
+    if (sec > 0) for (const rate of [1.25, 1.5, 2]) item(`${rate}x ${o.fmt(Math.round(sec / rate))}`);
+
+    line.textContent = '';
+    items.forEach((it, i) => {
+      if (i) {
+        const dot = document.createElement('span');
+        dot.className = `ytc-${o.p}-dur-dot`;
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '\u00b7';
+        line.append(' ', dot, ' ');
+      }
+      line.append(it);
+    });
+    if (partial) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.append(sheetIcon('down'), document.createTextNode('Load all'));
+      btn.disabled = !!o.busy;
+      btn.addEventListener('click', o.onLoadAll);
+      line.append(' ', btn);
+    }
+  }
+
+  // Builds the filter bar: a search box that runs on Enter or its Search button (clearing the box shows
+  // every video again right away), a count, the chips, and the buttons that only show while a filter is
+  // on (Clear filter, then `actions`).
+  // o: { p, id, inputId, label, placeholder, chips: [[id, text]], query, chip, onQuery, onChip, onClear, actions: [{ act, text, icon, onClick }] }
+  function buildFilterBar(o) {
+    const p = o.p;
+    const bar = document.createElement('div');
+    bar.id = o.id;
+
+    const top = document.createElement('div');
+    top.className = `ytc-${p}-frow`;
+    const label = document.createElement('label');
+    label.className = `ytc-${p}-sr`;
+    label.htmlFor = o.inputId;
+    label.textContent = o.label;
+    const wrap = document.createElement('div');
+    wrap.className = `ytc-${p}-search-wrap`;
+    const input = document.createElement('input');
+    input.id = o.inputId;
+    input.type = 'search';
+    input.autocomplete = 'off';
+    input.placeholder = o.placeholder;
+    input.value = o.query;
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = `ytc-${p}-sclear`;
+    clear.setAttribute('aria-label', 'Clear search');
+    clear.append(sheetIcon('x'));
+    clear.hidden = !o.query;
+    const search = document.createElement('button');
+    search.type = 'button';
+    search.className = `ytc-${p}-sbtn`;
+    search.setAttribute('aria-label', 'Search');
+    search.title = 'Search';
+    search.append(sheetIcon('search'));
+    const run = () => {
+      clear.hidden = !input.value;
+      o.onQuery(input.value);
+    };
+    search.addEventListener('click', run);
+    input.addEventListener('input', () => {
+      clear.hidden = !input.value;
+      if (!input.value) run();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      run();
+    });
+    clear.addEventListener('click', () => {
+      input.value = '';
+      run();
+      input.focus();
+    });
+    wrap.append(input, clear, search);
+    const counter = document.createElement('span');
+    counter.className = `ytc-${p}-counter`;
+    counter.setAttribute('aria-live', 'polite');
+    top.append(label, wrap, counter);
+
+    const chips = document.createElement('div');
+    chips.className = `ytc-${p}-chips`;
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', 'Show');
+    for (const [id, text] of o.chips) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `ytc-${p}-chip`;
+      chip.dataset.chip = id;
+      chip.textContent = text;
+      chip.setAttribute('aria-pressed', String(o.chip === id));
+      chip.addEventListener('click', () => o.onChip(id));
+      chips.append(chip);
+    }
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = `ytc-${p}-tbtn`;
+    reset.dataset.act = 'reset-filter';
+    reset.textContent = 'Clear filter';
+    reset.hidden = true;
+    reset.addEventListener('click', o.onClear);
+    chips.append(reset);
+    for (const a of o.actions || []) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `ytc-${p}-fbtn`;
+      btn.dataset.act = a.act;
+      btn.append(sheetIcon(a.icon), document.createTextNode(a.text));
+      btn.hidden = true;
+      btn.addEventListener('click', a.onClick);
+      chips.append(btn);
+    }
+    bar.append(top, chips);
+    return bar;
+  }
+
+  // Brings the bar in line with the filter: search text (unless the user is typing), pressed chip,
+  // count, and the buttons that only show while a filter is on
+  function syncFilterBar(bar, p, { query, chip, active, shown, pool }) {
+    const input = bar.querySelector('input[type="search"]');
+    if (input && document.activeElement !== input && input.value !== query) input.value = query;
+    const clear = bar.querySelector(`.ytc-${p}-sclear`);
+    if (clear && input) clear.hidden = !input.value;
+    for (const c of bar.querySelectorAll(`.ytc-${p}-chip`)) c.setAttribute('aria-pressed', String(c.dataset.chip === chip));
+    const counter = bar.querySelector(`.ytc-${p}-counter`);
+    if (counter) {
+      counter.textContent = !active ? sheetCount(pool, 'video') : shown ? `${shown} of ${pool} shown` : `None of ${pool} shown`;
+    }
+    // Clear filter shows with any filter; the buttons that act on the matches need at least one
+    for (const b of bar.querySelectorAll('[data-act]')) b.hidden = !active || (!shown && b.dataset.act !== 'reset-filter');
+  }
+
+  function buildFilterEmpty(id, text, onClear) {
+    const box = document.createElement('div');
+    box.id = id;
+    const msg = document.createElement('span');
+    msg.textContent = text;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Clear filter';
+    btn.addEventListener('click', onClear);
+    box.append(msg, btn);
+    return box;
   }
 
   // ---------- playlist tools ----------
@@ -6294,109 +6753,17 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     }
 
     const PT_CSS = `
-#${BTN_ID}{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;width:auto;min-height:36px;margin-top:10px;padding:0 16px;border:0;border-radius:18px;background:#0f0f0f;color:#fff;font:500 14px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${BTN_ID}:hover{background:#272727}
-html[dark] #${BTN_ID}{background:#f1f1f1;color:#0f0f0f}
-html[dark] #${BTN_ID}:hover{background:#d9d9d9}
-#${BTN_ID} svg,#${DURATION_ID} svg,#${FILTER_ID} svg,#${DIALOG_ID} .ytc-pt-dhead svg{flex:0 0 auto;display:block}
-#${BTN_ID}:focus-visible,#${DURATION_ID} button:focus-visible,#${FILTER_ID} button:focus-visible,#${FILTER_ID} input:focus-visible,#${DIALOG_ID} button:focus-visible,#${DIALOG_ID} input:focus-visible,#${DIALOG_ID} select:focus-visible,#${DIALOG_ID} textarea:focus-visible,#${TOAST_ID} button:focus-visible{outline:2px solid #065fd4;outline-offset:2px}
-html[dark] #${BTN_ID}:focus-visible,html[dark] #${DURATION_ID} button:focus-visible,html[dark] #${FILTER_ID} button:focus-visible,html[dark] #${FILTER_ID} input:focus-visible,html[dark] #${DIALOG_ID} button:focus-visible,html[dark] #${DIALOG_ID} input:focus-visible,html[dark] #${DIALOG_ID} select:focus-visible,html[dark] #${DIALOG_ID} textarea:focus-visible,html[dark] #${TOAST_ID} button:focus-visible{outline-color:#3ea6ff}
-#${DURATION_ID}{display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;margin:10px 0 4px;padding:12px 14px;border:0;border-radius:12px;background:rgba(0,0,0,.05);color:#0f0f0f;font:400 13px/1.4 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
-html[dark] #${DURATION_ID}{background:rgba(255,255,255,.08);color:#f1f1f1}
-#${DURATION_ID} .ytc-pt-dur-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#${DURATION_ID} .ytc-pt-dur-total{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:600;letter-spacing:-.01em}
-#${DURATION_ID} .ytc-pt-dur-meta{margin-left:auto;font-size:12px;color:#606060}
-html[dark] #${DURATION_ID} .ytc-pt-dur-meta{color:#aaa}
-#${DURATION_ID} button{min-height:28px;padding:0 12px;border:0;border-radius:14px;background:rgba(0,0,0,.08);color:inherit;font:500 12px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${DURATION_ID} button:hover{background:rgba(0,0,0,.14)}
-html[dark] #${DURATION_ID} button{background:rgba(255,255,255,.14)}
-html[dark] #${DURATION_ID} button:hover{background:rgba(255,255,255,.22)}
-#${FILTER_ID}{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px;padding:4px 24px 8px;border:0;background:transparent;color:#0f0f0f;font:400 13px/1.4 Roboto,Arial,sans-serif;box-sizing:border-box;max-width:100%}
-@media (max-width:600px){#${FILTER_ID}{padding:4px 12px 8px}}
-html[dark] #${FILTER_ID}{color:#f1f1f1}
-#${FILTER_ID} .ytc-pt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-#${FILTER_ID} .ytc-pt-search-wrap{position:relative;display:flex;align-items:center;flex:1 1 200px;min-width:150px;max-width:280px;height:32px;padding:0 10px;border:1px solid rgba(0,0,0,.18);border-radius:8px;background:#fff;box-sizing:border-box;transition:border-color .15s,background .15s,box-shadow .15s}
-html[dark] #${FILTER_ID} .ytc-pt-search-wrap{border-color:rgba(255,255,255,.16);background:#121212}
-#${FILTER_ID} .ytc-pt-search-wrap:focus-within{border-color:#065fd4;box-shadow:0 0 0 1px #065fd4}
-html[dark] #${FILTER_ID} .ytc-pt-search-wrap:focus-within{border-color:#3ea6ff;box-shadow:0 0 0 1px #3ea6ff}
-#${FILTER_ID} .ytc-pt-search-wrap svg{color:#606060;margin-right:8px}
-html[dark] #${FILTER_ID} .ytc-pt-search-wrap svg{color:#aaa}
-#${FILTER_ID} input[type="search"]{flex:1;min-width:0;height:100%;border:0;background:transparent;color:inherit;font:inherit;outline:none}
-#${FILTER_ID} input[type="search"]:focus-visible{outline:none}
-#${FILTER_ID} .ytc-pt-chips{display:flex;flex-wrap:wrap;gap:6px}
-#${FILTER_ID} .ytc-pt-chip{min-height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(0,0,0,.05);color:#0f0f0f;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s,color .15s}
-#${FILTER_ID} .ytc-pt-chip:hover{background:rgba(0,0,0,.1)}
-html[dark] #${FILTER_ID} .ytc-pt-chip{background:rgba(255,255,255,.1);color:#f1f1f1}
-html[dark] #${FILTER_ID} .ytc-pt-chip:hover{background:rgba(255,255,255,.18)}
-#${FILTER_ID} .ytc-pt-chip[aria-pressed="true"]{background:#0f0f0f;color:#fff}
-html[dark] #${FILTER_ID} .ytc-pt-chip[aria-pressed="true"]{background:#f1f1f1;color:#0f0f0f}
-#${FILTER_ID} .ytc-pt-counter{font-size:12px;font-variant-numeric:tabular-nums;color:#606060;margin-left:auto;padding:0 4px}
-html[dark] #${FILTER_ID} .ytc-pt-counter{color:#aaa}
-#${FILTER_ID} .ytc-pt-fbtn{min-height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(0,0,0,.06);color:inherit;font:500 12px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${FILTER_ID} .ytc-pt-fbtn:hover{background:rgba(0,0,0,.12)}
-html[dark] #${FILTER_ID} .ytc-pt-fbtn{background:rgba(255,255,255,.12)}
-html[dark] #${FILTER_ID} .ytc-pt-fbtn:hover{background:rgba(255,255,255,.2)}
-#${FILTER_ID} .ytc-pt-fbtn:disabled,#${DIALOG_ID} button:disabled,#${TOAST_ID} button:disabled{opacity:.45;cursor:not-allowed}
-#${EMPTY_ID}{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;padding:24px 16px;margin:8px 24px;border:0;border-radius:12px;background:rgba(0,0,0,.04);color:#606060;font:400 13px/1.4 Roboto,Arial,sans-serif}
-html[dark] #${EMPTY_ID}{background:rgba(255,255,255,.05);color:#aaa}
+#${BTN_ID}{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;width:auto;min-height:36px;margin-top:10px;padding:0 16px;border:0;border-radius:18px;background:rgba(0,0,0,.05);color:#0f0f0f;font:500 14px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
+#${BTN_ID}:hover{background:rgba(0,0,0,.1)}
+html[dark] #${BTN_ID}{background:rgba(255,255,255,.1);color:#f1f1f1}
+html[dark] #${BTN_ID}:hover{background:rgba(255,255,255,.2)}
+#${BTN_ID} svg[viewBox]:not([fill]){width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#${BTN_ID} svg,#${DURATION_ID} svg,#${FILTER_ID} svg{flex:0 0 auto;display:block}
+#${BTN_ID}:focus-visible,#${DURATION_ID} button:focus-visible,#${FILTER_ID} button:focus-visible,#${FILTER_ID} input:focus-visible,#${TOAST_ID} button:focus-visible{outline:2px solid #065fd4;outline-offset:2px}
+html[dark] #${BTN_ID}:focus-visible,html[dark] #${DURATION_ID} button:focus-visible,html[dark] #${FILTER_ID} button:focus-visible,html[dark] #${FILTER_ID} input:focus-visible,html[dark] #${TOAST_ID} button:focus-visible{outline-color:#3ea6ff}
+#${TOAST_ID} button:disabled{opacity:.45;cursor:not-allowed}
 [${HIDDEN_ATTR}]{display:none!important}
 #${BACKDROP_ID}{position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);padding:16px;box-sizing:border-box}
-#${DIALOG_ID},#${DIALOG_ID} *{box-sizing:border-box}
-#${DIALOG_ID}{display:flex;flex-direction:column;width:100%;max-width:min(520px,calc(100vw - 32px));height:min(76vh,620px);height:min(76dvh,620px);max-height:calc(100vh - 32px);overflow:hidden;border-radius:16px;background:#fff;color:#0f0f0f;box-shadow:0 20px 48px rgba(0,0,0,.45);font:400 13px/1.45 Roboto,Arial,sans-serif}
-html[dark] #${DIALOG_ID}{background:#212121;color:#f1f1f1;border:1px solid rgba(255,255,255,.08)}
-#${DIALOG_ID} .ytc-pt-dhead{flex:0 0 auto;position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:14px 16px 14px 20px;background:#fff;border-bottom:1px solid rgba(0,0,0,.08)}
-html[dark] #${DIALOG_ID} .ytc-pt-dhead{background:#212121;border-bottom-color:rgba(255,255,255,.1)}
-#${DIALOG_ID} .ytc-pt-dhead h2{flex:1;margin:0;font-size:16px;font-weight:600}
-#${DIALOG_ID} .ytc-pt-close{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
-#${DIALOG_ID} .ytc-pt-close:hover{background:rgba(0,0,0,.06)}
-html[dark] #${DIALOG_ID} .ytc-pt-close:hover{background:rgba(255,255,255,.1)}
-#${DIALOG_ID} .ytc-pt-tabs{flex:0 0 auto;display:flex;background:#fff;border-bottom:1px solid rgba(0,0,0,.08);padding:0 16px;gap:4px}
-html[dark] #${DIALOG_ID} .ytc-pt-tabs{background:#212121;border-bottom-color:rgba(255,255,255,.1)}
-#${DIALOG_ID} .ytc-pt-tab{padding:11px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:#606060;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:color .15s,border-color .15s}
-#${DIALOG_ID} .ytc-pt-tab:hover{color:#0f0f0f}
-html[dark] #${DIALOG_ID} .ytc-pt-tab{color:#aaa}
-html[dark] #${DIALOG_ID} .ytc-pt-tab:hover{color:#f1f1f1}
-#${DIALOG_ID} .ytc-pt-tab[aria-selected="true"]{color:#0f0f0f;border-bottom-color:#065fd4}
-html[dark] #${DIALOG_ID} .ytc-pt-tab[aria-selected="true"]{color:#f1f1f1;border-bottom-color:#3ea6ff}
-#${DIALOG_ID} .ytc-pt-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px}
-#${DIALOG_ID} .ytc-pt-card{padding:14px 16px;border:0;border-radius:12px;background:rgba(0,0,0,.035);display:flex;flex-direction:column;gap:10px}
-html[dark] #${DIALOG_ID} .ytc-pt-card{background:rgba(255,255,255,.05)}
-#${DIALOG_ID} .ytc-pt-card h3{margin:0;font-size:14px;font-weight:600}
-#${DIALOG_ID} .ytc-pt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#${DIALOG_ID} label{font-size:12px;font-weight:500;color:#606060}
-html[dark] #${DIALOG_ID} label{color:#aaa}
-#${DIALOG_ID} select,#${DIALOG_ID} input[type="text"],#${DIALOG_ID} input[type="number"],#${DIALOG_ID} textarea{width:100%;min-height:36px;padding:7px 12px;border:1px solid rgba(0,0,0,.15);border-radius:8px;background:#fff;color:inherit;font:inherit;transition:border-color .15s}
-html[dark] #${DIALOG_ID} select,html[dark] #${DIALOG_ID} input[type="text"],html[dark] #${DIALOG_ID} input[type="number"],html[dark] #${DIALOG_ID} textarea{border-color:rgba(255,255,255,.16);background:#121212}
-#${DIALOG_ID} textarea{min-height:96px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
-#${DIALOG_ID} .ytc-pt-btn{min-height:36px;padding:0 16px;border:0;border-radius:18px;background:rgba(0,0,0,.07);color:inherit;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${DIALOG_ID} .ytc-pt-btn:hover{background:rgba(0,0,0,.12)}
-html[dark] #${DIALOG_ID} .ytc-pt-btn{background:rgba(255,255,255,.12)}
-html[dark] #${DIALOG_ID} .ytc-pt-btn:hover{background:rgba(255,255,255,.2)}
-#${DIALOG_ID} .ytc-pt-btn.primary{background:#065fd4;color:#fff}
-#${DIALOG_ID} .ytc-pt-btn.primary:hover{background:#0550b5}
-html[dark] #${DIALOG_ID} .ytc-pt-btn.primary{background:#3ea6ff;color:#0f0f0f}
-html[dark] #${DIALOG_ID} .ytc-pt-btn.primary:hover{background:#65b8ff}
-#${DIALOG_ID} .ytc-pt-btn.danger{background:#c00;color:#fff}
-#${DIALOG_ID} .ytc-pt-btn.danger:hover{background:#a30000}
-html[dark] #${DIALOG_ID} .ytc-pt-btn.danger{background:#ff4e45;color:#0f0f0f}
-html[dark] #${DIALOG_ID} .ytc-pt-btn.danger:hover{background:#ff6f68}
-#${DIALOG_ID} .ytc-pt-note{margin:0;font-size:12px;color:#606060}
-html[dark] #${DIALOG_ID} .ytc-pt-note{color:#aaa}
-#${DIALOG_ID} .ytc-pt-warn{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(217,119,6,.14);color:#92400e;font-size:12px;line-height:1.45}
-html[dark] #${DIALOG_ID} .ytc-pt-warn{background:rgba(251,191,36,.14);color:#fde68a}
-#${DIALOG_ID} .ytc-pt-confirm-wrap{min-height:220px;display:flex;flex-direction:column;justify-content:center}
-#${DIALOG_ID} .ytc-pt-confirm{padding:20px;border:1px solid rgba(204,0,0,.28);border-radius:14px;background:rgba(204,0,0,.05);display:flex;flex-direction:column;gap:14px}
-html[dark] #${DIALOG_ID} .ytc-pt-confirm{border-color:rgba(255,78,69,.32);background:rgba(255,78,69,.09)}
-#${DIALOG_ID} .ytc-pt-confirm.info{border-color:rgba(6,95,212,.3);background:rgba(6,95,212,.06)}
-html[dark] #${DIALOG_ID} .ytc-pt-confirm.info{border-color:rgba(62,166,255,.35);background:rgba(62,166,255,.1)}
-#${DIALOG_ID} .ytc-pt-confirm-head{display:flex;align-items:center;gap:10px}
-#${DIALOG_ID} .ytc-pt-confirm-ico{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;background:rgba(204,0,0,.12);color:#c00}
-html[dark] #${DIALOG_ID} .ytc-pt-confirm-ico{background:rgba(255,78,69,.18);color:#ff6f68}
-#${DIALOG_ID} .ytc-pt-confirm.info .ytc-pt-confirm-ico{background:rgba(6,95,212,.12);color:#065fd4}
-html[dark] #${DIALOG_ID} .ytc-pt-confirm.info .ytc-pt-confirm-ico{background:rgba(62,166,255,.18);color:#3ea6ff}
-#${DIALOG_ID} .ytc-pt-confirm-title{font-size:15px;font-weight:600;color:inherit}
-#${DIALOG_ID} .ytc-pt-confirm-msg{margin:0;font-size:13px;line-height:1.5;color:inherit}
-#${DIALOG_ID} .ytc-pt-confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:2px}
 #${TOAST_ID}{position:fixed;right:24px;bottom:24px;left:auto;z-index:2147483647;max-width:calc(100vw - 32px);min-width:280px;padding:14px 16px;border-radius:14px;background:#fff;color:#0f0f0f;box-shadow:0 12px 32px rgba(0,0,0,.22);border:1px solid rgba(0,0,0,.08);font:400 13px/1.4 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
 html[dark] #${TOAST_ID}{background:#282828;color:#f1f1f1;box-shadow:0 12px 32px rgba(0,0,0,.55);border-color:rgba(255,255,255,.1)}
 #${TOAST_ID} .ytc-pt-trow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -6411,7 +6778,7 @@ html[dark] #${TOAST_ID} .ytc-pt-bar > span{background:#3ea6ff}
 html[dark] #${TOAST_ID} button{background:rgba(255,255,255,.12)}
 html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 @keyframes ytc-pt-rot{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){#${TOAST_ID} .ytc-pt-spin{animation:none;display:none}#${TOAST_ID} .ytc-pt-bar > span,#${BTN_ID},#${FILTER_ID} .ytc-pt-chip,#${DIALOG_ID} .ytc-pt-btn{transition:none}}
+@media (prefers-reduced-motion:reduce){#${TOAST_ID} .ytc-pt-spin{animation:none;display:none}#${TOAST_ID} .ytc-pt-bar > span,#${BTN_ID}{transition:none}}
 `;
 
     function makeSvgIcon(pathD, size = 16) {
@@ -6433,15 +6800,12 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     }
 
     const ICON_TOOLS = 'M4 6h16M4 12h10M4 18h7m7-4 2 2 4-4';
-    const ICON_CLOCK = 'M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0z';
-    const ICON_SEARCH = 'M21 21l-4.35-4.35M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z';
-    const ICON_ALERT = 'M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z';
 
     function ensureStyle() {
       if (document.getElementById(STYLE_ID)) return;
       const style = document.createElement('style');
       style.id = STYLE_ID;
-      style.textContent = PT_CSS;
+      style.textContent = PT_CSS + pageBarCss('pt', DURATION_ID, FILTER_ID, EMPTY_ID) + toolSheetCss(DIALOG_ID);
       document.head.append(style);
     }
 
@@ -6497,7 +6861,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
     function setBusy(busy) {
       for (const btn of document.querySelectorAll(`#${DIALOG_ID} button, #${FILTER_ID} .ytc-pt-fbtn, #${DURATION_ID} button`)) {
-        if (btn.classList.contains('ytc-pt-close') || btn.classList.contains('ytc-pt-tab')) continue;
+        if (btn.matches('.ytc-close, .ytc-back, [role="tab"]')) continue;
         if (busy) {
           if (!btn.disabled) {
             btn.dataset.ytcPtBusyDisabled = '1';
@@ -6538,10 +6902,10 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       const updateToast = () => {
         const count = getRows().length;
         showToast({
-          text: `Loading items... (${count} loaded)`,
+          text: `Loading videos, ${count} so far`,
           spinner: true,
           actions: [
-            { label: 'Finish Now', onClick: () => { task.finishNow = true; } },
+            { label: 'Finish now', onClick: () => { task.finishNow = true; } },
             { label: 'Cancel', onClick: () => { task.cancelled = true; } },
           ],
         });
@@ -6636,14 +7000,14 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       const listId = currentListId();
       if (isSpecialPlaylist(listId)) {
         showToast({
-          text: 'This playlist cannot be modified.',
+          text: "This playlist can't be changed.",
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
       }
       if (!targets.length) {
         showToast({
-          text: 'No matching videos to remove.',
+          text: 'No videos to remove.',
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
@@ -6660,7 +7024,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
           if (task.stopped || task.cancelled) break;
           const item = targets[i];
           showToast({
-            text: `Removing ${i + 1} / ${total} (Skipped: ${skipped})`,
+            text: `Removing ${i + 1} of ${total}${skipped ? `, ${skipped} skipped` : ''}`,
             progress: Math.round(((i + 1) / total) * 100),
             actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
           });
@@ -6685,13 +7049,13 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       applyFilter();
       if (readOnly) {
         showToast({
-          text: 'Remove action is not available on this playlist (read-only).',
+          text: "This playlist can't be changed.",
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
       }
       showToast({
-        text: `Done: ${removed} removed, ${skipped} skipped`,
+        text: `Removed ${sheetCount(removed, 'video')}${skipped ? `, ${skipped} skipped` : ''}`,
         actions: [{ label: 'Close', onClick: clearToast }],
       });
     }
@@ -6832,7 +7196,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         `# YouTube Playlist Export (${listId})`,
         '',
         `- Date: ${date}`,
-        `- Scope: ${scope}`,
+        `- Videos: ${EXPORT_LABELS[scope] || scope}`,
         `- Total: ${items.length} (Available: ${groups.available.length}, Deleted: ${groups.deleted.length}, Private: ${groups.private.length}, Other unavailable: ${groups['other-unavailable'].length})`,
         '',
       ];
@@ -6849,7 +7213,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       for (const [heading, list] of [
         ['Deleted', groups.deleted],
         ['Private', groups.private],
-        ['Other Unavailable', groups['other-unavailable']],
+        ['Other unavailable', groups['other-unavailable']],
       ]) {
         if (!list.length) continue;
         out.push(`## ${heading}`, '');
@@ -6917,7 +7281,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       if (!items.length) {
         endTask(task);
         showToast({
-          text: 'No items match the selected export scope.',
+          text: 'No videos to export.',
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
@@ -6934,10 +7298,10 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         const queue = [...unavailableItems];
         const updateResolveToast = () => {
           showToast({
-            text: `Resolving titles ${done} / ${total} (Found: ${foundCount})`,
+            text: `Finding titles ${done} of ${total}, ${foundCount} found`,
             progress: Math.round((done / total) * 100),
             actions: [
-              { label: 'Finish Now', onClick: () => { task.finishNow = true; } },
+              { label: 'Finish now', onClick: () => { task.finishNow = true; } },
               { label: 'Cancel', onClick: () => { task.cancelled = true; } },
             ],
           });
@@ -6975,8 +7339,8 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       endTask(task);
 
       const summary = shouldResolve
-        ? `Ready: ${items.length} items (${foundCount} titles resolved)`
-        : `Ready: ${items.length} items`;
+        ? `${sheetCount(items.length, 'video')} ready, ${sheetCount(foundCount, 'title')} found`
+        : `${sheetCount(items.length, 'video')} ready`;
 
       const showReadyToast = (note = '') => {
         showToast({
@@ -6984,13 +7348,13 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
           actions: [
             { label: 'Download', onClick: () => downloadText(filename, content, mime) },
             {
-              label: 'Copy to Clipboard',
+              label: 'Copy',
               onClick: async () => {
                 try {
                   const ok = await copyText(content);
-                  showReadyToast(ok ? 'Copied' : 'Clipboard failed; use Download');
+                  showReadyToast(ok ? 'Copied' : "Couldn't copy. Use Download.");
                 } catch {
-                  showReadyToast('Clipboard failed; use Download');
+                  showReadyToast("Couldn't copy. Use Download.");
                 }
               },
             },
@@ -7035,14 +7399,14 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       const listId = currentListId();
       if (isSpecialPlaylist(listId)) {
         showToast({
-          text: 'Import is not supported on this playlist.',
+          text: "This playlist can't be changed.",
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
       }
       if (!ids.length) {
         showToast({
-          text: 'No valid video IDs to import.',
+          text: 'No video links found.',
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
@@ -7084,7 +7448,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
           if (task.stopped || task.cancelled) break;
           const videoId = queue[i];
           showToast({
-            text: `Importing ${i + 1} / ${queue.length} (Added: ${added}, Failed: ${failed.length})`,
+            text: `Adding ${i + 1} of ${queue.length}, ${added} added`,
             progress: Math.round(((i + 1) / queue.length) * 100),
             actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
           });
@@ -7105,17 +7469,17 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
       if (authBlocked) {
         showToast({
-          text: 'Import failed: playlist is read-only or you are not signed in.',
+          text: "Couldn't add the videos. Sign in, or use a playlist you own.",
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
       }
 
-      const note = partialDedupe ? ' (deduped against loaded items only)' : '';
+      const note = partialDedupe ? ' Only loaded videos were checked for copies.' : '';
       const actions = [];
       if (failed.length) {
         actions.push({
-          label: 'Copy Failed IDs',
+          label: 'Copy failed IDs',
           onClick: async () => {
             try {
               await copyText(failed.join('\n'));
@@ -7125,11 +7489,11 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
           },
         });
       }
-      actions.push({ label: 'Reload Page', onClick: () => location.reload() });
+      actions.push({ label: 'Reload page', onClick: () => location.reload() });
       actions.push({ label: 'Close', onClick: clearToast });
 
       showToast({
-        text: `Done: ${added} added, ${skipped} skipped, ${failed.length} failed${note}`,
+        text: `Added ${sheetCount(added, 'video')}${skipped ? `, ${skipped} skipped` : ''}${failed.length ? `, ${failed.length} failed` : ''}.${note}`,
         actions,
       });
     }
@@ -7173,32 +7537,11 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       }
 
       const bar = document.getElementById(FILTER_ID);
-      if (bar) {
-        const counter = bar.querySelector('.ytc-pt-counter');
-        if (counter) counter.textContent = `Showing ${visible} / ${totalVisiblePool}`;
-        const exportBtn = bar.querySelector('[data-act="export-filtered"]');
-        const removeBtn = bar.querySelector('[data-act="remove-filtered"]');
-        const resetBtn = bar.querySelector('[data-act="reset-filter"]');
-        if (exportBtn) exportBtn.style.display = active ? '' : 'none';
-        if (removeBtn) removeBtn.style.display = active ? '' : 'none';
-        if (resetBtn) resetBtn.style.display = active ? '' : 'none';
-      }
+      if (bar) syncFilterBar(bar, 'pt', { query: filterState.query, chip: filterState.chip, active, shown: visible, pool: totalVisiblePool });
 
-      let empty = document.getElementById(EMPTY_ID);
+      const empty = document.getElementById(EMPTY_ID);
       if (active && totalVisiblePool > 0 && visible === 0) {
-        if (!empty && bar) {
-          empty = document.createElement('div');
-          empty.id = EMPTY_ID;
-          const msg = document.createElement('span');
-          msg.textContent = 'No videos match the current filter';
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'ytc-pt-fbtn';
-          btn.textContent = 'Reset';
-          btn.addEventListener('click', resetFilter);
-          empty.append(msg, btn);
-          bar.after(empty);
-        }
+        if (!empty && bar) bar.after(buildFilterEmpty(EMPTY_ID, 'No videos match this filter.', resetFilter));
       } else if (empty) {
         empty.remove();
       }
@@ -7210,14 +7553,8 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       filterState.query = '';
       filterState.chip = 'all';
       filterState.target = 'both';
-      const bar = document.getElementById(FILTER_ID);
-      if (bar) {
-        const input = bar.querySelector('input[type="search"]');
-        if (input) input.value = '';
-        for (const chip of bar.querySelectorAll('.ytc-pt-chip')) {
-          chip.setAttribute('aria-pressed', String(chip.dataset.chip === 'all'));
-        }
-      }
+      const input = document.getElementById('ytc-pt-filter-input');
+      if (input) input.value = '';
       applyFilter();
     }
 
@@ -7240,126 +7577,54 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       if (!listRoot) return;
       if (existing && existing.isConnected) {
         if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
-        const inp = existing.querySelector('#ytc-pt-filter-input');
-        if (inp && document.activeElement !== inp && inp.value !== filterState.query) inp.value = filterState.query;
-        for (const c of existing.querySelectorAll('.ytc-pt-chip')) {
-          c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
-        }
         applyFilter();
         return;
       }
 
       ensureStyle();
-      const bar = document.createElement('div');
-      bar.id = FILTER_ID;
-
-      const searchLabel = document.createElement('label');
-      searchLabel.className = 'ytc-pt-sr';
-      searchLabel.setAttribute('for', 'ytc-pt-filter-input');
-      searchLabel.textContent = 'Filter playlist';
-      bar.style.flexDirection = 'column';
-      bar.style.alignItems = 'stretch';
-      const topRow = document.createElement('div');
-      topRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap';
-      const searchWrap = document.createElement('div');
-      searchWrap.className = 'ytc-pt-search-wrap';
-      const input = document.createElement('input');
-      input.id = 'ytc-pt-filter-input';
-      input.type = 'search';
-      input.placeholder = 'Search title or channel...';
-      input.value = filterState.query;
-      let searchDebounce = 0;
-      const runSearch = () => {
-        clearTimeout(searchDebounce);
-        filterState.query = input.value;
-        filterState.target = 'both';
-        applyFilter();
-      };
-      input.addEventListener('input', () => {
-        clearTimeout(searchDebounce);
-        searchDebounce = setTimeout(runSearch, 180);
-      });
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          runSearch();
-        }
-      });
-      searchWrap.append(makeSvgIcon(ICON_SEARCH, 15), input);
-
-      const searchBtn = document.createElement('button');
-      searchBtn.type = 'button';
-      searchBtn.className = 'ytc-pt-fbtn';
-      searchBtn.dataset.act = 'search-filter';
-      searchBtn.textContent = 'Search';
-      searchBtn.addEventListener('click', runSearch);
-
-      const exportFilteredBtn = document.createElement('button');
-      exportFilteredBtn.type = 'button';
-      exportFilteredBtn.className = 'ytc-pt-fbtn';
-      exportFilteredBtn.dataset.act = 'export-filtered';
-      exportFilteredBtn.textContent = 'Export Filtered';
-      exportFilteredBtn.style.display = 'none';
-      exportFilteredBtn.addEventListener('click', () => openDialog('export', null, 'filtered'));
-
-      const removeFilteredBtn = document.createElement('button');
-      removeFilteredBtn.type = 'button';
-      removeFilteredBtn.className = 'ytc-pt-fbtn';
-      removeFilteredBtn.dataset.act = 'remove-filtered';
-      removeFilteredBtn.textContent = 'Remove Filtered';
-      removeFilteredBtn.style.display = 'none';
-      removeFilteredBtn.addEventListener('click', () => {
-        const targets = getAllItems().filter((i) => !i.row.hasAttribute(HIDDEN_ATTR) && !isHiddenByMembers(i.row));
-        if (!targets.length) {
-          showToast({ text: 'No filtered videos to remove.', duration: 2500 });
-          return;
-        }
-        openDialog('cleanup', {
-          title: 'Remove Filtered',
-          summary: `Remove ${targets.length} currently filtered video(s). Hidden videos stay untouched.`,
-          warning: '',
-          confirmLabel: 'Remove Filtered',
-          onConfirm: () => runRemoval(targets, 0),
-        });
-      });
-
-      const resetBtn = document.createElement('button');
-      resetBtn.type = 'button';
-      resetBtn.className = 'ytc-pt-fbtn';
-      resetBtn.dataset.act = 'reset-filter';
-      resetBtn.textContent = 'Reset';
-      resetBtn.addEventListener('click', resetFilter);
-
-      const counter = document.createElement('span');
-      counter.className = 'ytc-pt-counter';
-      topRow.append(searchLabel, searchWrap, searchBtn, exportFilteredBtn, removeFilteredBtn, resetBtn, counter);
-
-      const chips = document.createElement('div');
-      chips.className = 'ytc-pt-chips';
-      for (const [id, label] of [
-        ['all', 'All'],
-        ['available', 'Available'],
-        ['unavailable', 'Unavailable'],
-        ['watched', 'Watched'],
-        ['unwatched', 'Unwatched'],
-      ]) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'ytc-pt-chip';
-        chip.dataset.chip = id;
-        chip.textContent = label;
-        chip.setAttribute('aria-pressed', String(filterState.chip === id));
-        chip.addEventListener('click', () => {
-          filterState.chip = id;
-          for (const c of chips.querySelectorAll('.ytc-pt-chip')) {
-            c.setAttribute('aria-pressed', String(c.dataset.chip === id));
-          }
+      const bar = buildFilterBar({
+        p: 'pt',
+        id: FILTER_ID,
+        inputId: 'ytc-pt-filter-input',
+        label: 'Search this playlist',
+        placeholder: 'Search this playlist',
+        chips: [
+          ['all', 'All'],
+          ['available', 'Available'],
+          ['unavailable', 'Unavailable'],
+          ['watched', 'Watched'],
+          ['unwatched', 'Unwatched'],
+        ],
+        query: filterState.query,
+        chip: filterState.chip,
+        onQuery: (value) => {
+          filterState.query = value;
+          filterState.target = 'both';
           applyFilter();
-        });
-        chips.append(chip);
-      }
-
-      bar.append(topRow, chips);
+        },
+        onChip: (id) => {
+          filterState.chip = id;
+          applyFilter();
+        },
+        onClear: resetFilter,
+        actions: [
+          { act: 'export-filtered', text: 'Export these', icon: 'down', onClick: () => openDialog('export', null, 'filtered') },
+          {
+            act: 'remove-filtered',
+            text: 'Remove these',
+            icon: 'trash',
+            onClick: () => {
+              const targets = getAllItems().filter((i) => !i.row.hasAttribute(HIDDEN_ATTR) && !isHiddenByMembers(i.row));
+              if (!targets.length) {
+                showToast({ text: 'No videos to remove.', duration: 2500 });
+                return;
+              }
+              openDialog('cleanup', 'filtered');
+            },
+          },
+        ],
+      });
+      for (const b of bar.querySelectorAll('[data-act]:not([data-act="reset-filter"])')) b.classList.add('ytc-pt-fbtn');
       listRoot.before(bar);
       applyFilter();
     }
@@ -7432,52 +7697,27 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
         : all;
       const shownSum = active ? computeDurationSummary(visibleItems) : totalSum;
 
-      badge.textContent = '';
-      const top = document.createElement('div');
-      top.className = 'ytc-pt-dur-top';
-      const main = document.createElement('span');
-      main.className = 'ytc-pt-dur-total';
-      const s = shownSum.totalSec;
-      const totalLabel = document.createElement('span');
-      totalLabel.textContent = active
-        ? `Filtered: ${formatDuration(s)} (of ${formatDuration(totalSum.totalSec)})`
-        : formatDuration(s);
-      main.append(makeSvgIcon(ICON_CLOCK, 15), totalLabel);
-
-      const meta = document.createElement('span');
-      meta.className = 'ytc-pt-dur-meta';
-      meta.textContent =
-        totalCount && all.length < totalCount
-          ? `(${all.length}/${totalCount} loaded)`
-          : `(${shownSum.timedCount}/${shownSum.count} timed)`;
-      top.append(main, meta);
-
-      if (totalCount && all.length < totalCount) {
-        const loadBtn = document.createElement('button');
-        loadBtn.type = 'button';
-        loadBtn.textContent = 'Load all';
-        loadBtn.disabled = !!activeTask;
-        loadBtn.addEventListener('click', async () => {
+      renderDurationLine(badge, {
+        p: 'pt',
+        fmt: formatDuration,
+        totalSec: totalSum.totalSec,
+        shownSec: shownSum.totalSec,
+        filtered: active,
+        shown: shownSum.count,
+        untimed: shownSum.count - shownSum.timedCount,
+        count: totalSum.count,
+        countUntimed: totalSum.count - totalSum.timedCount,
+        loaded: all.length,
+        total: totalCount || 0,
+        busy: !!activeTask,
+        onLoadAll: async () => {
           const task = beginTask('load');
           if (!task) return;
           await autoScrollPlaylist(task);
           endTask(task);
           clearToast();
-        });
-        top.append(loadBtn);
-      }
-
-      const speedEstText = (sec) =>
-        sec > 0
-          ? `1.25x: ${formatDuration(Math.round(sec / 1.25))} \u00b7 1.5x: ${formatDuration(Math.round(sec / 1.5))} \u00b7 2x: ${formatDuration(Math.round(sec / 2))}`
-          : '';
-      const speeds = document.createElement('div');
-      speeds.className = 'ytc-pt-dur-meta';
-      speeds.style.marginTop = '2px';
-      speeds.textContent = speedEstText(s);
-
-      badge.append(top);
-      if (speeds.textContent) badge.append(speeds);
+        },
+      });
     }
 
     function mountHeaderButton() {
@@ -7515,6 +7755,7 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
     function closeDialog() {
       document.removeEventListener('keydown', onDialogKey, true);
+      sheet = null;
       const backdrop = document.getElementById(BACKDROP_ID);
       if (backdrop) {
         backdrop.remove();
@@ -7526,14 +7767,18 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
 
     function onDialogKey(e) {
       if (e.key === 'Escape') {
+        // The number box next to a slider uses Escape to undo its own typing
+        if (document.activeElement?.matches('.ytc-num')) return;
         e.stopPropagation();
-        closeDialog();
+        // Like the settings panel: Escape on an action page goes back to the list first
+        if (sheet && sheet.view) sheet.back();
+        else closeDialog();
         return;
       }
       if (e.key !== 'Tab') return;
       const dlg = document.getElementById(DIALOG_ID);
       if (!dlg) return;
-      const items = [...dlg.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')].filter((el) => !el.closest('[hidden]'));
+      const items = [...dlg.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')].filter((el) => el.tabIndex >= 0 && !el.closest('[hidden]'));
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -7549,17 +7794,44 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       }
     }
 
-    function openDialog(initialTab = 'cleanup', pendingConfirm = null, initialExportScope = null) {
+    const CLEAR_LABELS = {
+      'unavailable-only': ['Unavailable videos', 'Deleted and private videos.'],
+      'skip-unavailable': ['Available videos', 'Videos that still play.'],
+      'skip-deleted': ['All except deleted', 'Every loaded video but deleted ones.'],
+      'skip-private': ['All except private', 'Every loaded video but private ones.'],
+      none: ['Everything', 'Every loaded video.'],
+    };
+    const EXPORT_LABELS = {
+      'unavailable-all': 'Unavailable',
+      'unavailable-deleted': 'Deleted',
+      'unavailable-private': 'Private',
+      available: 'Available',
+      all: 'All',
+      filtered: 'Filtered',
+    };
+    const KW_TARGETS = [
+      ['both', 'Title and channel'],
+      ['title', 'Title'],
+      ['channel', 'Channel'],
+    ];
+
+    let sheet = null;
+
+    function openDialog(initialTab = 'cleanup', initialView = null, initialExportScope = null) {
       if (document.getElementById(BACKDROP_ID)) closeDialog();
       lastTrigger = document.activeElement;
       ensureStyle();
 
-      let activeTab = initialTab;
-      let confirmState = pendingConfirm;
+      const dlgTitle = currentListId() === 'WL' ? 'Watch Later Tools' : 'Playlist Tools';
+      const listName = currentListId() === 'WL' ? 'Watch Later' : 'This playlist';
       let kwQuery = '';
       let kwTarget = 'both';
       let dupKeep = 'first';
+      let dupChecked = false;
       let importText = '';
+      let importFile = '';
+      let exportScope = initialExportScope || get('playlistExportScope', 'unavailable-all');
+      if (exportScope === 'filtered' && !isFilterActive()) exportScope = 'unavailable-all';
 
       const backdrop = document.createElement('div');
       backdrop.id = BACKDROP_ID;
@@ -7576,366 +7848,196 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       dialog.id = DIALOG_ID;
       dialog.setAttribute('role', 'dialog');
       dialog.setAttribute('aria-modal', 'true');
-      const dlgTitle = currentListId() === 'WL' ? 'Watch Later Tools' : 'Playlist Tools';
       dialog.setAttribute('aria-label', dlgTitle);
-
-      const head = document.createElement('div');
-      head.className = 'ytc-pt-dhead';
-      const title = document.createElement('h2');
-      title.textContent = dlgTitle;
-      const closeBtn = document.createElement('button');
-      closeBtn.type = 'button';
-      closeBtn.className = 'ytc-pt-close';
-      closeBtn.setAttribute('aria-label', 'Close');
-      closeBtn.textContent = '\u00d7';
-      closeBtn.addEventListener('click', closeDialog);
-      head.append(title, closeBtn);
-
-      const tablist = document.createElement('div');
-      tablist.className = 'ytc-pt-tabs';
-      tablist.setAttribute('role', 'tablist');
-      const tabDefs = [
-        ['cleanup', 'Cleanup'],
-        ['export', 'Export'],
-        ['import', 'Import'],
-      ];
-      const tabBtns = [];
-      for (const [id, label] of tabDefs) {
-        const t = document.createElement('button');
-        t.type = 'button';
-        t.className = 'ytc-pt-tab';
-        t.setAttribute('role', 'tab');
-        t.dataset.tab = id;
-        t.textContent = label;
-        t.addEventListener('click', () => {
-          activeTab = id;
-          confirmState = null;
-          renderBody();
-        });
-        t.addEventListener('keydown', (e) => {
-          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-          e.preventDefault();
-          const idx = tabDefs.findIndex(([tid]) => tid === activeTab);
-          const next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabDefs.length) % tabDefs.length;
-          activeTab = tabDefs[next][0];
-          confirmState = null;
-          renderBody();
-          tabBtns[next].focus();
-        });
-        tabBtns.push(t);
-        tablist.append(t);
-      }
-
-      const body = document.createElement('div');
-      body.className = 'ytc-pt-body';
-      dialog.append(head, tablist, body);
+      dialog.tabIndex = -1;
       backdrop.append(dialog);
       document.body.append(backdrop);
       lockPageScroll();
       document.addEventListener('keydown', onDialogKey, true);
 
-      function loadedNote(items) {
-        const total = getTotalPlaylistCount();
-        return total && items.length < total ? ` (of ${items.length} loaded items)` : '';
-      }
-
-      function renderConfirmBox() {
-        if (!confirmState) return null;
-        const isInfo = confirmState.tone === 'info';
-        const box = document.createElement('div');
-        box.className = `ytc-pt-confirm${isInfo ? ' info' : ''}`;
-        const head = document.createElement('div');
-        head.className = 'ytc-pt-confirm-head';
-        const ico = document.createElement('span');
-        ico.className = 'ytc-pt-confirm-ico';
-        ico.append(makeSvgIcon(isInfo ? ICON_TOOLS : ICON_ALERT, 16));
-        const h = document.createElement('strong');
-        h.className = 'ytc-pt-confirm-title';
-        h.textContent = confirmState.title;
-        head.append(ico, h);
-        const p = document.createElement('p');
-        p.className = 'ytc-pt-confirm-msg';
-        p.textContent = confirmState.summary;
-        box.append(head, p);
-        if (confirmState.warning) {
-          const w = document.createElement('div');
-          w.className = 'ytc-pt-warn';
-          w.append(makeSvgIcon(ICON_ALERT, 15), document.createTextNode(confirmState.warning));
-          box.append(w);
-        }
-        const row = document.createElement('div');
-        row.className = 'ytc-pt-confirm-actions';
-        const cancelBtn = document.createElement('button');
-        cancelBtn.type = 'button';
-        cancelBtn.className = 'ytc-pt-btn';
-        cancelBtn.textContent = 'Cancel';
-        cancelBtn.addEventListener('click', () => {
-          confirmState = null;
-          renderBody();
-        });
-        const okBtn = document.createElement('button');
-        okBtn.type = 'button';
-        okBtn.className = `ytc-pt-btn ${isInfo ? 'primary' : 'danger'}`;
-        okBtn.textContent = confirmState.confirmLabel || 'Confirm';
-        okBtn.addEventListener('click', () => {
-          const fn = confirmState.onConfirm;
-          confirmState = null;
-          closeDialog();
-          fn();
-        });
-        row.append(cancelBtn, okBtn);
-        box.append(row);
-        return box;
-      }
-
-      function renderBody() {
-        for (const btn of tabBtns) {
-          const sel = btn.dataset.tab === activeTab;
-          btn.setAttribute('aria-selected', String(sel));
-          btn.tabIndex = sel ? 0 : -1;
-        }
-        body.textContent = '';
-        const confirmBox = renderConfirmBox();
-        if (confirmBox) {
-          const wrap = document.createElement('div');
-          wrap.className = 'ytc-pt-confirm-wrap';
-          wrap.append(confirmBox);
-          body.append(wrap);
-          body.scrollTop = 0;
-          setBusy(!!activeTask);
-          confirmBox.querySelector('button')?.focus();
-          return;
-        }
-
-        if (activeTab === 'cleanup') renderCleanupTab();
-        else if (activeTab === 'export') renderExportTab();
-        else renderImportTab();
-        setBusy(!!activeTask);
-      }
-
-      function renderCleanupTab() {
+      const loadState = () => {
         const items = getAllItems();
-        const total = computeDurationSummary(items);
-        const summary = document.createElement('p');
-        summary.className = 'ytc-pt-note';
-        const speedStr =
-          total.totalSec > 0
-            ? ` (1.25x: ${formatDuration(Math.round(total.totalSec / 1.25))}, 1.5x: ${formatDuration(Math.round(total.totalSec / 1.5))}, 2x: ${formatDuration(Math.round(total.totalSec / 2))})`
-            : '';
-        summary.textContent = `Loaded: ${items.length} videos \u00b7 Total duration: ${formatDuration(total.totalSec)}${speedStr}`;
-        body.append(summary);
+        const total = getTotalPlaylistCount();
+        return { items, total, partial: !!total && items.length < total };
+      };
+      const loadedNote = (st, fallback) => (st.partial ? `In the ${st.items.length} loaded so far` : fallback);
+      const removeConfirm = (n, all, st) => ({
+        title: all ? `Click again to remove all ${sheetCount(n, 'video')}` : `Click again to remove ${sheetCount(n, 'video')}`,
+        note: all && !st.partial ? `${listName} will be empty. This cannot be undone.` : 'This cannot be undone.',
+      });
+      const hiddenWarn = (show) =>
+        sheetWarn('Unavailable videos are hidden on this page. Turn on "Show unavailable videos" in the playlist menu first.', show);
+      const dupTargets = () => selectDuplicateTargets(getAllItems(), dupKeep);
+      const isDupChecked = (st) => dupChecked || (!!st.total && st.items.length >= st.total);
+      const filteredItems = () => getAllItems().filter((i) => !i.row.hasAttribute(HIDDEN_ATTR) && !isHiddenByMembers(i.row));
+      const statusTargets = (items) => selectClearTargets(items, get('playlistClearMode', 'unavailable-only'));
+      const watchedTargets = (items) => {
+        const th = get('playlistWatchedThreshold', 80);
+        return items.filter((i) => i.status === 'available' && i.watchedPct >= th);
+      };
 
-        const clearCard = document.createElement('div');
-        clearCard.className = 'ytc-pt-card';
-        const clearH = document.createElement('h3');
-        clearH.textContent = 'Clear Playlist';
-        const clearLbl = document.createElement('label');
-        clearLbl.setAttribute('for', 'ytc-pt-clear-mode');
-        clearLbl.textContent = 'Clear mode';
-        const clearSel = document.createElement('select');
-        clearSel.id = 'ytc-pt-clear-mode';
-        for (const [val, label] of CLEAR_MODES) {
-          const opt = document.createElement('option');
-          opt.value = val;
-          opt.textContent = label;
-          if (val === get('playlistClearMode', 'unavailable-only')) opt.selected = true;
-          clearSel.append(opt);
+      async function loadAll() {
+        const task = beginTask('load');
+        if (!task) return;
+        await autoScrollPlaylist(task);
+        endTask(task);
+        clearToast();
+        if (sheet && dialog.isConnected) sheet.render();
+      }
+
+      function drawCleanup(st) {
+        if (st.partial) dialog.append(sheetLoadRow(st.items.length, st.total, loadAll));
+        const status = statusTargets(st.items).targets.length;
+        const mode = get('playlistClearMode', 'unavailable-only');
+        dialog.append(sheetSection('Remove'));
+        sheet.nav('By status', status ? (mode === 'unavailable-only' ? `${status} unavailable` : sheetCount(status, 'video')) : 'None', 'status');
+        const watched = watchedTargets(st.items).length;
+        sheet.nav('Watched', watched ? `${watched} watched` : 'None', 'watched');
+        const dups = isDupChecked(st) ? dupTargets().length : -1;
+        sheet.nav('Duplicates', dups < 0 ? 'Checks all' : dups ? sheetCount(dups, 'extra copy', 'extra copies') : 'None', 'dup');
+        const kw = kwQuery.trim() ? st.items.filter((i) => matchKeywordItem(i, kwQuery, kwTarget)).length : -1;
+        sheet.nav('By keyword', kw < 0 ? 'Type a keyword' : kw ? sheetCount(kw, 'match', 'matches') : 'None', 'keyword');
+        if (isFilterActive()) {
+          const n = filteredItems().length;
+          sheet.nav('Filtered videos', n ? String(n) : 'None', 'filtered');
         }
-        clearSel.addEventListener('change', () => put('playlistClearMode', clearSel.value));
-        const clearBtn = document.createElement('button');
-        clearBtn.type = 'button';
-        clearBtn.className = 'ytc-pt-btn danger';
-        clearBtn.textContent = 'Clear Playlist';
-        clearBtn.addEventListener('click', () => {
-          const mode = clearSel.value;
-          const current = getAllItems();
-          const { targets, skipped } = selectClearTargets(current, mode);
-          const includesUnavail = mode !== 'skip-unavailable';
-          const warning =
-            includesUnavail && hasUnavailableHiddenBanner()
-              ? 'Unavailable videos are currently hidden. Enable "Show unavailable videos" first to remove them.'
-              : '';
-          confirmState = {
-            title: 'Clear Playlist',
-            summary: `Mode: ${mode}. Remove ${targets.length} video(s), skip ${skipped}${loadedNote(current)}.`,
-            warning,
-            confirmLabel: 'Clear Playlist',
-            onConfirm: () => runRemoval(targets, skipped),
-          };
-          renderBody();
-        });
-        clearCard.append(clearH, clearLbl, clearSel, clearBtn);
-        body.append(clearCard);
+        dialog.append(sheetSection('On this page'));
+        dialog.append(
+          sheetToggle('ytc-pt-show-filter', 'Search and filter bar', !!get('playlistShowFilterBar', true), (on) => {
+            put('playlistShowFilterBar', on);
+            mountFilterBar();
+          }),
+          sheetToggle('ytc-pt-show-dur', 'Duration badge', !!get('playlistShowDuration', true), (on) => {
+            put('playlistShowDuration', on);
+            updateDurationBadge();
+          })
+        );
+      }
 
-        const watchCard = document.createElement('div');
-        watchCard.className = 'ytc-pt-card';
-        const watchH = document.createElement('h3');
-        watchH.textContent = 'Remove Watched';
-        const watchLbl = document.createElement('label');
-        watchLbl.setAttribute('for', 'ytc-pt-threshold');
-        watchLbl.textContent = 'Watched threshold';
-        const sliderRow = document.createElement('div');
-        sliderRow.style.cssText = 'display:flex;align-items:center;gap:10px;margin:4px 0 8px';
-        const watchIn = document.createElement('input');
-        watchIn.id = 'ytc-pt-threshold';
-        watchIn.type = 'range';
-        watchIn.min = '10';
-        watchIn.max = '100';
-        watchIn.step = '5';
-        watchIn.style.cssText = 'flex:1;accent-color:var(--yt-spec-call-to-action,#3ea6ff);cursor:pointer';
-        watchIn.value = String(get('playlistWatchedThreshold', 80));
-        const watchVal = document.createElement('span');
-        watchVal.style.cssText = 'min-width:40px;text-align:right;font-size:13px;font-weight:600';
-        watchVal.textContent = `${watchIn.value}%`;
-        watchIn.addEventListener('input', () => {
-          watchVal.textContent = `${watchIn.value}%`;
-        });
-        watchIn.addEventListener('change', () => {
-          const n = Math.min(100, Math.max(10, Math.round(Number(watchIn.value) || 80)));
-          watchIn.value = String(n);
-          watchVal.textContent = `${n}%`;
-          put('playlistWatchedThreshold', n);
-        });
-        sliderRow.append(watchIn, watchVal);
-        const watchBtn = document.createElement('button');
-        watchBtn.type = 'button';
-        watchBtn.className = 'ytc-pt-btn';
-        watchBtn.textContent = 'Remove Watched';
-        watchBtn.addEventListener('click', () => {
-          const th = Math.min(100, Math.max(10, Math.round(Number(watchIn.value) || 80)));
-          put('playlistWatchedThreshold', th);
-          const current = getAllItems();
-          const targets = current.filter((i) => i.status === 'available' && i.watchedPct >= th);
-          confirmState = {
-            title: 'Remove Watched',
-            summary: `Remove ${targets.length} video(s) with watched progress >= ${th}%${loadedNote(current)}.`,
-            confirmLabel: 'Remove Watched',
-            onConfirm: () => runRemoval(targets, current.length - targets.length),
+      function drawStatus() {
+        dialog.append(sheetDesc('Removes videos by what YouTube shows for them, like deleted or private.'));
+        const mode = get('playlistClearMode', 'unavailable-only');
+        const options = CLEAR_MODES.map(([v]) => [v, CLEAR_LABELS[v][0]]);
+        const row = controlRow('ytc-pt-clear-mode', 'Remove', selectControl('ytc-pt-clear-mode', options, mode, 'unavailable-only', (v) => {
+          put('playlistClearMode', v);
+          row.querySelector('.ytc-ctl-sub').textContent = CLEAR_LABELS[v][1];
+          warn.hidden = !(v !== 'skip-unavailable' && hasUnavailableHiddenBanner());
+          sheet.refresh();
+        }), { sub: CLEAR_LABELS[mode][1] });
+        const warn = hiddenWarn(mode !== 'skip-unavailable' && hasUnavailableHiddenBanner());
+        dialog.append(row, warn);
+        sheet.foot(() => {
+          const st = loadState();
+          const m = get('playlistClearMode', 'unavailable-only');
+          const { targets, skipped } = selectClearTargets(st.items, m);
+          const n = targets.length;
+          return {
+            title: n ? sheetCount(n, 'video') : 'No videos',
+            note: loadedNote(st, CLEAR_LABELS[m][0]),
+            label: 'Remove',
+            icon: 'trash',
+            disabled: !n,
+            confirm: removeConfirm(n, m === 'none', st),
+            run: () => {
+              closeDialog();
+              runRemoval(targets, skipped);
+            },
           };
-          renderBody();
         });
-        watchCard.append(watchH, watchLbl, sliderRow, watchBtn);
-        body.append(watchCard);
+      }
 
-        const dupCard = document.createElement('div');
-        dupCard.className = 'ytc-pt-card';
-        const dupH = document.createElement('h3');
-        dupH.textContent = 'Remove Duplicates';
-        const dupLbl = document.createElement('label');
-        dupLbl.setAttribute('for', 'ytc-pt-dup-keep');
-        dupLbl.textContent = 'Keep copy';
-        const dupSel = document.createElement('select');
-        dupSel.id = 'ytc-pt-dup-keep';
-        for (const [val, label] of [
-          ['first', 'Keep first'],
-          ['last', 'Keep last'],
-        ]) {
-          const opt = document.createElement('option');
-          opt.value = val;
-          opt.textContent = label;
-          if (val === dupKeep) opt.selected = true;
-          dupSel.append(opt);
+      function drawWatched() {
+        dialog.append(sheetDesc('Removes videos you watched past the mark.'));
+        const row = { min: 10, max: 100, label: 'Counts as watched at' };
+        dialog.append(controlRow('ytc-pt-threshold', row.label, sliderControl('ytc-pt-threshold', row, get('playlistWatchedThreshold', 80), (v) => {
+          put('playlistWatchedThreshold', v);
+          sheet.refresh();
+        }), { stacked: true }));
+        sheet.foot(() => {
+          const st = loadState();
+          const targets = watchedTargets(st.items);
+          const n = targets.length;
+          return {
+            title: n ? sheetCount(n, 'video') : 'No videos',
+            note: loadedNote(st, `Watched ${get('playlistWatchedThreshold', 80)}% or more`),
+            label: 'Remove',
+            icon: 'trash',
+            disabled: !n,
+            confirm: removeConfirm(n, false, st),
+            run: () => {
+              closeDialog();
+              runRemoval(targets, st.items.length - n);
+            },
+          };
+        });
+      }
+
+      function drawDuplicates() {
+        dialog.append(sheetDesc('Removes extra copies of the same video. Checks the whole playlist first.'));
+        dialog.append(controlRow('ytc-pt-dup-keep', 'Keep', selectControl('ytc-pt-dup-keep', [['first', 'First copy'], ['last', 'Last copy']], dupKeep, 'first', (v) => {
+          dupKeep = v;
+          sheet.refresh();
+        })));
+        sheet.foot(() => {
+          const st = loadState();
+          if (!isDupChecked(st)) {
+            return { title: 'Not checked yet', note: 'Loads the whole playlist first.', label: 'Remove', icon: 'trash', run: scanDuplicates };
+          }
+          const targets = dupTargets();
+          const n = targets.length;
+          return {
+            title: n ? sheetCount(n, 'extra copy', 'extra copies') : 'No duplicates',
+            note: dupKeep === 'last' ? 'The last copy stays.' : 'The first copy stays.',
+            label: 'Remove',
+            icon: 'trash',
+            disabled: !n,
+            confirm: { title: `Click again to remove ${sheetCount(n, 'copy', 'copies')}`, note: 'This cannot be undone.' },
+            run: () => {
+              closeDialog();
+              runRemoval(targets, getAllItems().length - n, { requireSetVideoId: true });
+            },
+          };
+        });
+      }
+
+      // The first click loads everything and counts; the button then asks for the second click
+      async function scanDuplicates() {
+        const task = beginTask('dup-scan');
+        if (!task) return;
+        let ok = false;
+        try {
+          ok = await autoScrollPlaylist(task);
+        } finally {
+          endTask(task);
+          clearToast();
         }
-        dupSel.addEventListener('change', () => { dupKeep = dupSel.value; });
-        const dupBtn = document.createElement('button');
-        dupBtn.type = 'button';
-        dupBtn.className = 'ytc-pt-btn';
-        dupBtn.textContent = 'Remove Duplicates';
-        dupBtn.addEventListener('click', async () => {
-          const task = beginTask('dup-scan');
-          if (!task) return;
-          let ok = false;
-          try {
-            ok = await autoScrollPlaylist(task);
-          } finally {
-            endTask(task);
-            clearToast();
-          }
-          if (!ok || !onPlaylistPage()) return;
-          const current = getAllItems();
-          const targets = selectDuplicateTargets(current, dupKeep);
-          if (!targets.length) {
-            showToast({
-              text: 'No duplicate videos found.',
-              actions: [{ label: 'Close', onClick: clearToast }],
-            });
-            return;
-          }
-          const nextConfirm = {
-            title: 'Remove Duplicates',
-            summary: `Found ${targets.length} duplicate copy(s) (${dupKeep === 'last' ? 'Keep last' : 'Keep first'}). Remove them?`,
-            confirmLabel: 'Remove Duplicates',
-            onConfirm: () => runRemoval(targets, current.length - targets.length, { requireSetVideoId: true }),
-          };
-          if (!dialog.isConnected) {
-            openDialog('cleanup', nextConfirm);
-            return;
-          }
-          confirmState = nextConfirm;
-          renderBody();
-        });
-        dupCard.append(dupH, dupLbl, dupSel, dupBtn);
-        body.append(dupCard);
-
-        const kwCard = document.createElement('div');
-        kwCard.className = 'ytc-pt-card';
-        const kwH = document.createElement('h3');
-        kwH.textContent = 'Remove by Channel / Keyword';
-        const kwLbl = document.createElement('label');
-        kwLbl.setAttribute('for', 'ytc-pt-kw-input');
-        kwLbl.textContent = 'Keyword';
-        const kwIn = document.createElement('input');
-        kwIn.id = 'ytc-pt-kw-input';
-        kwIn.type = 'text';
-        kwIn.value = kwQuery;
-        kwIn.placeholder = 'Enter title or channel keyword...';
-
-        const tgtLbl = document.createElement('label');
-        tgtLbl.setAttribute('for', 'ytc-pt-kw-target');
-        tgtLbl.textContent = 'Match target';
-        const tgtSel = document.createElement('select');
-        tgtSel.id = 'ytc-pt-kw-target';
-        for (const [val, label] of [
-          ['both', 'Title & Channel'],
-          ['title', 'Title'],
-          ['channel', 'Channel'],
-        ]) {
-          const opt = document.createElement('option');
-          opt.value = val;
-          opt.textContent = label;
-          if (val === kwTarget) opt.selected = true;
-          tgtSel.append(opt);
+        if (!ok || !onPlaylistPage()) return;
+        dupChecked = true;
+        if (!dialog.isConnected) {
+          const keep = dupKeep;
+          openDialog('cleanup', 'dup');
+          sheet.setDup(keep);
         }
+        if (dupTargets().length) sheet.arm();
+        else sheet.refresh();
+      }
 
-        const kwPreview = document.createElement('p');
-        kwPreview.className = 'ytc-pt-note';
-        const updateKwPreview = () => {
-          const current = getAllItems();
-          const matches = current.filter((i) => matchKeywordItem(i, kwQuery, kwTarget));
-          if (!kwQuery.trim()) {
-            kwPreview.textContent = 'Type a keyword to preview matches.';
-            return;
-          }
-          const sample = matches.slice(0, 3).map((m) => m.title).join(', ');
-          kwPreview.textContent = matches.length ? `${matches.length} match(es): ${sample}` : '0 matches found.';
-        };
-        updateKwPreview();
-        kwIn.addEventListener('input', () => {
-          kwQuery = kwIn.value;
-          updateKwPreview();
-        });
-        tgtSel.addEventListener('change', () => {
-          kwTarget = tgtSel.value;
-          updateKwPreview();
-        });
-
-        const kwRow = document.createElement('div');
-        kwRow.className = 'ytc-pt-row';
-        const prevBtn = document.createElement('button');
-        prevBtn.type = 'button';
-        prevBtn.className = 'ytc-pt-btn';
-        prevBtn.textContent = 'Preview in list';
-        prevBtn.addEventListener('click', () => {
+      function drawKeyword() {
+        dialog.append(sheetDesc('Removes videos whose title or channel has the keyword. Only videos that still play are checked.'));
+        dialog.append(sheetInput('ytc-pt-kw-input', 'Keyword', kwQuery, 'Title or channel contains', (v) => {
+          kwQuery = v;
+          highlight.disabled = !kwQuery.trim();
+          sheet.refresh();
+        }));
+        dialog.append(controlRow('ytc-pt-kw-target', 'Search in', selectControl('ytc-pt-kw-target', KW_TARGETS, kwTarget, 'both', (v) => {
+          kwTarget = v;
+          sheet.refresh();
+        })));
+        const acts = document.createElement('div');
+        acts.className = 'ytc-acts';
+        const highlight = sheetPill('Highlight on page', 'eye');
+        highlight.disabled = !kwQuery.trim();
+        highlight.addEventListener('click', () => {
           if (!get('playlistShowFilterBar', true)) put('playlistShowFilterBar', true);
           filterState.query = kwQuery;
           filterState.target = kwTarget;
@@ -7952,247 +8054,186 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
           applyFilter();
           closeDialog();
         });
-
-        const remKwBtn = document.createElement('button');
-        remKwBtn.type = 'button';
-        remKwBtn.className = 'ytc-pt-btn danger';
-        remKwBtn.textContent = 'Remove Matching';
-        remKwBtn.addEventListener('click', () => {
-          const current = getAllItems();
-          const targets = current.filter((i) => matchKeywordItem(i, kwQuery, kwTarget));
-          if (!targets.length) {
-            showToast({
-              text: 'No videos match that keyword.',
-              actions: [{ label: 'Close', onClick: clearToast }],
-            });
-            return;
-          }
-          confirmState = {
-            title: 'Remove Matching',
-            summary: `Remove ${targets.length} video(s) matching "${kwQuery.trim()}"${loadedNote(current)}.`,
-            confirmLabel: 'Remove Matching',
-            onConfirm: () => runRemoval(targets, current.length - targets.length),
+        acts.append(highlight);
+        dialog.append(acts);
+        sheet.foot(() => {
+          const st = loadState();
+          const q = kwQuery.trim();
+          const targets = q ? st.items.filter((i) => matchKeywordItem(i, kwQuery, kwTarget)) : [];
+          const n = targets.length;
+          return {
+            title: !q ? 'Type a keyword' : n ? sheetCount(n, 'video') : 'No matches',
+            note: q ? loadedNote(st, `Match "${q}"`) : '',
+            label: 'Remove',
+            icon: 'trash',
+            disabled: !n,
+            confirm: removeConfirm(n, false, st),
+            run: () => {
+              closeDialog();
+              runRemoval(targets, st.items.length - n);
+            },
           };
-          renderBody();
         });
-        kwRow.append(prevBtn, remKwBtn);
-        kwCard.append(kwH, kwLbl, kwIn, tgtLbl, tgtSel, kwPreview, kwRow);
-        body.append(kwCard);
-
-        const uiCard = document.createElement('div');
-        uiCard.className = 'ytc-pt-card';
-        const uiH = document.createElement('h3');
-        uiH.textContent = 'Display Settings';
-        const makeToggle = (id, label, key, onChange) => {
-          const wrap = document.createElement('label');
-          wrap.className = 'ytc-pt-row';
-          wrap.setAttribute('for', id);
-          const cb = document.createElement('input');
-          cb.id = id;
-          cb.type = 'checkbox';
-          cb.checked = !!get(key, true);
-          cb.addEventListener('change', () => {
-            put(key, cb.checked);
-            onChange();
-          });
-          const span = document.createElement('span');
-          span.textContent = label;
-          wrap.append(cb, span);
-          return wrap;
-        };
-        uiCard.append(
-          uiH,
-          makeToggle('ytc-pt-show-filter', 'Show in-playlist search & filter bar', 'playlistShowFilterBar', mountFilterBar),
-          makeToggle('ytc-pt-show-dur', 'Show total duration calculator badge', 'playlistShowDuration', updateDurationBadge)
-        );
-        body.append(uiCard);
       }
 
-      function renderExportTab() {
-        const card = document.createElement('div');
-        card.className = 'ytc-pt-card';
-        const h = document.createElement('h3');
-        h.textContent = 'Export Playlist';
-
-        const scopeLbl = document.createElement('label');
-        scopeLbl.setAttribute('for', 'ytc-pt-export-scope');
-        scopeLbl.textContent = 'Scope';
-        const scopeSel = document.createElement('select');
-        scopeSel.id = 'ytc-pt-export-scope';
-        const storedScope = initialExportScope || get('playlistExportScope', 'unavailable-all');
-        initialExportScope = null;
-        for (const [val, label] of EXPORT_SCOPES) {
-          if (val === 'filtered' && !isFilterActive()) continue;
-          const opt = document.createElement('option');
-          opt.value = val;
-          opt.textContent = label;
-          if (val === storedScope) opt.selected = true;
-          scopeSel.append(opt);
-        }
-        scopeSel.addEventListener('change', () => {
-          if (scopeSel.value !== 'filtered') put('playlistExportScope', scopeSel.value);
+      function drawFiltered() {
+        dialog.append(sheetDesc('Removes the videos the page filter shows now. Hidden videos stay.'));
+        sheet.foot(() => {
+          const targets = filteredItems();
+          const n = targets.length;
+          return {
+            title: n ? sheetCount(n, 'video') : 'No videos',
+            note: 'Shown by the page filter',
+            label: 'Remove',
+            icon: 'trash',
+            disabled: !n,
+            confirm: removeConfirm(n, false, loadState()),
+            run: () => {
+              closeDialog();
+              runRemoval(targets, 0);
+            },
+          };
         });
-
-        const fmtLbl = document.createElement('label');
-        fmtLbl.setAttribute('for', 'ytc-pt-export-fmt');
-        fmtLbl.textContent = 'Format';
-        const fmtSel = document.createElement('select');
-        fmtSel.id = 'ytc-pt-export-fmt';
-        for (const [val, label] of [
-          ['md', 'Markdown (.md)'],
-          ['txt', 'Plain URLs (.txt)'],
-        ]) {
-          const opt = document.createElement('option');
-          opt.value = val;
-          opt.textContent = label;
-          if (val === get('playlistExportFormat', 'md')) opt.selected = true;
-          fmtSel.append(opt);
-        }
-        fmtSel.addEventListener('change', () => put('playlistExportFormat', fmtSel.value));
-
-        const resWrap = document.createElement('label');
-        resWrap.className = 'ytc-pt-row';
-        resWrap.setAttribute('for', 'ytc-pt-resolve-titles');
-        const resCb = document.createElement('input');
-        resCb.id = 'ytc-pt-resolve-titles';
-        resCb.type = 'checkbox';
-        resCb.checked = !!get('playlistResolveTitles', false);
-        resCb.addEventListener('change', () => put('playlistResolveTitles', resCb.checked));
-        const resText = document.createElement('span');
-        resText.textContent = 'Resolve unavailable titles (Markdown only)';
-        resWrap.append(resCb, resText);
-
-        const warnBox = document.createElement('div');
-        warnBox.className = 'ytc-pt-warn';
-        const updateWarn = () => {
-          const includesUnavail = scopeSel.value !== 'available';
-          if (includesUnavail && hasUnavailableHiddenBanner()) {
-            warnBox.textContent = 'Unavailable videos are hidden. Enable "Show unavailable videos" first to include them.';
-            warnBox.style.display = '';
-          } else {
-            warnBox.style.display = 'none';
-          }
-        };
-        updateWarn();
-        scopeSel.addEventListener('change', updateWarn);
-
-        const expBtn = document.createElement('button');
-        expBtn.type = 'button';
-        expBtn.className = 'ytc-pt-btn primary';
-        expBtn.textContent = 'Export';
-        expBtn.addEventListener('click', () => {
-          const sc = scopeSel.value;
-          const fm = fmtSel.value;
-          const rv = resCb.checked;
-          closeDialog();
-          runExport(sc, fm, rv);
-        });
-
-        card.append(h, scopeLbl, scopeSel, fmtLbl, fmtSel, resWrap, warnBox, expBtn);
-        body.append(card);
       }
 
-      function renderImportTab() {
-        const card = document.createElement('div');
-        card.className = 'ytc-pt-card';
-        const h = document.createElement('h3');
-        h.textContent = 'Import Playlist';
+      function drawExport(st) {
+        dialog.append(sheetDesc('Saves the list as a file. Loads the whole playlist first, except for Filtered.'));
+        const options = EXPORT_SCOPES.filter(([v]) => v !== 'filtered' || isFilterActive()).map(([v]) => [v, EXPORT_LABELS[v]]);
+        const unavailHidden = (scope) => scope !== 'available' && hasUnavailableHiddenBanner();
+        dialog.append(controlRow('ytc-pt-export-scope', 'Videos', selectControl('ytc-pt-export-scope', options, exportScope, 'unavailable-all', (v) => {
+          exportScope = v;
+          if (v !== 'filtered') put('playlistExportScope', v);
+          warn.hidden = !unavailHidden(v);
+          sheet.refresh();
+        })));
+        dialog.append(controlRow('ytc-pt-export-fmt', 'Format', segmentedControl('ytc-pt-export-fmt', [['md', 'Markdown'], ['txt', 'URLs']], get('playlistExportFormat', 'md'), (v) => {
+          put('playlistExportFormat', v);
+          sheet.refresh();
+        })));
+        dialog.append(sheetToggle('ytc-pt-resolve-titles', 'Find titles of unavailable videos', !!get('playlistResolveTitles', false), (on) => {
+          put('playlistResolveTitles', on);
+        }, 'Markdown only. Looks them up on findyoutubevideo.com.'));
+        const warn = hiddenWarn(unavailHidden(exportScope));
+        dialog.append(warn);
+        sheet.foot(() => {
+          const now = loadState();
+          const n = filterItemsByScope(now.items, exportScope).length;
+          const fmt = get('playlistExportFormat', 'md');
+          return {
+            title: now.partial && exportScope !== 'filtered' ? `${n} loaded so far` : sheetCount(n, 'video'),
+            note: fmt === 'txt' ? 'Text file with links (.txt)' : 'Markdown file (.md)',
+            label: 'Export',
+            icon: 'down',
+            primary: true,
+            run: () => {
+              const rv = !!get('playlistResolveTitles', false);
+              closeDialog();
+              runExport(exportScope, fmt, rv);
+            },
+          };
+        });
+      }
 
-        const fileLbl = document.createElement('label');
-        fileLbl.setAttribute('for', 'ytc-pt-import-file');
-        fileLbl.textContent = 'Load .md or .txt file';
+      function drawImport() {
+        dialog.append(sheetDesc('Adds videos from a file or from pasted links.'));
+        const fileRow = document.createElement('div');
+        fileRow.className = 'ytc-ctl';
+        const fileText = rowText('span', 'File', importFile || 'No file chosen');
         const fileIn = document.createElement('input');
         fileIn.id = 'ytc-pt-import-file';
         fileIn.type = 'file';
+        fileIn.hidden = true;
         fileIn.accept = '.md,.txt,text/plain,text/markdown';
-
-        const taLbl = document.createElement('label');
-        taLbl.setAttribute('for', 'ytc-pt-import-text');
-        taLbl.textContent = 'Or paste URLs / Markdown / video IDs';
-        const ta = document.createElement('textarea');
-        ta.id = 'ytc-pt-import-text';
-        ta.value = importText;
-        ta.placeholder = 'https://www.youtube.com/watch?v=...';
-
-        const skipWrap = document.createElement('label');
-        skipWrap.className = 'ytc-pt-row';
-        skipWrap.setAttribute('for', 'ytc-pt-import-skip');
-        const skipCb = document.createElement('input');
-        skipCb.id = 'ytc-pt-import-skip';
-        skipCb.type = 'checkbox';
-        skipCb.checked = !!get('playlistImportSkipExisting', true);
-        skipCb.addEventListener('change', () => {
-          put('playlistImportSkipExisting', skipCb.checked);
-          updatePreview();
-        });
-        const skipText = document.createElement('span');
-        skipText.textContent = 'Skip videos already in playlist';
-        skipWrap.append(skipCb, skipText);
-
-        const preview = document.createElement('p');
-        preview.className = 'ytc-pt-note';
-
-        const impBtn = document.createElement('button');
-        impBtn.type = 'button';
-        impBtn.className = 'ytc-pt-btn primary';
-        impBtn.textContent = 'Import';
-
-        const updatePreview = () => {
-          const ids = extractVideoIdsFromText(importText);
-          if (!ids.length) {
-            preview.textContent = 'No valid video IDs detected yet.';
-            impBtn.disabled = true;
-            return;
-          }
-          const existing = new Set(getAllItems().map((i) => i.videoId).filter(Boolean));
-          const inList = ids.filter((id) => existing.has(id)).length;
-          const toAdd = skipCb.checked ? ids.length - inList : ids.length;
-          preview.textContent = `Detected ${ids.length} unique ID(s): ${inList} already loaded in playlist, ${toAdd} to import.`;
-          impBtn.disabled = !!activeTask || toAdd === 0;
-        };
-
+        const choose = sheetPill('Choose file', 'up');
+        choose.setAttribute('aria-describedby', 'ytc-pt-import-file-name');
+        fileText.lastChild.id = 'ytc-pt-import-file-name';
+        choose.addEventListener('click', () => fileIn.click());
         fileIn.addEventListener('change', async () => {
           const f = fileIn.files?.[0];
           if (!f) return;
           importText = await f.text();
-          ta.value = importText;
-          updatePreview();
+          importFile = f.name;
+          fileText.lastChild.textContent = f.name;
+          dialog.querySelector('#ytc-pt-import-text').value = importText;
+          sheet.refresh();
         });
-        ta.addEventListener('input', () => {
-          importText = ta.value;
-          updatePreview();
-        });
-        impBtn.addEventListener('click', () => {
+        fileRow.append(fileText, choose, fileIn);
+        dialog.append(fileRow);
+        dialog.append(sheetInput('ytc-pt-import-text', 'Or paste links or video IDs', importText, 'https://www.youtube.com/watch?v=...', (v) => {
+          importText = v;
+          sheet.refresh();
+        }, { multiline: true }));
+        dialog.append(sheetToggle('ytc-pt-import-skip', 'Skip videos already here', !!get('playlistImportSkipExisting', true), (on) => {
+          put('playlistImportSkipExisting', on);
+          sheet.refresh();
+        }));
+        sheet.foot(() => {
           const ids = extractVideoIdsFromText(importText);
-          if (!ids.length) return;
-          const skip = skipCb.checked;
-          confirmState = {
-            title: 'Import Playlist',
-            summary: `Import up to ${ids.length} video(s) into playlist ${currentListId()}?`,
-            confirmLabel: 'Import',
-            tone: 'info',
-            onConfirm: () => runImport(ids, skip),
+          if (!ids.length) return { title: 'Nothing to import yet', note: 'No video links found.', label: 'Import', icon: 'up', primary: true, disabled: true, run: () => {} };
+          const skip = !!get('playlistImportSkipExisting', true);
+          const existing = new Set(getAllItems().map((i) => i.videoId).filter(Boolean));
+          const inList = ids.filter((id) => existing.has(id)).length;
+          const toAdd = skip ? ids.length - inList : ids.length;
+          return {
+            title: toAdd ? `${sheetCount(toAdd, 'video')} to add` : 'Nothing new to add',
+            note: `${ids.length} found, ${inList} already here`,
+            label: 'Import',
+            icon: 'up',
+            primary: true,
+            disabled: !toAdd,
+            confirm: { title: `Click again to import ${sheetCount(toAdd, 'video')}`, note: `Into ${listName === 'This playlist' ? 'this playlist' : listName}` },
+            run: () => {
+              closeDialog();
+              runImport(ids, skip);
+            },
           };
-          renderBody();
         });
-
-        updatePreview();
-        card.append(h, fileLbl, fileIn, taLbl, ta, skipWrap, preview, impBtn);
-        body.append(card);
       }
 
-      renderBody();
-      if (!confirmState) {
-        const firstTab = tabBtns.find((b) => b.dataset.tab === activeTab);
-        (firstTab || closeBtn).focus();
-      }
+      const VIEW_TITLES = {
+        status: 'Remove by status',
+        watched: 'Remove watched',
+        dup: 'Remove duplicates',
+        keyword: 'Remove by keyword',
+        filtered: 'Remove filtered',
+      };
+
+      sheet = createToolSheet(dialog, {
+        title: dlgTitle,
+        tabs: [
+          ['cleanup', 'Clean up'],
+          ['export', 'Export'],
+          ['import', 'Import'],
+        ],
+        onClose: closeDialog,
+        afterDraw: () => setBusy(!!activeTask),
+        draw: (sh) => {
+          sh.top(VIEW_TITLES[sh.view]);
+          const st = loadState();
+          if (sh.view === 'status') drawStatus();
+          else if (sh.view === 'watched') drawWatched();
+          else if (sh.view === 'dup') drawDuplicates();
+          else if (sh.view === 'keyword') drawKeyword();
+          else if (sh.view === 'filtered') drawFiltered();
+          else if (sh.tab === 'export') drawExport(st);
+          else if (sh.tab === 'import') drawImport();
+          else drawCleanup(st);
+        },
+      });
+      sheet.setDup = (keep) => {
+        dupKeep = keep;
+        dupChecked = true;
+      };
+      sheet.tab = initialTab;
+      sheet.view = initialView;
+      sheet.render(initialView ? '.ytc-back' : '[role="tab"][aria-selected="true"]');
     }
 
     openPlaylistToolsDialog = () => {
       if (!enabled()) return;
       if (!onPlaylistPage()) {
         showToast({
-          text: 'Open a YouTube playlist page (/playlist?list=...) to use Playlist Tools.',
+          text: 'Open a playlist to use Playlist Tools.',
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
@@ -8319,11 +8360,6 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
     let mountTimer = 0;
 
     const LT_SVG_NS = 'http://www.w3.org/2000/svg';
-    const ICON_HEART = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
-    const ICON_CLOCK = 'M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z';
-    const ICON_SEARCH = 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z';
-    const ICON_CLOSE = 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z';
-    const ICON_WARN = 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z';
 
     function makeSvgIcon(pathD, size = 16) {
       const svg = document.createElementNS(LT_SVG_NS, 'svg');
@@ -8623,100 +8659,16 @@ html[dark] #${TOAST_ID} button:hover{background:rgba(255,255,255,.22)}
       });
 
     const LT_CSS = `
-#${BTN_ID}{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;width:auto;min-height:36px;margin-top:10px;padding:0 16px;border:0;border-radius:18px;background:#0f0f0f;color:#fff;font:500 14px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${BTN_ID}:hover{background:#272727}
-html[dark] #${BTN_ID}{background:#f1f1f1;color:#0f0f0f}
-html[dark] #${BTN_ID}:hover{background:#d9d9d9}
-#${BTN_ID} svg,#${DURATION_ID} svg,#${FILTER_ID} svg,#${DIALOG_ID} .ytc-lt-dhead svg{flex:0 0 auto;display:block}
-#${BTN_ID}:focus-visible,#${DURATION_ID} button:focus-visible,#${FILTER_ID} button:focus-visible,#${FILTER_ID} input:focus-visible,#${DIALOG_ID} button:focus-visible,#${DIALOG_ID} input:focus-visible,#${DIALOG_ID} select:focus-visible,#${TOAST_ID} button:focus-visible{outline:2px solid #065fd4;outline-offset:2px}
-html[dark] #${BTN_ID}:focus-visible,html[dark] #${DURATION_ID} button:focus-visible,html[dark] #${FILTER_ID} button:focus-visible,html[dark] #${FILTER_ID} input:focus-visible,html[dark] #${DIALOG_ID} button:focus-visible,html[dark] #${DIALOG_ID} input:focus-visible,html[dark] #${DIALOG_ID} select:focus-visible,html[dark] #${TOAST_ID} button:focus-visible{outline-color:#3ea6ff}
-#${DURATION_ID}{display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;margin:10px 0 4px;padding:12px 14px;border:0;border-radius:12px;background:rgba(0,0,0,.05);color:#0f0f0f;font:400 13px/1.4 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
-html[dark] #${DURATION_ID}{background:rgba(255,255,255,.08);color:#f1f1f1}
-#${DURATION_ID} .ytc-lt-dur-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#${DURATION_ID} .ytc-lt-dur-total{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:600;letter-spacing:-.01em}
-#${DURATION_ID} .ytc-lt-dur-meta{margin-left:auto;font-size:12px;color:#606060}
-html[dark] #${DURATION_ID} .ytc-lt-dur-meta{color:#aaa}
-#${DURATION_ID} button{min-height:28px;padding:0 12px;border:0;border-radius:14px;background:rgba(0,0,0,.08);color:inherit;font:500 12px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${DURATION_ID} button:hover{background:rgba(0,0,0,.14)}
-html[dark] #${DURATION_ID} button{background:rgba(255,255,255,.14)}
-html[dark] #${DURATION_ID} button:hover{background:rgba(255,255,255,.22)}
-#${FILTER_ID}{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px;padding:4px 24px 8px;border:0;background:transparent;color:#0f0f0f;font:400 13px/1.4 Roboto,Arial,sans-serif;box-sizing:border-box;max-width:100%}
-@media (max-width:600px){#${FILTER_ID}{padding:4px 12px 8px}}
-html[dark] #${FILTER_ID}{color:#f1f1f1}
-#${FILTER_ID} .ytc-lt-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-#${FILTER_ID} .ytc-lt-search-wrap{position:relative;display:flex;align-items:center;flex:1 1 200px;min-width:150px;max-width:280px;height:32px;padding:0 10px;border:1px solid rgba(0,0,0,.18);border-radius:8px;background:#fff;box-sizing:border-box;transition:border-color .15s,background .15s,box-shadow .15s}
-html[dark] #${FILTER_ID} .ytc-lt-search-wrap{border-color:rgba(255,255,255,.16);background:#121212}
-#${FILTER_ID} .ytc-lt-search-wrap:focus-within{border-color:#065fd4;box-shadow:0 0 0 1px #065fd4}
-html[dark] #${FILTER_ID} .ytc-lt-search-wrap:focus-within{border-color:#3ea6ff;box-shadow:0 0 0 1px #3ea6ff}
-#${FILTER_ID} .ytc-lt-search-wrap svg{color:#606060;margin-right:8px}
-html[dark] #${FILTER_ID} .ytc-lt-search-wrap svg{color:#aaa}
-#${FILTER_ID} input[type="search"]{flex:1;min-width:0;height:100%;border:0;background:transparent;color:inherit;font:inherit;outline:none}
-#${FILTER_ID} input[type="search"]:focus-visible{outline:none}
-#${FILTER_ID} .ytc-lt-chips{display:flex;flex-wrap:wrap;gap:6px}
-#${FILTER_ID} .ytc-lt-chip{min-height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(0,0,0,.05);color:#0f0f0f;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s,color .15s}
-#${FILTER_ID} .ytc-lt-chip:hover{background:rgba(0,0,0,.1)}
-html[dark] #${FILTER_ID} .ytc-lt-chip{background:rgba(255,255,255,.1);color:#f1f1f1}
-html[dark] #${FILTER_ID} .ytc-lt-chip:hover{background:rgba(255,255,255,.18)}
-#${FILTER_ID} .ytc-lt-chip[aria-pressed="true"]{background:#0f0f0f;color:#fff}
-html[dark] #${FILTER_ID} .ytc-lt-chip[aria-pressed="true"]{background:#f1f1f1;color:#0f0f0f}
-#${FILTER_ID} .ytc-lt-counter{font-size:12px;font-variant-numeric:tabular-nums;color:#606060;margin-left:auto;padding:0 4px}
-html[dark] #${FILTER_ID} .ytc-lt-counter{color:#aaa}
-#${FILTER_ID} .ytc-lt-fbtn{min-height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(0,0,0,.06);color:inherit;font:500 12px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${FILTER_ID} .ytc-lt-fbtn:hover{background:rgba(0,0,0,.12)}
-html[dark] #${FILTER_ID} .ytc-lt-fbtn{background:rgba(255,255,255,.12)}
-html[dark] #${FILTER_ID} .ytc-lt-fbtn:hover{background:rgba(255,255,255,.2)}
-#${EMPTY_ID}{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;padding:24px 16px;margin:8px 24px;border:0;border-radius:12px;background:rgba(0,0,0,.04);color:#606060;font:400 13px/1.4 Roboto,Arial,sans-serif}
-html[dark] #${EMPTY_ID}{background:rgba(255,255,255,.05);color:#aaa}
+#${BTN_ID}{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;width:auto;min-height:36px;margin-top:10px;padding:0 16px;border:0;border-radius:18px;background:rgba(0,0,0,.05);color:#0f0f0f;font:500 14px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
+#${BTN_ID}:hover{background:rgba(0,0,0,.1)}
+html[dark] #${BTN_ID}{background:rgba(255,255,255,.1);color:#f1f1f1}
+html[dark] #${BTN_ID}:hover{background:rgba(255,255,255,.2)}
+#${BTN_ID} svg[viewBox]:not([fill]){width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#${BTN_ID} svg,#${DURATION_ID} svg,#${FILTER_ID} svg{flex:0 0 auto;display:block}
+#${BTN_ID}:focus-visible,#${DURATION_ID} button:focus-visible,#${FILTER_ID} button:focus-visible,#${FILTER_ID} input:focus-visible,#${TOAST_ID} button:focus-visible{outline:2px solid #065fd4;outline-offset:2px}
+html[dark] #${BTN_ID}:focus-visible,html[dark] #${DURATION_ID} button:focus-visible,html[dark] #${FILTER_ID} button:focus-visible,html[dark] #${FILTER_ID} input:focus-visible,html[dark] #${TOAST_ID} button:focus-visible{outline-color:#3ea6ff}
 [${HIDDEN_ATTR}]{display:none!important}
 #${BACKDROP_ID}{position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);padding:16px;box-sizing:border-box}
-#${DIALOG_ID},#${DIALOG_ID} *{box-sizing:border-box}
-#${DIALOG_ID}{display:flex;flex-direction:column;width:100%;max-width:min(520px,calc(100vw - 32px));height:min(76vh,620px);height:min(76dvh,620px);max-height:calc(100vh - 32px);overflow:hidden;border-radius:16px;background:#fff;color:#0f0f0f;box-shadow:0 20px 48px rgba(0,0,0,.45);font:400 13px/1.45 Roboto,Arial,sans-serif}
-html[dark] #${DIALOG_ID}{background:#212121;color:#f1f1f1;border:1px solid rgba(255,255,255,.08)}
-#${DIALOG_ID} .ytc-lt-dhead{flex:0 0 auto;position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:14px 16px 14px 20px;background:#fff;border-bottom:1px solid rgba(0,0,0,.08)}
-html[dark] #${DIALOG_ID} .ytc-lt-dhead{background:#212121;border-bottom-color:rgba(255,255,255,.1)}
-#${DIALOG_ID} .ytc-lt-dhead h2{flex:1;margin:0;font-size:16px;font-weight:600}
-#${DIALOG_ID} .ytc-lt-close{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
-#${DIALOG_ID} .ytc-lt-close:hover{background:rgba(0,0,0,.06)}
-html[dark] #${DIALOG_ID} .ytc-lt-close:hover{background:rgba(255,255,255,.1)}
-#${DIALOG_ID} .ytc-lt-tabs{flex:0 0 auto;display:flex;background:#fff;border-bottom:1px solid rgba(0,0,0,.08);padding:0 16px;gap:4px}
-html[dark] #${DIALOG_ID} .ytc-lt-tabs{background:#212121;border-bottom-color:rgba(255,255,255,.1)}
-#${DIALOG_ID} .ytc-lt-tab{padding:11px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:#606060;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:color .15s,border-color .15s}
-#${DIALOG_ID} .ytc-lt-tab:hover{color:#0f0f0f}
-html[dark] #${DIALOG_ID} .ytc-lt-tab{color:#aaa}
-html[dark] #${DIALOG_ID} .ytc-lt-tab:hover{color:#f1f1f1}
-#${DIALOG_ID} .ytc-lt-tab[aria-selected="true"]{color:#0f0f0f;border-bottom-color:#065fd4}
-html[dark] #${DIALOG_ID} .ytc-lt-tab[aria-selected="true"]{color:#f1f1f1;border-bottom-color:#3ea6ff}
-#${DIALOG_ID} .ytc-lt-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px}
-#${DIALOG_ID} .ytc-lt-card{padding:14px 16px;border:0;border-radius:12px;background:rgba(0,0,0,.035);display:flex;flex-direction:column;gap:10px}
-html[dark] #${DIALOG_ID} .ytc-lt-card{background:rgba(255,255,255,.05)}
-#${DIALOG_ID} .ytc-lt-card h3{margin:0;font-size:14px;font-weight:600}
-#${DIALOG_ID} .ytc-lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#${DIALOG_ID} label{font-size:12px;color:#606060}
-html[dark] #${DIALOG_ID} label{color:#aaa}
-#${DIALOG_ID} select,#${DIALOG_ID} input[type="text"],#${DIALOG_ID} input[type="number"]{min-height:34px;padding:6px 10px;border:1px solid rgba(0,0,0,.18);border-radius:8px;background:#fff;color:inherit;font:inherit;transition:border-color .15s}
-html[dark] #${DIALOG_ID} select,html[dark] #${DIALOG_ID} input[type="text"],html[dark] #${DIALOG_ID} input[type="number"]{background:#121212;border-color:rgba(255,255,255,.16)}
-#${DIALOG_ID} .ytc-lt-btn{min-height:36px;padding:0 16px;border:0;border-radius:18px;background:rgba(0,0,0,.06);color:inherit;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer;transition:background .15s}
-#${DIALOG_ID} .ytc-lt-btn:hover{background:rgba(0,0,0,.12)}
-html[dark] #${DIALOG_ID} .ytc-lt-btn{background:rgba(255,255,255,.1)}
-html[dark] #${DIALOG_ID} .ytc-lt-btn:hover{background:rgba(255,255,255,.18)}
-#${DIALOG_ID} .ytc-lt-btn.primary{background:#0f0f0f;color:#fff}
-#${DIALOG_ID} .ytc-lt-btn.primary:hover{background:#272727}
-html[dark] #${DIALOG_ID} .ytc-lt-btn.primary{background:#f1f1f1;color:#0f0f0f}
-html[dark] #${DIALOG_ID} .ytc-lt-btn.primary:hover{background:#d9d9d9}
-#${DIALOG_ID} .ytc-lt-btn.danger{background:#c00;color:#fff}
-#${DIALOG_ID} .ytc-lt-btn.danger:hover{background:#a30000}
-html[dark] #${DIALOG_ID} .ytc-lt-btn.danger{background:#d93025;color:#fff}
-#${DIALOG_ID} .ytc-lt-note{font-size:12px;color:#606060;margin:0}
-html[dark] #${DIALOG_ID} .ytc-lt-note{color:#aaa}
-#${DIALOG_ID} .ytc-lt-warn{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(217,119,6,.14);color:#92400e;font-size:12px;line-height:1.45}
-html[dark] #${DIALOG_ID} .ytc-lt-warn{background:rgba(251,191,36,.14);color:#fde68a}
-#${DIALOG_ID} .ytc-lt-check{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:inherit}
-#${DIALOG_ID} .ytc-lt-confirm-box{display:flex;flex-direction:column;gap:14px;padding:4px 0}
-#${DIALOG_ID} .ytc-lt-confirm-head{display:flex;align-items:center;gap:10px;color:#c00;font-size:15px;font-weight:600}
-html[dark] #${DIALOG_ID} .ytc-lt-confirm-head{color:#ff6b6b}
-#${DIALOG_ID} .ytc-lt-confirm-list{margin:0;padding:10px 14px 10px 28px;border-radius:10px;background:rgba(0,0,0,.04);font-size:12px;color:#606060;display:flex;flex-direction:column;gap:4px}
-html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);color:#ccc}
-#${DIALOG_ID} .ytc-lt-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
 #${TOAST_ID}{position:fixed;right:24px;bottom:24px;z-index:2147483647;max-width:min(380px,calc(100vw - 32px));padding:14px 16px;border-radius:12px;background:#212121;color:#f1f1f1;box-shadow:0 12px 32px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.1);font:400 13px/1.4 Roboto,Arial,sans-serif;display:flex;flex-direction:column;gap:10px}
 #${TOAST_ID} .ytc-lt-tbar{height:4px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden}
 #${TOAST_ID} .ytc-lt-tbar > span{display:block;height:100%;background:#3ea6ff;transition:width .2s}
@@ -8729,7 +8681,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       if (document.getElementById(STYLE_ID)) return;
       const style = document.createElement('style');
       style.id = STYLE_ID;
-      style.textContent = LT_CSS;
+      style.textContent = LT_CSS + pageBarCss('lt', DURATION_ID, FILTER_ID, EMPTY_ID) + toolSheetCss(DIALOG_ID);
       (document.head || document.documentElement).append(style);
     }
 
@@ -8775,7 +8727,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
     function setBusy(busy) {
       for (const btn of document.querySelectorAll(`#${DIALOG_ID} button, #${DURATION_ID} button`)) {
-        if (btn.classList.contains('ytc-lt-close') || btn.classList.contains('ytc-lt-tab')) continue;
+        if (btn.matches('.ytc-close, .ytc-back, [role="tab"]')) continue;
         if (busy) {
           if (!btn.disabled) {
             btn.dataset.ytcLtBusyDisabled = '1';
@@ -8807,7 +8759,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       while (!task.stopped && !task.cancelled && stall < SCROLL_STALL_ROUNDS) {
         window.scrollTo(0, document.documentElement.scrollHeight);
         showToast({
-          text: `Loading liked videos... (${prevCount} loaded)`,
+          text: `Loading videos, ${prevCount} so far`,
           actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
         });
         await sleep(SCROLL_WAIT_MS);
@@ -8884,7 +8836,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     async function runBulkUnlike(items, label) {
       const valid = items.filter((i) => i.videoId || i.row?.isConnected);
       if (!valid.length) {
-        showToast({ text: `No matching liked videos found for ${label}.`, actions: [{ label: 'Close', onClick: clearToast }] });
+        showToast({ text: 'No videos to unlike.', actions: [{ label: 'Close', onClick: clearToast }] });
         return;
       }
       const task = beginTask('unlike');
@@ -8900,7 +8852,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
           if (task.stopped || task.cancelled) break;
           const item = valid[i];
           showToast({
-            text: `Unliking ${i + 1} / ${total}... (${done} removed, ${failed} failed)`,
+            text: `Unliking ${i + 1} of ${total}, ${done} done`,
             progress: Math.round(((i + 1) / total) * 100),
             actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
           });
@@ -8923,13 +8875,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       applyFilter();
       if (authBlocked) {
         showToast({
-          text: 'Unlike failed: sign in to YouTube and refresh the page.',
+          text: "Couldn't unlike. Sign in and reload the page.",
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
       }
       showToast({
-        text: `${task.stopped ? 'Stopped' : 'Done'}: ${done} unliked${failed ? `, ${failed} failed` : ''}.`,
+        text: `${task.stopped ? `Stopped after ${sheetCount(done, 'video')}` : `Unliked ${sheetCount(done, 'video')}`}${failed ? `, ${failed} failed` : ''}`,
         actions: [{ label: 'Close', onClick: clearToast }],
       });
     }
@@ -9032,7 +8984,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     async function runExport(scope, format, shouldResolve) {
       const items = selectScopeItems(scope);
       if (!items.length) {
-        showToast({ text: 'No matching liked videos to export.', actions: [{ label: 'Close', onClick: clearToast }] });
+        showToast({ text: 'No videos to export.', actions: [{ label: 'Close', onClick: clearToast }] });
         return;
       }
       const task = beginTask('export');
@@ -9058,9 +9010,9 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
               done++;
               if (!task.cancelled) {
                 showToast({
-                  text: `Resolving titles ${done} / ${total} (${foundCount} found)...`,
+                  text: `Finding titles ${done} of ${total}, ${foundCount} found`,
                   progress: total ? Math.round((done / total) * 100) : 100,
-                  actions: [{ label: 'Finish Now', onClick: () => { task.stopped = true; } }],
+                  actions: [{ label: 'Finish now', onClick: () => { task.stopped = true; } }],
                 });
               }
             }
@@ -9099,7 +9051,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
           '# YouTube Liked Videos Export',
           '',
           `- Date: ${date}`,
-          `- Scope: ${scope}`,
+          `- Videos: ${(LT_EXPORT_SCOPES.find(([v]) => v === scope) || [scope, scope])[1]}`,
           `- Total: ${items.length} (Available: ${groups.available.length}, Deleted: ${groups.deleted.length}, Private: ${groups.private.length}, Other unavailable: ${groups.unavailable.length})`,
           '',
         ];
@@ -9116,7 +9068,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         const unavailSections = [
           ['Deleted', groups.deleted],
           ['Private', groups.private],
-          ['Other Unavailable', groups.unavailable],
+          ['Other unavailable', groups.unavailable],
         ];
         for (const [heading, list] of unavailSections) {
           if (!list.length) continue;
@@ -9146,8 +9098,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
       const mime = format === 'txt' ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8';
       const summary = doResolve
-        ? `Ready: ${items.length} liked videos (${foundCount} titles resolved)`
-        : `Ready: ${items.length} liked videos`;
+        ? `${sheetCount(items.length, 'video')} ready, ${sheetCount(foundCount, 'title')} found`
+        : `${sheetCount(items.length, 'video')} ready`;
 
       const showReady = (note = '') => {
         showToast({
@@ -9155,10 +9107,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
           actions: [
             { label: 'Download', onClick: () => downloadText(filename, content, mime) },
             {
-              label: 'Copy to Clipboard',
+              label: 'Copy',
               onClick: async () => {
                 const ok = await copyText(content).catch(() => false);
-                showReady(ok ? 'Copied' : 'Clipboard failed; use Download');
+                showReady(ok ? 'Copied' : "Couldn't copy. Use Download.");
               },
             },
             { label: 'Close', onClick: clearToast },
@@ -9189,14 +9141,14 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       const targetId = parseTargetPlaylistId(rawTarget);
       if (!targetId || targetId === 'LL') {
         showToast({
-          text: targetId === 'LL' ? 'Choose a destination playlist other than Liked Videos (LL).' : 'Enter a valid playlist URL or playlist ID.',
+          text: targetId === 'LL' ? 'Pick a playlist other than Liked videos.' : 'Not a playlist link or ID.',
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
       }
       const items = selectScopeItems(scope).filter((i) => i.videoId);
       if (!items.length) {
-        showToast({ text: 'No matching liked videos to copy.', actions: [{ label: 'Close', onClick: clearToast }] });
+        showToast({ text: 'No videos to copy.', actions: [{ label: 'Close', onClick: clearToast }] });
         return;
       }
       const task = beginTask('copy');
@@ -9210,7 +9162,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         for (let i = 0; i < items.length; i++) {
           if (task.stopped || task.cancelled) break;
           showToast({
-            text: `Copying ${i + 1} / ${items.length} to ${targetId}... (${added} added, ${failed} failed)`,
+            text: `Copying ${i + 1} of ${items.length}, ${added} added`,
             progress: Math.round(((i + 1) / items.length) * 100),
             actions: [{ label: 'Stop', onClick: () => { task.stopped = true; } }],
           });
@@ -9229,13 +9181,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       if (task.cancelled || !onLikedPage()) return;
       if (authBlocked) {
         showToast({
-          text: 'Copy failed: destination playlist is read-only or you are not signed in.',
+          text: "Couldn't copy. Sign in, or pick a playlist you own.",
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
       }
       showToast({
-        text: `${task.stopped ? 'Stopped' : 'Done'}: ${added} added to ${targetId}${failed ? `, ${failed} failed` : ''}.`,
+        text: `${task.stopped ? 'Stopped. ' : ''}Copied ${sheetCount(added, 'video')} to ${targetId}${failed ? `, ${failed} failed` : ''}`,
         actions: [{ label: 'Close', onClick: clearToast }],
       });
     }
@@ -9281,30 +9233,11 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       }
 
       const bar = document.getElementById(FILTER_ID);
-      if (bar) {
-        const counter = bar.querySelector('.ytc-lt-counter');
-        if (counter) counter.textContent = `Showing ${shown} / ${totalVisible}`;
-        for (const act of ['export-filtered', 'unlike-filtered', 'reset-filter']) {
-          const b = bar.querySelector(`[data-act="${act}"]`);
-          if (b) b.hidden = !active;
-        }
-      }
+      if (bar) syncFilterBar(bar, 'lt', { query: filterState.query, chip: filterState.chip, active, shown, pool: totalVisible });
 
       const empty = document.getElementById(EMPTY_ID);
       if (active && totalVisible > 0 && shown === 0) {
-        if (!empty && bar) {
-          const box = document.createElement('div');
-          box.id = EMPTY_ID;
-          const msg = document.createElement('span');
-          msg.textContent = 'No liked videos match the current filter.';
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'ytc-lt-fbtn';
-          btn.textContent = 'Reset filter';
-          btn.addEventListener('click', resetFilter);
-          box.append(msg, btn);
-          bar.after(box);
-        }
+        if (!empty && bar) bar.after(buildFilterEmpty(EMPTY_ID, 'No liked videos match this filter.', resetFilter));
       } else {
         empty?.remove();
       }
@@ -9313,14 +9246,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
     function resetFilter() {
       filterState = { query: '', chip: 'all', target: 'both' };
-      const bar = document.getElementById(FILTER_ID);
-      if (bar) {
-        const input = bar.querySelector('input[type="search"]');
-        if (input) input.value = '';
-        for (const c of bar.querySelectorAll('.ytc-lt-chip')) {
-          c.setAttribute('aria-pressed', String(c.dataset.chip === 'all'));
-        }
-      }
+      const input = document.getElementById('ytc-lt-filter-input');
+      if (input) input.value = '';
       applyFilter();
     }
 
@@ -9355,93 +9282,42 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       if (!listRoot || !listRoot.parentElement) return;
       if (existing && existing.isConnected) {
         if (existing.parentElement !== listRoot.parentElement) listRoot.before(existing);
-        const inp = existing.querySelector('#ytc-lt-filter-input');
-        if (inp && document.activeElement !== inp && inp.value !== filterState.query) inp.value = filterState.query;
-        for (const c of existing.querySelectorAll('.ytc-lt-chip')) {
-          c.setAttribute('aria-pressed', String(c.dataset.chip === filterState.chip));
-        }
         applyFilter();
         return;
       }
 
       ensureStyle();
-      const bar = document.createElement('div');
-      bar.id = FILTER_ID;
-      bar.style.flexDirection = 'column';
-      bar.style.alignItems = 'stretch';
-
-      const topRow = document.createElement('div');
-      topRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap';
-      const searchLabel = document.createElement('label');
-      searchLabel.className = 'ytc-lt-sr';
-      searchLabel.setAttribute('for', 'ytc-lt-filter-input');
-      searchLabel.textContent = 'Filter liked videos';
-      const searchWrap = document.createElement('div');
-      searchWrap.className = 'ytc-lt-search-wrap';
-      const input = document.createElement('input');
-      input.id = 'ytc-lt-filter-input';
-      input.type = 'search';
-      input.placeholder = 'Search title or channel...';
-      input.value = filterState.query;
-      const runSearch = () => {
-        filterState.query = input.value;
-        filterState.target = 'both';
-        applyFilter();
-      };
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          runSearch();
-        }
-      });
-      searchWrap.append(makeSvgIcon(ICON_SEARCH, 15), input);
-
-      const searchBtn = document.createElement('button');
-      searchBtn.type = 'button';
-      searchBtn.className = 'ytc-lt-fbtn';
-      searchBtn.dataset.act = 'search-filter';
-      searchBtn.textContent = 'Search';
-      searchBtn.addEventListener('click', runSearch);
-
-      const resetBtn = document.createElement('button');
-      resetBtn.type = 'button';
-      resetBtn.className = 'ytc-lt-fbtn';
-      resetBtn.dataset.act = 'reset-filter';
-      resetBtn.textContent = 'Reset';
-      resetBtn.hidden = !isFilterActive();
-      resetBtn.addEventListener('click', resetFilter);
-
-      const counter = document.createElement('span');
-      counter.className = 'ytc-lt-counter';
-      topRow.append(searchLabel, searchWrap, searchBtn, resetBtn, counter);
-
-      const chips = document.createElement('div');
-      chips.className = 'ytc-lt-chips';
-      for (const [id, label] of [
-        ['all', 'All'],
-        ['available', 'Available'],
-        ['unavailable', 'Unavailable'],
-        ['watched', 'Watched'],
-        ['unwatched', 'Unwatched'],
-        ['shorts', 'Shorts'],
-      ]) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'ytc-lt-chip';
-        chip.dataset.chip = id;
-        chip.textContent = label;
-        chip.setAttribute('aria-pressed', String(filterState.chip === id));
-        chip.addEventListener('click', () => {
-          filterState.chip = id;
-          for (const c of chips.querySelectorAll('.ytc-lt-chip')) {
-            c.setAttribute('aria-pressed', String(c.dataset.chip === id));
-          }
+      const bar = buildFilterBar({
+        p: 'lt',
+        id: FILTER_ID,
+        inputId: 'ytc-lt-filter-input',
+        label: 'Search liked videos',
+        placeholder: 'Search liked videos',
+        chips: [
+          ['all', 'All'],
+          ['available', 'Available'],
+          ['unavailable', 'Unavailable'],
+          ['watched', 'Watched'],
+          ['unwatched', 'Unwatched'],
+          ['shorts', 'Shorts'],
+        ],
+        query: filterState.query,
+        chip: filterState.chip,
+        onQuery: (value) => {
+          filterState.query = value;
+          filterState.target = 'both';
           applyFilter();
-        });
-        chips.append(chip);
-      }
-
-      bar.append(topRow, chips);
+        },
+        onChip: (id) => {
+          filterState.chip = id;
+          applyFilter();
+        },
+        onClear: resetFilter,
+        actions: [
+          { act: 'export-filtered', text: 'Export these', icon: 'down', onClick: () => openDialog('export', null, 'filtered') },
+          { act: 'unlike-filtered', text: 'Unlike these', icon: 'heart', onClick: () => openDialog('unlike', 'filtered') },
+        ],
+      });
       listRoot.before(bar);
       applyFilter();
     }
@@ -9518,61 +9394,34 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         : all;
       const shownSum = active ? computeDurationSummary(visibleItems) : totalSum;
 
-      const s = shownSum.totalSec;
-      const totalText = active
-        ? `Filtered: ${formatDuration(s)} (of ${formatDuration(totalSum.totalSec)})`
-        : formatDuration(s);
-      const showLoad = Boolean(totalCount && all.length < totalCount);
-      const metaText = showLoad
-        ? `(${all.length}/${totalCount} loaded)`
-        : `(${shownSum.timedCount}/${shownSum.count} timed)`;
-      const sig = `${totalText}|${metaText}|${showLoad}|${!!activeTask}`;
+      const view = {
+        p: 'lt',
+        fmt: formatDuration,
+        totalSec: totalSum.totalSec,
+        shownSec: shownSum.totalSec,
+        filtered: active,
+        shown: shownSum.count,
+        untimed: shownSum.count - shownSum.timedCount,
+        count: totalSum.count,
+        countUntimed: totalSum.count - totalSum.timedCount,
+        loaded: all.length,
+        total: totalCount || 0,
+        busy: !!activeTask,
+      };
+      const sig = JSON.stringify(view);
       if (sig === lastDurationSig && badge.childElementCount > 0) return;
       lastDurationSig = sig;
-
-      badge.textContent = '';
-      const top = document.createElement('div');
-      top.className = 'ytc-lt-dur-top';
-      const main = document.createElement('span');
-      main.className = 'ytc-lt-dur-total';
-      const totalLabel = document.createElement('span');
-      totalLabel.textContent = totalText;
-      main.append(makeSvgIcon(ICON_CLOCK, 15), totalLabel);
-
-      const meta = document.createElement('span');
-      meta.className = 'ytc-lt-dur-meta';
-      meta.textContent = metaText;
-      top.append(main, meta);
-
-      if (showLoad) {
-        const loadBtn = document.createElement('button');
-        loadBtn.type = 'button';
-        loadBtn.textContent = 'Load all';
-        loadBtn.disabled = !!activeTask;
-        loadBtn.addEventListener('click', async () => {
-          const task = beginTask('load');
-          if (!task) return;
-          try {
-            await autoScrollLiked(task);
-          } finally {
-            endTask(task);
-            if (!task.cancelled) clearToast();
-          }
-        });
-        top.append(loadBtn);
-      }
-
-      const speedEstText = (sec) =>
-        sec > 0
-          ? `1.25x: ${formatDuration(Math.round(sec / 1.25))} \u00b7 1.5x: ${formatDuration(Math.round(sec / 1.5))} \u00b7 2x: ${formatDuration(Math.round(sec / 2))}`
-          : '';
-      const speeds = document.createElement('div');
-      speeds.className = 'ytc-pt-dur-meta';
-      speeds.style.marginTop = '2px';
-      speeds.textContent = speedEstText(s);
-
-      badge.append(top);
-      if (speeds.textContent) badge.append(speeds);
+      view.onLoadAll = async () => {
+        const task = beginTask('load');
+        if (!task) return;
+        try {
+          await autoScrollLiked(task);
+        } finally {
+          endTask(task);
+          if (!task.cancelled) clearToast();
+        }
+      };
+      renderDurationLine(badge, view);
     }
 
     function mountHeaderButton() {
@@ -9595,7 +9444,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       const btn = document.createElement('button');
       btn.id = BTN_ID;
       btn.type = 'button';
-      btn.append(makeSvgIcon(ICON_HEART, 15), document.createTextNode('Liked Videos Tools'));
+      btn.append(sheetIcon('heart'), document.createTextNode('Liked Videos Tools'));
       btn.addEventListener('click', () => openDialog('unlike'));
       if (badge && badge.parentElement === anchor) anchor.insertBefore(btn, badge);
       else anchor.append(btn);
@@ -9603,6 +9452,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
     function closeDialog() {
       document.removeEventListener('keydown', onDialogKey, true);
+      sheet = null;
       const backdrop = document.getElementById(BACKDROP_ID);
       if (backdrop) {
         backdrop.remove();
@@ -9614,14 +9464,18 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 
     function onDialogKey(e) {
       if (e.key === 'Escape') {
+        // The number box next to a slider uses Escape to undo its own typing
+        if (document.activeElement?.matches('.ytc-num')) return;
         e.stopPropagation();
-        closeDialog();
+        // Like the settings panel: Escape on an action page goes back to the list first
+        if (sheet && sheet.view) sheet.back();
+        else closeDialog();
         return;
       }
       if (e.key !== 'Tab') return;
       const dlg = document.getElementById(DIALOG_ID);
       if (!dlg) return;
-      const items = [...dlg.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')].filter((el) => !el.closest('[hidden]'));
+      const items = [...dlg.querySelectorAll('button:not([hidden]):not(:disabled), input:not([hidden]):not(:disabled), select:not([hidden]):not(:disabled), textarea:not([hidden]):not(:disabled)')].filter((el) => el.tabIndex >= 0 && !el.closest('[hidden]'));
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -9637,10 +9491,43 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       }
     }
 
-    function openDialog(initialTab = 'unlike', pendingConfirm = null) {
+    const LT_CLEAR_LABELS = {
+      'unavailable-only': ['Unavailable videos', 'Deleted and private videos.'],
+      'unavailable-deleted': ['Deleted only', 'Videos YouTube shows as deleted.'],
+      'unavailable-private': ['Private only', 'Videos YouTube shows as private.'],
+      'skip-unavailable': ['Available videos', 'Videos that still play.'],
+      'skip-deleted': ['All except deleted', 'Every loaded video but deleted ones.'],
+      'skip-private': ['All except private', 'Every loaded video but private ones.'],
+      none: ['Everything', 'Every loaded video.'],
+    };
+    const LT_EXPORT_SCOPES = [
+      ['all', 'All loaded'],
+      ['filtered', 'Filtered'],
+      ['available', 'Available'],
+      ['shorts', 'Shorts'],
+      ['unavailable-all', 'Unavailable'],
+      ['unavailable-deleted', 'Deleted'],
+      ['unavailable-private', 'Private'],
+    ];
+    const LT_COPY_SCOPES = [
+      ['filtered', 'Filtered'],
+      ['all', 'All loaded'],
+      ['available', 'Available'],
+      ['shorts', 'Shorts'],
+    ];
+
+    let sheet = null;
+
+    function openDialog(initialTab = 'unlike', initialView = null, initialExportScope = null) {
       if (document.getElementById(BACKDROP_ID)) closeDialog();
       ensureStyle();
       lastTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+      let kwQuery = '';
+      let kwTarget = 'both';
+      let exportScope = initialExportScope || 'all';
+      let copyTarget = '';
+      let copyScope = 'filtered';
 
       const backdrop = document.createElement('div');
       backdrop.id = BACKDROP_ID;
@@ -9653,440 +9540,278 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       dialog.setAttribute('role', 'dialog');
       dialog.setAttribute('aria-modal', 'true');
       dialog.setAttribute('aria-label', 'Liked Videos Tools');
-
-      const head = document.createElement('div');
-      head.className = 'ytc-lt-dhead';
-      const title = document.createElement('h2');
-      title.textContent = 'Liked Videos Tools';
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'ytc-lt-close';
-      close.setAttribute('aria-label', 'Close');
-      close.append(makeSvgIcon(ICON_CLOSE, 20));
-      close.addEventListener('click', closeDialog);
-      head.append(makeSvgIcon(ICON_HEART, 18), title, close);
-
-      const tabs = document.createElement('div');
-      tabs.className = 'ytc-lt-tabs';
-      tabs.setAttribute('role', 'tablist');
-      const body = document.createElement('div');
-      body.className = 'ytc-lt-body';
-
-      let currentTab = initialTab;
-      let kwQuery = '';
-      let kwTarget = 'both';
-      const tabButtons = [];
-      for (const [id, label] of [
-        ['unlike', 'Bulk Unlike'],
-        ['export', 'Export'],
-        ['copy', 'Copy to Playlist'],
-      ]) {
-        const t = document.createElement('button');
-        t.type = 'button';
-        t.className = 'ytc-lt-tab';
-        t.setAttribute('role', 'tab');
-        t.dataset.tab = id;
-        t.textContent = label;
-        t.addEventListener('click', () => {
-          currentTab = id;
-          renderBody(null);
-        });
-        tabs.append(t);
-        tabButtons.push(t);
-      }
-
-      tabs.addEventListener('keydown', (e) => {
-        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-        e.preventDefault();
-        const idx = tabButtons.findIndex((b) => b.dataset.tab === currentTab);
-        const next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length;
-        currentTab = tabButtons[next].dataset.tab;
-        renderBody(null);
-        tabButtons[next].focus();
-      });
-
-      const makeCard = (heading) => {
-        const card = document.createElement('div');
-        card.className = 'ytc-lt-card';
-        const h = document.createElement('h3');
-        h.textContent = heading;
-        card.append(h);
-        return card;
-      };
-
-      function askConfirm(label, items, { warning = '' } = {}) {
-        if (!items.length) {
-          showToast({ text: `No loaded liked videos match "${label}".`, actions: [{ label: 'Close', onClick: clearToast }] });
-          return;
-        }
-        renderBody({ label, items, warning });
-      }
-
-      function renderBody(confirmState) {
-        for (const b of tabButtons) {
-          const sel = !confirmState && b.dataset.tab === currentTab;
-          b.setAttribute('aria-selected', String(sel));
-          b.tabIndex = sel ? 0 : -1;
-        }
-        tabs.hidden = !!confirmState;
-        body.textContent = '';
-
-        if (confirmState) {
-          const box = document.createElement('div');
-          box.className = 'ytc-lt-confirm-box';
-          const ch = document.createElement('div');
-          ch.className = 'ytc-lt-confirm-head';
-          ch.append(makeSvgIcon(ICON_WARN, 20), document.createTextNode(`Confirm: ${confirmState.label}`));
-          const summary = document.createElement('p');
-          summary.className = 'ytc-lt-note';
-          summary.textContent = `This will unlike ${confirmState.items.length} video(s) from your Liked Videos using YouTube's unlike API.`;
-          box.append(ch, summary);
-          if (confirmState.warning) {
-            const warn = document.createElement('div');
-            warn.className = 'ytc-lt-warn';
-            warn.append(makeSvgIcon(ICON_WARN, 16), document.createTextNode(confirmState.warning));
-            box.append(warn);
-          }
-          const list = document.createElement('ul');
-          list.className = 'ytc-lt-confirm-list';
-          for (const item of confirmState.items.slice(0, 5)) {
-            const li = document.createElement('li');
-            li.textContent = item.title || item.rawTitle || `[${item.status}] ${item.videoId}`;
-            list.append(li);
-          }
-          if (confirmState.items.length > 5) {
-            const more = document.createElement('li');
-            more.textContent = `...and ${confirmState.items.length - 5} more`;
-            list.append(more);
-          }
-          const actions = document.createElement('div');
-          actions.className = 'ytc-lt-confirm-actions';
-          const cancel = document.createElement('button');
-          cancel.type = 'button';
-          cancel.className = 'ytc-lt-btn';
-          cancel.textContent = 'Cancel';
-          cancel.addEventListener('click', () => renderBody(null));
-          const confirm = document.createElement('button');
-          confirm.type = 'button';
-          confirm.className = 'ytc-lt-btn danger';
-          confirm.textContent = `Unlike ${confirmState.items.length} video(s)`;
-          confirm.addEventListener('click', () => runBulkUnlike(confirmState.items, confirmState.label));
-          actions.append(cancel, confirm);
-          box.append(list, actions);
-          body.append(box);
-          cancel.focus();
-          return;
-        }
-
-        if (currentTab === 'unlike') {
-          const all = getAllItems();
-          const clearCard = makeCard('Clear Liked Videos');
-          const clearRow = document.createElement('div');
-          clearRow.className = 'ytc-lt-row';
-          const clearSel = document.createElement('select');
-          clearSel.id = 'ytc-lt-clear-mode';
-          const storedMode = get('likedClearMode', 'unavailable-only');
-          for (const [val, txt] of CLEAR_MODES) {
-            const o = document.createElement('option');
-            o.value = val;
-            o.textContent = txt;
-            if (val === storedMode) o.selected = true;
-            clearSel.append(o);
-          }
-          clearSel.addEventListener('change', () => put('likedClearMode', clearSel.value));
-          const clearBtn = document.createElement('button');
-          clearBtn.type = 'button';
-          clearBtn.className = 'ytc-lt-btn danger';
-          clearBtn.textContent = 'Unlike';
-          clearBtn.addEventListener('click', () => {
-            const mode = clearSel.value;
-            const { targets } = selectClearTargets(getAllItems(), mode);
-            const includesUnavail = mode !== 'skip-unavailable';
-            const warning =
-              includesUnavail && hasUnavailableHiddenBanner()
-                ? 'Unavailable videos are currently hidden. Enable "Show unavailable videos" first to unlike them.'
-                : '';
-            askConfirm(clearSel.options[clearSel.selectedIndex].textContent, targets, { warning });
-          });
-          clearRow.append(clearSel, clearBtn);
-          clearCard.append(clearRow);
-
-          const watchedCard = makeCard('Unlike watched videos');
-          const sliderRow = document.createElement('div');
-          sliderRow.style.cssText = 'display:flex;align-items:center;gap:10px;margin:4px 0 8px';
-          const thInput = document.createElement('input');
-          thInput.type = 'range';
-          thInput.min = '10';
-          thInput.max = '100';
-          thInput.step = '5';
-          thInput.value = String(get('likedWatchedThreshold', 80));
-          thInput.style.cssText = 'flex:1;accent-color:var(--yt-spec-call-to-action,#3ea6ff);cursor:pointer';
-          const thVal = document.createElement('span');
-          thVal.style.cssText = 'min-width:40px;text-align:right;font-size:13px;font-weight:600';
-          thVal.textContent = `${thInput.value}%`;
-          thInput.addEventListener('input', () => {
-            thVal.textContent = `${thInput.value}%`;
-          });
-          thInput.addEventListener('change', () => {
-            const n = Math.min(100, Math.max(10, Number.parseInt(thInput.value, 10) || 80));
-            thInput.value = String(n);
-            thVal.textContent = `${n}%`;
-            put('likedWatchedThreshold', n);
-          });
-          sliderRow.append(thInput, thVal);
-          const watchedRow = document.createElement('div');
-          watchedRow.className = 'ytc-lt-row';
-          const watchedBtn = document.createElement('button');
-          watchedBtn.type = 'button';
-          watchedBtn.className = 'ytc-lt-btn danger';
-          watchedBtn.textContent = 'Unlike watched';
-          watchedBtn.addEventListener('click', () => {
-            const th = Math.min(100, Math.max(10, Number.parseInt(thInput.value, 10) || 80));
-            put('likedWatchedThreshold', th);
-            askConfirm(`Watched >= ${th}%`, getAllItems().filter((i) => i.watchedPct >= th));
-          });
-          watchedRow.append(watchedBtn);
-          watchedCard.append(sliderRow, watchedRow);
-
-          const quickCard = makeCard('Unlike by keyword, Shorts or filter');
-          const kwRow = document.createElement('div');
-          kwRow.className = 'ytc-lt-row';
-          const kwInput = document.createElement('input');
-          kwInput.id = 'ytc-lt-kw-input';
-          kwInput.type = 'text';
-          kwInput.value = kwQuery;
-          kwInput.placeholder = 'Title or channel keyword...';
-          kwInput.style.flex = '1';
-          const tgtSel = document.createElement('select');
-          tgtSel.id = 'ytc-lt-kw-target';
-          for (const [val, txt] of [
-            ['both', 'Title & Channel'],
-            ['title', 'Title'],
-            ['channel', 'Channel'],
-          ]) {
-            const o = document.createElement('option');
-            o.value = val;
-            o.textContent = txt;
-            if (val === kwTarget) o.selected = true;
-            tgtSel.append(o);
-          }
-          kwRow.append(kwInput, tgtSel);
-
-          const kwPreview = document.createElement('p');
-          kwPreview.className = 'ytc-lt-note';
-          const updateKwPreview = () => {
-            const matches = getAllItems().filter((i) => matchKeywordItem(i, kwQuery, kwTarget));
-            if (!kwQuery.trim()) {
-              kwPreview.textContent = 'Type a keyword to preview matches.';
-              return;
-            }
-            const sample = matches.slice(0, 3).map((m) => m.title).join(', ');
-            kwPreview.textContent = matches.length ? `${matches.length} match(es): ${sample}` : '0 matches found.';
-          };
-          updateKwPreview();
-          kwInput.addEventListener('input', () => {
-            kwQuery = kwInput.value;
-            updateKwPreview();
-          });
-          tgtSel.addEventListener('change', () => {
-            kwTarget = tgtSel.value;
-            updateKwPreview();
-          });
-
-          const kwActRow = document.createElement('div');
-          kwActRow.className = 'ytc-lt-row';
-          const prevBtn = document.createElement('button');
-          prevBtn.type = 'button';
-          prevBtn.className = 'ytc-lt-btn';
-          prevBtn.textContent = 'Preview in list';
-          prevBtn.addEventListener('click', () => {
-            if (get('likedShowFilterBar', true) !== true) put('likedShowFilterBar', true);
-            filterState.query = kwQuery;
-            filterState.target = kwTarget;
-            filterState.chip = 'all';
-            mountFilterBar();
-            const bar = document.getElementById(FILTER_ID);
-            if (bar) {
-              const inp = bar.querySelector('input[type="search"]');
-              if (inp) inp.value = kwQuery;
-              for (const c of bar.querySelectorAll('.ytc-lt-chip')) {
-                c.setAttribute('aria-pressed', String(c.dataset.chip === 'all'));
-              }
-            }
-            applyFilter();
-            closeDialog();
-          });
-          const kwBtn = document.createElement('button');
-          kwBtn.type = 'button';
-          kwBtn.className = 'ytc-lt-btn danger';
-          kwBtn.textContent = 'Unlike matching';
-          kwBtn.addEventListener('click', () => {
-            if (!kwQuery.trim()) return;
-            const matched = getAllItems().filter((i) => matchKeywordItem(i, kwQuery, kwTarget));
-            askConfirm(`Keyword "${kwQuery.trim()}"`, matched);
-          });
-          kwActRow.append(prevBtn, kwBtn);
-
-          const extraRow = document.createElement('div');
-          extraRow.className = 'ytc-lt-row';
-          const shortsBtn = document.createElement('button');
-          shortsBtn.type = 'button';
-          shortsBtn.className = 'ytc-lt-btn';
-          shortsBtn.textContent = `Unlike Shorts (${all.filter((i) => i.isShort).length})`;
-          shortsBtn.addEventListener('click', () => askConfirm('Liked Shorts', selectScopeItems('shorts')));
-          const filteredBtn = document.createElement('button');
-          filteredBtn.type = 'button';
-          filteredBtn.className = 'ytc-lt-btn';
-          filteredBtn.textContent = 'Unlike currently filtered';
-          filteredBtn.addEventListener('click', () => askConfirm('Filtered liked videos', selectScopeItems('filtered')));
-          extraRow.append(shortsBtn, filteredBtn);
-          quickCard.append(kwRow, kwPreview, kwActRow, extraRow);
-
-          const uiCard = makeCard('Display Settings');
-          const makeToggle = (id, label, key, onChange) => {
-            const wrap = document.createElement('label');
-            wrap.className = 'ytc-lt-check';
-            wrap.setAttribute('for', id);
-            const cb = document.createElement('input');
-            cb.id = id;
-            cb.type = 'checkbox';
-            cb.checked = get(key, true) === true;
-            cb.addEventListener('change', () => {
-              put(key, cb.checked);
-              onChange();
-            });
-            wrap.append(cb, document.createTextNode(label));
-            return wrap;
-          };
-          uiCard.append(
-            makeToggle('ytc-lt-show-filter', 'Show in-page search & filter bar', 'likedShowFilterBar', mountFilterBar),
-            makeToggle('ytc-lt-show-dur', 'Show total duration calculator badge', 'likedShowDuration', updateDurationBadge)
-          );
-
-          body.append(clearCard, watchedCard, quickCard, uiCard);
-          return;
-        }
-
-        if (currentTab === 'export') {
-          const card = makeCard('Export liked videos');
-          const row1 = document.createElement('div');
-          row1.className = 'ytc-lt-row';
-          const scopeSel = document.createElement('select');
-          for (const [val, txt] of [
-            ['all', 'All loaded'],
-            ['filtered', 'Currently filtered'],
-            ['available', 'Available only'],
-            ['shorts', 'Shorts only'],
-            ['unavailable-all', 'Unavailable: All'],
-            ['unavailable-deleted', 'Unavailable: Deleted'],
-            ['unavailable-private', 'Unavailable: Private'],
-          ]) {
-            const o = document.createElement('option');
-            o.value = val;
-            o.textContent = txt;
-            scopeSel.append(o);
-          }
-          const fmtSel = document.createElement('select');
-          for (const [val, txt] of [
-            ['md', 'Markdown (.md)'],
-            ['txt', 'Plain URLs (.txt)'],
-          ]) {
-            const o = document.createElement('option');
-            o.value = val;
-            o.textContent = txt;
-            fmtSel.append(o);
-          }
-          fmtSel.value = get('likedExportFormat', 'md');
-          fmtSel.addEventListener('change', () => put('likedExportFormat', fmtSel.value));
-          row1.append(scopeSel, fmtSel);
-
-          const resolveLabel = document.createElement('label');
-          resolveLabel.className = 'ytc-lt-check';
-          const resolveCb = document.createElement('input');
-          resolveCb.type = 'checkbox';
-          resolveCb.checked = get('likedResolveTitles', false) === true;
-          resolveCb.addEventListener('change', () => put('likedResolveTitles', resolveCb.checked));
-          resolveLabel.append(resolveCb, document.createTextNode('Resolve unavailable video titles (via findyoutubevideo)'));
-
-          const warnBox = document.createElement('div');
-          warnBox.className = 'ytc-lt-warn';
-          const updateWarn = () => {
-            const includesUnavail = scopeSel.value !== 'available' && scopeSel.value !== 'shorts';
-            if (includesUnavail && hasUnavailableHiddenBanner()) {
-              warnBox.textContent = '';
-              warnBox.append(
-                makeSvgIcon(ICON_WARN, 16),
-                document.createTextNode('Unavailable videos are hidden. Enable "Show unavailable videos" first to include them.')
-              );
-              warnBox.style.display = '';
-            } else {
-              warnBox.style.display = 'none';
-            }
-          };
-          updateWarn();
-          scopeSel.addEventListener('change', updateWarn);
-
-          const goBtn = document.createElement('button');
-          goBtn.type = 'button';
-          goBtn.className = 'ytc-lt-btn primary';
-          goBtn.textContent = 'Export';
-          goBtn.addEventListener('click', () => runExport(scopeSel.value, fmtSel.value, resolveCb.checked));
-          card.append(row1, resolveLabel, warnBox, goBtn);
-          body.append(card);
-          return;
-        }
-
-        if (currentTab === 'copy') {
-          const card = makeCard('Copy liked videos to another playlist');
-          const note = document.createElement('p');
-          note.className = 'ytc-lt-note';
-          note.textContent = 'Paste a destination playlist URL or ID (for example WL or PL...).';
-          const targetInput = document.createElement('input');
-          targetInput.type = 'text';
-          targetInput.placeholder = 'https://www.youtube.com/playlist?list=PL... or WL';
-          targetInput.style.width = '100%';
-
-          const row = document.createElement('div');
-          row.className = 'ytc-lt-row';
-          const scopeSel = document.createElement('select');
-          for (const [val, txt] of [
-            ['filtered', 'Currently filtered'],
-            ['all', 'All loaded'],
-            ['available', 'Available only'],
-            ['shorts', 'Shorts only'],
-          ]) {
-            const o = document.createElement('option');
-            o.value = val;
-            o.textContent = txt;
-            scopeSel.append(o);
-          }
-          const copyBtn = document.createElement('button');
-          copyBtn.type = 'button';
-          copyBtn.className = 'ytc-lt-btn primary';
-          copyBtn.textContent = 'Copy to Playlist';
-          copyBtn.addEventListener('click', () => runCopyToPlaylist(targetInput.value, scopeSel.value));
-          row.append(scopeSel, copyBtn);
-          card.append(note, targetInput, row);
-          body.append(card);
-        }
-      }
-
-      dialog.append(head, tabs, body);
+      dialog.tabIndex = -1;
       backdrop.append(dialog);
       document.body.append(backdrop);
       lockPageScroll();
       document.addEventListener('keydown', onDialogKey, true);
-      renderBody(pendingConfirm);
-      setBusy(!!activeTask);
-      if (pendingConfirm) body.querySelector('button')?.focus();
-      else tabButtons[0]?.focus();
+
+      const loadState = () => {
+        const items = getAllItems();
+        const total = getTotalLikedCount();
+        return { items, total, partial: !!total && items.length < total };
+      };
+      const loadedNote = (st, fallback) => (st.partial ? `In the ${st.items.length} loaded so far` : fallback);
+      const unlikeConfirm = (n, all) => ({
+        title: all ? `Click again to unlike all ${sheetCount(n, 'video')}` : `Click again to unlike ${sheetCount(n, 'video')}`,
+        note: 'This cannot be undone.',
+      });
+      const hiddenWarn = (show) =>
+        sheetWarn('Unavailable videos are hidden on this page. Turn on "Show unavailable videos" in the playlist menu first.', show);
+      const watchedTargets = (items) => {
+        const th = get('likedWatchedThreshold', 80);
+        return items.filter((i) => i.watchedPct >= th);
+      };
+
+      async function loadAll() {
+        const task = beginTask('load');
+        if (!task) return;
+        try {
+          await autoScrollLiked(task);
+        } finally {
+          endTask(task);
+          if (!task.cancelled) clearToast();
+        }
+        if (sheet && dialog.isConnected) sheet.render();
+      }
+
+      function unlikeFoot(getTargets, label, note, all = false) {
+        sheet.foot(() => {
+          const st = loadState();
+          const targets = getTargets(st.items);
+          const n = targets.length;
+          return {
+            title: n ? sheetCount(n, 'video') : 'No videos',
+            note: loadedNote(st, note()),
+            label: 'Unlike',
+            icon: 'heart',
+            disabled: !n,
+            confirm: unlikeConfirm(n, all()),
+            run: () => runBulkUnlike(targets, label()),
+          };
+        });
+      }
+
+      function drawUnlike(st) {
+        if (st.partial) dialog.append(sheetLoadRow(st.items.length, st.total, loadAll));
+        const mode = get('likedClearMode', 'unavailable-only');
+        const status = selectClearTargets(st.items, mode).targets.length;
+        dialog.append(sheetSection('Unlike'));
+        sheet.nav('By status', status ? (mode === 'unavailable-only' ? `${status} unavailable` : sheetCount(status, 'video')) : 'None', 'status');
+        const watched = watchedTargets(st.items).length;
+        sheet.nav('Watched', watched ? `${watched} watched` : 'None', 'watched');
+        const kw = kwQuery.trim() ? st.items.filter((i) => matchKeywordItem(i, kwQuery, kwTarget)).length : -1;
+        sheet.nav('By keyword', kw < 0 ? 'Type a keyword' : kw ? sheetCount(kw, 'match', 'matches') : 'None', 'keyword');
+        const shorts = st.items.filter((i) => i.isShort).length;
+        sheet.nav('Shorts', shorts ? String(shorts) : 'None', 'shorts');
+        const filtered = selectScopeItems('filtered').length;
+        sheet.nav('Filtered videos', filtered ? String(filtered) : 'None', 'filtered');
+        dialog.append(sheetSection('On this page'));
+        dialog.append(
+          sheetToggle('ytc-lt-show-filter', 'Search and filter bar', get('likedShowFilterBar', true) === true, (on) => {
+            put('likedShowFilterBar', on);
+            mountFilterBar();
+          }),
+          sheetToggle('ytc-lt-show-dur', 'Duration badge', get('likedShowDuration', true) === true, (on) => {
+            put('likedShowDuration', on);
+            updateDurationBadge();
+          })
+        );
+      }
+
+      function drawStatus() {
+        dialog.append(sheetDesc('Unlikes videos by what YouTube shows for them, like deleted or private.'));
+        const mode = get('likedClearMode', 'unavailable-only');
+        const options = CLEAR_MODES.map(([v]) => [v, LT_CLEAR_LABELS[v][0]]);
+        const row = controlRow('ytc-lt-clear-mode', 'Unlike', selectControl('ytc-lt-clear-mode', options, mode, 'unavailable-only', (v) => {
+          put('likedClearMode', v);
+          row.querySelector('.ytc-ctl-sub').textContent = LT_CLEAR_LABELS[v][1];
+          warn.hidden = !(v !== 'skip-unavailable' && hasUnavailableHiddenBanner());
+          sheet.refresh();
+        }), { sub: LT_CLEAR_LABELS[mode][1] });
+        const warn = hiddenWarn(mode !== 'skip-unavailable' && hasUnavailableHiddenBanner());
+        dialog.append(row, warn);
+        const current = () => get('likedClearMode', 'unavailable-only');
+        unlikeFoot(
+          (items) => selectClearTargets(items, current()).targets,
+          () => LT_CLEAR_LABELS[current()][0],
+          () => LT_CLEAR_LABELS[current()][0],
+          () => current() === 'none'
+        );
+      }
+
+      function drawWatched() {
+        dialog.append(sheetDesc('Unlikes videos you watched past the mark.'));
+        const row = { min: 10, max: 100, label: 'Counts as watched at' };
+        dialog.append(controlRow('ytc-lt-threshold', row.label, sliderControl('ytc-lt-threshold', row, get('likedWatchedThreshold', 80), (v) => {
+          put('likedWatchedThreshold', v);
+          sheet.refresh();
+        }), { stacked: true }));
+        const label = () => `Watched ${get('likedWatchedThreshold', 80)}% or more`;
+        unlikeFoot(watchedTargets, label, label, () => false);
+      }
+
+      function drawKeyword() {
+        dialog.append(sheetDesc('Unlikes videos whose title or channel has the keyword. Only videos that still play are checked.'));
+        dialog.append(sheetInput('ytc-lt-kw-input', 'Keyword', kwQuery, 'Title or channel contains', (v) => {
+          kwQuery = v;
+          highlight.disabled = !kwQuery.trim();
+          sheet.refresh();
+        }));
+        dialog.append(controlRow('ytc-lt-kw-target', 'Search in', selectControl('ytc-lt-kw-target', [['both', 'Title and channel'], ['title', 'Title'], ['channel', 'Channel']], kwTarget, 'both', (v) => {
+          kwTarget = v;
+          sheet.refresh();
+        })));
+        const acts = document.createElement('div');
+        acts.className = 'ytc-acts';
+        const highlight = sheetPill('Highlight on page', 'eye');
+        highlight.disabled = !kwQuery.trim();
+        highlight.addEventListener('click', () => {
+          if (get('likedShowFilterBar', true) !== true) put('likedShowFilterBar', true);
+          filterState.query = kwQuery;
+          filterState.target = kwTarget;
+          filterState.chip = 'all';
+          mountFilterBar();
+          const bar = document.getElementById(FILTER_ID);
+          if (bar) {
+            const inp = bar.querySelector('input[type="search"]');
+            if (inp) inp.value = kwQuery;
+            for (const c of bar.querySelectorAll('.ytc-lt-chip')) {
+              c.setAttribute('aria-pressed', String(c.dataset.chip === 'all'));
+            }
+          }
+          applyFilter();
+          closeDialog();
+        });
+        acts.append(highlight);
+        dialog.append(acts);
+        sheet.foot(() => {
+          const st = loadState();
+          const q = kwQuery.trim();
+          const targets = q ? st.items.filter((i) => matchKeywordItem(i, kwQuery, kwTarget)) : [];
+          const n = targets.length;
+          return {
+            title: !q ? 'Type a keyword' : n ? sheetCount(n, 'video') : 'No matches',
+            note: q ? loadedNote(st, `Match "${q}"`) : '',
+            label: 'Unlike',
+            icon: 'heart',
+            disabled: !n,
+            confirm: unlikeConfirm(n, false),
+            run: () => runBulkUnlike(targets, `Keyword "${q}"`),
+          };
+        });
+      }
+
+      function drawShorts() {
+        dialog.append(sheetDesc('Unlikes every Short in your liked videos.'));
+        unlikeFoot((items) => items.filter((i) => i.isShort), () => 'Liked Shorts', () => 'Shorts', () => false);
+      }
+
+      function drawFiltered() {
+        dialog.append(sheetDesc('Unlikes the videos the page filter shows now. Hidden videos stay.'));
+        unlikeFoot(() => selectScopeItems('filtered'), () => 'Filtered liked videos', () => 'Shown by the page filter', () => false);
+      }
+
+      function drawExport() {
+        dialog.append(sheetDesc('Saves the loaded list as a file.'));
+        const unavailHidden = (scope) => scope !== 'available' && scope !== 'shorts' && hasUnavailableHiddenBanner();
+        dialog.append(controlRow('ytc-lt-export-scope', 'Videos', selectControl('ytc-lt-export-scope', LT_EXPORT_SCOPES, exportScope, 'all', (v) => {
+          exportScope = v;
+          warn.hidden = !unavailHidden(v);
+          sheet.refresh();
+        })));
+        dialog.append(controlRow('ytc-lt-export-fmt', 'Format', segmentedControl('ytc-lt-export-fmt', [['md', 'Markdown'], ['txt', 'URLs']], get('likedExportFormat', 'md'), (v) => {
+          put('likedExportFormat', v);
+          sheet.refresh();
+        })));
+        dialog.append(sheetToggle('ytc-lt-resolve-titles', 'Find titles of unavailable videos', get('likedResolveTitles', false) === true, (on) => {
+          put('likedResolveTitles', on);
+        }, 'Markdown only. Looks them up on findyoutubevideo.com.'));
+        const warn = hiddenWarn(unavailHidden(exportScope));
+        dialog.append(warn);
+        sheet.foot(() => {
+          const n = selectScopeItems(exportScope).length;
+          const fmt = get('likedExportFormat', 'md');
+          return {
+            title: n ? sheetCount(n, 'video') : 'No videos',
+            note: fmt === 'txt' ? 'Text file with links (.txt)' : 'Markdown file (.md)',
+            label: 'Export',
+            icon: 'down',
+            primary: true,
+            disabled: !n,
+            run: () => runExport(exportScope, fmt, get('likedResolveTitles', false) === true),
+          };
+        });
+      }
+
+      function drawCopy() {
+        dialog.append(sheetDesc('Copies liked videos into another playlist.'));
+        dialog.append(sheetInput('ytc-lt-copy-target', 'Destination playlist', copyTarget, 'Playlist link or ID, like WL or PL...', (v) => {
+          copyTarget = v;
+          sheet.refresh();
+        }));
+        dialog.append(controlRow('ytc-lt-copy-scope', 'Videos', selectControl('ytc-lt-copy-scope', LT_COPY_SCOPES, copyScope, 'filtered', (v) => {
+          copyScope = v;
+          sheet.refresh();
+        })));
+        sheet.foot(() => {
+          const id = parseTargetPlaylistId(copyTarget);
+          const n = selectScopeItems(copyScope).filter((i) => i.videoId).length;
+          let note = `To ${id}`;
+          if (!copyTarget.trim()) note = 'Pick a destination first.';
+          else if (id === 'LL') note = 'Pick a playlist other than Liked videos.';
+          else if (!id) note = 'Not a playlist link or ID.';
+          return {
+            title: n ? sheetCount(n, 'video') : 'No videos',
+            note,
+            label: 'Copy',
+            icon: 'copy',
+            primary: true,
+            disabled: !n || !id || id === 'LL',
+            run: () => runCopyToPlaylist(copyTarget, copyScope),
+          };
+        });
+      }
+
+      const VIEW_TITLES = {
+        status: 'Unlike by status',
+        watched: 'Unlike watched',
+        keyword: 'Unlike by keyword',
+        shorts: 'Unlike Shorts',
+        filtered: 'Unlike filtered',
+      };
+
+      sheet = createToolSheet(dialog, {
+        title: 'Liked Videos Tools',
+        tabs: [
+          ['unlike', 'Unlike'],
+          ['export', 'Export'],
+          ['copy', 'Copy'],
+        ],
+        onClose: closeDialog,
+        afterDraw: () => setBusy(!!activeTask),
+        draw: (sh) => {
+          sh.top(VIEW_TITLES[sh.view]);
+          if (sh.view === 'status') drawStatus();
+          else if (sh.view === 'watched') drawWatched();
+          else if (sh.view === 'keyword') drawKeyword();
+          else if (sh.view === 'shorts') drawShorts();
+          else if (sh.view === 'filtered') drawFiltered();
+          else if (sh.tab === 'export') drawExport();
+          else if (sh.tab === 'copy') drawCopy();
+          else drawUnlike(loadState());
+        },
+      });
+      sheet.tab = initialTab;
+      sheet.view = initialView;
+      sheet.render(initialView ? '.ytc-back' : '[role="tab"][aria-selected="true"]');
     }
 
     openLikedToolsDialog = () => {
       if (!enabled()) return;
       if (!onLikedPage()) {
         showToast({
-          text: 'Open YouTube Liked Videos (/playlist?list=LL) to use Liked Videos Tools.',
+          text: 'Open your Liked videos to use Liked Videos Tools.',
           actions: [{ label: 'Close', onClick: clearToast }],
         });
         return;
@@ -10321,7 +10046,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     time.textContent = clock(mark.t, hours);
     const name = document.createElement('span');
     name.className = 'ytc-name';
-    name.textContent = armed ? 'Press delete again' : mark.n;
+    name.textContent = armed ? 'Click again to delete' : mark.n;
     name.title = mark.n;
     main.append(time, name);
     if (!isCurrent) {
@@ -10421,7 +10146,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         b.setAttribute('aria-selected', String(bm.tab === tabId));
         const cnt = document.createElement('span');
         cnt.className = 'ytc-bm-tcnt';
-        cnt.textContent = `(${count})`;
+        cnt.textContent = String(count);
+        cnt.setAttribute('aria-hidden', 'true');
+        const noun = tabId === 'thisVideo' ? 'bookmark' : 'video';
+        b.setAttribute('aria-label', `${label}, ${count} ${noun}${count === 1 ? '' : 's'}`);
         b.append(document.createTextNode(label), cnt);
         b.addEventListener('click', onClick);
         return b;
@@ -10495,7 +10223,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       fTime.className = 'ytc-bm-field';
       const tLab = document.createElement('label');
       tLab.htmlFor = 'ytc-edit-time';
-      tLab.textContent = 'Timestamp';
+      tLab.textContent = 'Time';
       const timeInput = textInput('ytc-edit-time', clock(initialTime, hours), 'Time, mm:ss or seconds');
       timeInput.className = 'ytc-bm-input';
       timeInput.setAttribute('aria-describedby', 'ytc-edit-error');
@@ -10505,10 +10233,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       fName.className = 'ytc-bm-field';
       const nLab = document.createElement('label');
       nLab.htmlFor = 'ytc-edit-name';
-      nLab.textContent = 'Label';
-      const nameInput = textInput('ytc-edit-name', initialName, 'Label');
+      nLab.textContent = 'Name';
+      const nameInput = textInput('ytc-edit-name', initialName, 'Name');
       nameInput.className = 'ytc-bm-input';
-      nameInput.placeholder = 'Label (optional)';
+      nameInput.placeholder = 'Name (optional)';
       nameInput.maxLength = 60;
       fName.append(nLab, nameInput);
 
@@ -10645,7 +10373,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         const sIn = document.createElement('input');
         sIn.type = 'text';
         sIn.className = 'ytc-bm-search ytc-bm-msearch';
-        sIn.placeholder = 'Search bookmarks...';
+        sIn.placeholder = 'Search bookmarks';
         sIn.setAttribute('aria-label', 'Search bookmarks in this video');
         sIn.value = bm.markQuery;
         sIn.addEventListener('input', (e) => { bm.markQuery = e.target.value; render('markSearch'); });
@@ -10794,7 +10522,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         const clrBtn = document.createElement('button');
         clrBtn.type = 'button';
         clrBtn.className = bm.armedClearAll ? 'ytc-bm-fbtn is-armed' : 'ytc-bm-fbtn is-danger';
-        clrBtn.textContent = bm.armedClearAll ? 'Confirm?' : 'Clear';
+        clrBtn.textContent = bm.armedClearAll ? 'Click again to clear' : 'Clear';
         clrBtn.addEventListener('click', () => {
           if (!bm.armedClearAll) {
             bm.armedClearAll = true;
@@ -10836,7 +10564,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         const sIn = document.createElement('input');
         sIn.type = 'text';
         sIn.className = 'ytc-bm-search ytc-bm-vsearch';
-        sIn.placeholder = 'Search videos or bookmarks...';
+        sIn.placeholder = 'Search videos or bookmarks';
         sIn.setAttribute('aria-label', 'Search videos or bookmarks');
         sIn.value = bm.query;
         sIn.addEventListener('input', (e) => { bm.query = e.target.value; render('vidSearch'); });
@@ -10871,7 +10599,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       if (!allIds.length) {
         const empty = document.createElement('p');
         empty.className = 'ytc-bm-empty';
-        empty.textContent = 'No bookmarked videos yet. Open any YouTube video and press b to save a timestamp.';
+        empty.textContent = 'No bookmarked videos yet. Open a video and press b to save a moment.';
         body.append(empty);
       } else {
         const q = bm.query.trim().toLowerCase();
@@ -11198,7 +10926,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       const previewCounts = mergePreview(parsed);
       if (!armed) {
         armed = true;
-        load.textContent = `Press again to import ${previewCounts.fresh} bookmark${previewCounts.fresh === 1 ? '' : 's'}`;
+        load.textContent = `Click again to import ${previewCounts.fresh} bookmark${previewCounts.fresh === 1 ? '' : 's'}`;
         return;
       }
       armed = false;
@@ -11217,19 +10945,25 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   const DIALOG_CSS = `
 #ytc-dialog{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.68)}
 #ytc-dialog .ytc-dialog,#ytc-dialog .ytc-dialog *{box-sizing:border-box}
-#ytc-dialog .ytc-dialog{width:clamp(280px,84vw,360px);border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;line-height:1.4}
-#ytc-dialog h2{margin:0;padding:16px 20px 6px;font-size:16px;font-weight:600}
-#ytc-dialog .ytc-dialog-body{margin:0;padding:0 20px 10px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
-#ytc-dialog label{display:block;padding:0 20px 6px;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
-#ytc-dialog input{display:block;width:calc(100% - 40px);min-height:44px;margin:0 20px 10px;padding:0 12px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.45));border-radius:8px;background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:inherit;font:inherit;font-size:14px}
+#ytc-dialog .ytc-dialog{width:clamp(280px,90vw,400px);padding:0 0 8px;border-radius:14px;background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);box-shadow:0 16px 40px rgba(0,0,0,.45);font-family:Roboto,Arial,sans-serif;font-size:14px;line-height:1.4}
+#ytc-dialog .ytc-dialog:focus{outline:none}
+#ytc-dialog h2{margin:0;padding:18px 20px 2px;font-size:16px;font-weight:600}
+#ytc-dialog .ytc-dialog-body{margin:0;padding:0 20px 14px;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-dialog .ytc-fields{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:0 20px}
+#ytc-dialog label{display:block;padding:0 0 4px;font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-dialog input{display:block;width:100%;min-height:38px;margin:0 0 12px;padding:0 12px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.45));border-radius:8px;background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:inherit;font:inherit;font-size:13.5px}
 #ytc-dialog input:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-2px}
 #ytc-dialog .ytc-hint{margin:0;padding:0 20px 10px;font-size:12px;line-height:1.4;color:var(--yt-spec-text-secondary,#606060)}
-#ytc-dialog .ytc-error{margin:0;padding:0 20px 10px;font-size:12px;line-height:1.4;color:#c00}
-#ytc-dialog .ytc-actions{display:flex;gap:8px;padding:4px 20px 8px}
-#ytc-dialog .ytc-actions button{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border:0;border-radius:22px;font:inherit;font-size:14px;cursor:pointer}
-#ytc-dialog .ytc-primary{background:var(--yt-spec-call-to-action,#065fd4);color:#fff;font-weight:500}
+#ytc-dialog .ytc-error{margin:0;padding:0 20px 10px;font-size:12px;line-height:1.4;color:#cc3329}
+html[dark] #ytc-dialog .ytc-error{color:#ff8a80}
+#ytc-dialog .ytc-actions{display:flex;justify-content:flex-end;gap:8px;padding:4px 20px 8px}
+#ytc-dialog .ytc-actions button{display:flex;align-items:center;justify-content:center;min-height:36px;padding:0 16px;border:0;border-radius:18px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
 #ytc-dialog .ytc-actions button:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:2px}
-#ytc-dialog .ytc-secondary{background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:var(--yt-spec-text-primary,#0f0f0f)}
+#ytc-dialog .ytc-primary{background:var(--yt-spec-call-to-action,#065fd4);color:#fff}
+html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
+#ytc-dialog .ytc-primary:hover{filter:brightness(1.1)}
+#ytc-dialog .ytc-secondary{background:none;color:var(--yt-spec-text-primary,#0f0f0f)}
+#ytc-dialog .ytc-secondary:hover{background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
 `;
 
   let dialogWePaused = false;
@@ -11279,14 +11013,16 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-labelledby', 'ytc-dialog-title');
     box.setAttribute('aria-describedby', 'ytc-dialog-body');
+    // Focus lands on the dialog itself, so no field lights up when it opens; Tab goes to Time
+    box.tabIndex = -1;
 
     const title = document.createElement('h2');
     title.id = 'ytc-dialog-title';
-    title.textContent = 'Add bookmark?';
+    title.textContent = 'Add bookmark';
     const body = document.createElement('p');
     body.className = 'ytc-dialog-body';
     body.id = 'ytc-dialog-body';
-    body.textContent = 'The video is paused. Adjust the time or the name before saving.';
+    body.textContent = 'The video is paused until you save or cancel.';
 
     const timeLabel = document.createElement('label');
     timeLabel.htmlFor = 'ytc-dialog-time';
@@ -11368,12 +11104,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     cancel.addEventListener('click', closeMarkDialog);
     save.addEventListener('click', submit);
     box.addEventListener('keydown', (e) => {
+      // Keys pressed in the dialog never reach YouTube's player shortcuts (Space or K would restart the video)
+      e.stopPropagation();
       if (e.key === 'Escape') {
-        e.stopPropagation();
         closeMarkDialog();
         return;
       }
-      if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || e.target === box)) {
         e.preventDefault();
         submit();
         return;
@@ -11383,7 +11120,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (document.activeElement === box) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -11392,12 +11132,19 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       }
     });
 
-    box.append(title, body, timeLabel, timeInput, hint, nameLabel, nameInput, error, actions);
+    // Time (narrow) and Name side by side
+    const fields = document.createElement('div');
+    fields.className = 'ytc-fields';
+    const timeCol = document.createElement('div');
+    timeCol.append(timeLabel, timeInput);
+    const nameCol = document.createElement('div');
+    nameCol.append(nameLabel, nameInput);
+    fields.append(timeCol, nameCol);
+    box.append(title, body, fields, hint, error, actions);
     backdrop.append(box);
     (document.fullscreenElement || document.body).append(backdrop);
     lockPageScroll();
-    timeInput.focus();
-    timeInput.select();
+    box.focus();
   }
 
   const PLAY_CSS = `
@@ -11530,40 +11277,68 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
 #ytc-vf-btn .ytc-vf-dot{position:absolute;top:10px;right:10px;width:6px;height:6px;border-radius:50%;background:#3ea6ff;pointer-events:none}
 #ytc-vf-btn .ytc-vf-dot[hidden]{display:none}
 #ytc-vf-popover,#ytc-vf-popover *{box-sizing:border-box}
-#ytc-vf-popover{position:absolute;right:12px;bottom:56px;z-index:2200;width:310px;max-height:min(70vh,460px);display:flex;flex-direction:column;border-radius:12px;background:rgba(28,28,28,.95);color:#f1f1f1;border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 32px rgba(0,0,0,.6);font-family:Roboto,Arial,sans-serif;font-size:13px;line-height:1.4;backdrop-filter:blur(8px);overflow:hidden}
-#ytc-vf-popover .ytc-vf-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
-#ytc-vf-popover .ytc-vf-title{font-weight:600;font-size:13.5px}
-#ytc-vf-popover .ytc-vf-pill{font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:#ccc}
-#ytc-vf-popover .ytc-vf-pill.is-video{background:rgba(62,166,255,.22);color:#7cc2ff}
-#ytc-vf-popover .ytc-vf-pill.is-dirty{background:rgba(255,193,7,.2);color:#ffd54f}
-#ytc-vf-popover .ytc-vf-close{margin-left:auto;width:28px;height:28px;border:0;border-radius:50%;background:none;color:#ddd;font-size:16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-#ytc-vf-popover .ytc-vf-close:hover{background:rgba(255,255,255,.12)}
-#ytc-vf-popover .ytc-vf-body{flex:1 1 auto;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px}
-#ytc-vf-popover .ytc-vf-mode-row{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:8px}
-#ytc-vf-popover .ytc-vf-mode-row label{font-size:12px;color:#d6d6d6}
-#ytc-vf-popover .ytc-vf-select{width:100%;min-height:30px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#181818;color:#f1f1f1;font:inherit;font-size:12px;cursor:pointer}
-#ytc-vf-popover .ytc-vf-select:focus-visible{outline:2px solid #3ea6ff;outline-offset:1px}
-#ytc-vf-popover .ytc-vf-sliders{display:flex;flex-direction:column;gap:8px}
-#ytc-vf-popover .ytc-vf-row{display:grid;grid-template-columns:72px 1fr 48px 22px;align-items:center;gap:6px}
-#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name{opacity:.48;text-decoration:line-through}
-#ytc-vf-popover .ytc-vf-row.is-muted input[type="range"],#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-val{opacity:.42}
-#ytc-vf-popover .ytc-vf-name{border:0;background:none;padding:2px 0;color:#d6d6d6;font:inherit;font-size:12px;text-align:left;white-space:nowrap;cursor:pointer;user-select:none}
-#ytc-vf-popover .ytc-vf-name:hover{color:#fff}
+#movie_player:has(#ytc-vf-popover) .ytp-settings-menu{visibility:hidden!important}
+#ytc-vf-popover{position:absolute;right:12px;bottom:56px;z-index:2200;width:320px;max-height:min(70vh,460px);display:flex;flex-direction:column;border-radius:12px;background:rgba(28,28,28,.96);color:#f1f1f1;box-shadow:0 12px 32px rgba(0,0,0,.6);font:400 13px/1.4 Roboto,Arial,sans-serif;backdrop-filter:blur(8px);overflow:hidden}
+#ytc-vf-popover svg[viewBox]:not([fill]){flex:0 0 auto;display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytc-vf-popover button{font-family:inherit;cursor:pointer}
+#ytc-vf-popover button:disabled{cursor:default}
+#ytc-vf-popover :is(button,select,input):focus-visible{outline:2px solid #3ea6ff;outline-offset:1px}
+#ytc-vf-popover .ytc-vf-head{display:flex;align-items:center;gap:8px;padding:12px 8px 8px 16px}
+#ytc-vf-popover .ytc-vf-title{font-size:15px;font-weight:500}
+#ytc-vf-popover .ytc-vf-state{display:inline-flex;align-items:center;gap:6px;color:#aaa;font-size:12px}
+#ytc-vf-popover .ytc-vf-state.is-video{color:#7cc2ff}
+#ytc-vf-popover .ytc-vf-state.is-dirty::before{content:'';width:6px;height:6px;border-radius:50%;background:#f2b84b}
+#ytc-vf-popover .ytc-vf-close{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-left:auto;padding:0;border:0;border-radius:50%;background:none;color:#ddd}
+#ytc-vf-popover .ytc-vf-close svg{width:18px;height:18px}
+#ytc-vf-popover .ytc-vf-top{padding:0 16px}
+#ytc-vf-popover .ytc-vf-mode-row{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:8px;margin:2px 0}
+#ytc-vf-popover .ytc-vf-mode-row label{color:#e8e8e8;font-size:12px;font-weight:500}
+#ytc-vf-popover .ytc-vf-select{width:100%;height:32px;padding:0 8px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#181818;color:#f1f1f1;color-scheme:dark;font:400 13px Roboto,Arial,sans-serif;cursor:pointer}
+#ytc-vf-popover .ytc-vf-adjust{display:flex;align-items:center;justify-content:space-between;min-height:28px;margin-top:8px}
+#ytc-vf-popover .ytc-vf-adjust>span{color:#aaa;font-size:12px;font-weight:500}
+#ytc-vf-popover .ytc-vf-adjust-acts{display:flex;align-items:center;gap:4px}
+#ytc-vf-popover .ytc-vf-tb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;border:0;border-radius:14px;background:none;color:#ddd;font-size:12.5px;font-weight:500;white-space:nowrap}
+#ytc-vf-popover .ytc-vf-tb:is(:hover,:focus-visible):not(:disabled){background:rgba(255,255,255,.1)}
+#ytc-vf-popover .ytc-vf-tb svg{width:14px;height:14px}
+#ytc-vf-popover .ytc-vf-tb.is-blue{color:#3ea6ff}
+#ytc-vf-popover .ytc-vf-tb.is-blue:is(:hover,:focus-visible),#ytc-vf-popover #ytc-vf-save[aria-expanded="true"]{background:rgba(62,166,255,.14)}
+#ytc-vf-popover .ytc-vf-tb[aria-expanded="true"] svg{transform:rotate(180deg)}
+#ytc-vf-popover .ytc-vf-tb.is-red{padding:0 8px 0 6px;color:#ff8a80}
+#ytc-vf-popover .ytc-vf-tb.is-red:is(:hover,:focus-visible):not(:disabled){background:rgba(255,138,128,.14)}
+#ytc-vf-popover .ytc-vf-tb:disabled{color:#bbb;opacity:.35}
+#ytc-vf-popover .ytc-vf-sliders{flex:0 1 auto;height:154px;min-height:78px;overflow-y:auto;margin:0 6px 8px 10px;padding:0 6px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) rgba(255,255,255,.06)}
+#ytc-vf-popover .ytc-vf-sliders::-webkit-scrollbar{width:6px}
+#ytc-vf-popover .ytc-vf-sliders::-webkit-scrollbar-track{background:rgba(255,255,255,.06);border-radius:3px}
+#ytc-vf-popover .ytc-vf-sliders::-webkit-scrollbar-thumb{background:rgba(255,255,255,.35);border-radius:3px}
+#ytc-vf-popover .ytc-vf-row{display:grid;grid-template-columns:98px 1fr 44px 24px;align-items:center;gap:6px;flex:0 0 auto;min-height:24px}
+#ytc-vf-popover .ytc-vf-name{display:inline-flex;align-items:center;gap:8px;justify-self:start;height:24px;margin-left:-4px;padding:0 4px;border:0;border-radius:4px;background:none;color:#e8e8e8;font-size:13px;text-align:left;white-space:nowrap;user-select:none}
+#ytc-vf-popover .ytc-vf-name::before{content:'';flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:#3ea6ff;transition:box-shadow .15s}
+#ytc-vf-popover .ytc-vf-name:hover{color:#f6f6f6}
+#ytc-vf-popover .ytc-vf-name:hover::before{box-shadow:0 0 0 2px rgba(62,166,255,.18)}
+#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name::before{background:rgba(255,255,255,.28)}
+#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name:hover::before{box-shadow:0 0 0 2px rgba(255,255,255,.1)}
+#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name{opacity:.45}
+#ytc-vf-popover .ytc-vf-row.is-muted input[type="range"],#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-val{opacity:.4}
 #ytc-vf-popover .ytc-vf-row input[type="range"]{width:100%;margin:0;accent-color:#3ea6ff;cursor:pointer}
-#ytc-vf-popover .ytc-vf-val{font-size:11.5px;color:#aaa;text-align:right;font-variant-numeric:tabular-nums;border:0;background:none;padding:2px 0;cursor:text}
-#ytc-vf-popover .ytc-vf-val:hover{color:#fff;text-decoration:underline}
-#ytc-vf-popover .ytc-vf-num{width:48px;padding:1px 3px;border-radius:4px;border:1px solid #3ea6ff;background:#111;color:#fff;font:inherit;font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums}
-#ytc-vf-popover .ytc-vf-row-reset{width:22px;height:22px;padding:0;border:0;border-radius:50%;background:none;color:#aaa;font-size:13px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-#ytc-vf-popover .ytc-vf-row-reset:hover:not(:disabled){background:rgba(255,255,255,.14);color:#fff}
-#ytc-vf-popover .ytc-vf-row-reset:disabled{opacity:.25;cursor:default}
-#ytc-vf-popover .ytc-vf-foot{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-top:1px solid rgba(255,255,255,.1);background:rgba(18,18,18,.6)}
-#ytc-vf-popover .ytc-vf-act{flex:1 1 auto;min-height:30px;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#f1f1f1;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
-#ytc-vf-popover .ytc-vf-act:hover{background:rgba(255,255,255,.16)}
-#ytc-vf-popover .ytc-vf-act.is-primary{background:#3ea6ff;color:#0f0f0f;border-color:transparent;font-weight:600}
-#ytc-vf-popover .ytc-vf-act.is-primary:hover{background:#65b8ff}
-#ytc-vf-popover .ytc-vf-del{flex:1 0 100%;margin-top:2px;padding:2px 4px;border:0;background:none;color:#999;font:inherit;font-size:11px;text-align:center;cursor:pointer}
-#ytc-vf-popover .ytc-vf-del:hover{color:#ddd;text-decoration:underline}
-#ytc-vf-popover .ytc-vf-del.is-armed{color:#ff7b72;font-weight:500}
+#ytc-vf-popover .ytc-vf-val{height:22px;padding:0 4px;border:0;border-radius:6px;background:none;color:#ddd;font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;cursor:text}
+#ytc-vf-popover .ytc-vf-val.is-changed{color:#fff;font-weight:500}
+#ytc-vf-popover .ytc-vf-val:hover{background:rgba(255,255,255,.1)}
+#ytc-vf-popover .ytc-vf-num{width:44px;height:22px;padding:0 4px;border:1px solid #3ea6ff;border-radius:6px;background:#111;color:#fff;font:400 12.5px Roboto,Arial,sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+#ytc-vf-popover .ytc-vf-num:focus-visible{outline:0}
+#ytc-vf-popover .ytc-vf-row-reset{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;color:#f1f1f1}
+#ytc-vf-popover .ytc-vf-row-reset svg{width:14px;height:14px}
+#ytc-vf-popover .ytc-vf-row-reset:is(:hover,:focus-visible):not(:disabled){background:rgba(255,255,255,.1)}
+#ytc-vf-popover .ytc-vf-row-reset:disabled{opacity:.25}
+#ytc-vf-popover .ytc-vf-foot{position:relative;display:flex;align-items:center;justify-content:flex-end;min-height:46px;padding:8px 10px 8px 16px;border-top:1px solid rgba(255,255,255,.1)}
+#ytc-vf-popover .ytc-vf-menu{position:absolute;right:10px;bottom:calc(100% + 4px);z-index:1;min-width:210px;padding:6px 0;border-radius:10px;background:#282828;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#ytc-vf-popover .ytc-vf-menu[hidden]{display:none}
+#ytc-vf-popover .ytc-vf-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 14px;border:0;background:none;color:#f1f1f1;font-size:13px;text-align:left;white-space:nowrap}
+#ytc-vf-popover .ytc-vf-menu button:is(:hover,:focus-visible):not(:disabled){background:rgba(255,255,255,.1);outline:0}
+#ytc-vf-popover .ytc-vf-menu .ytc-vf-del{color:#ff8a80}
+#ytc-vf-popover .ytc-vf-menu .ytc-vf-del.is-armed{color:#ff6b60}
+#ytc-vf-popover .ytc-vf-menu button:disabled{color:#777}
+#ytc-vf-popover .ytc-vf-menu hr{height:1px;margin:6px 0;border:0;background:rgba(255,255,255,.1)}
+@media (prefers-reduced-motion:reduce){#ytc-vf-popover .ytc-vf-name::before{transition:none}}
 `;
 
   const vfLive = { videoId: '', values: { ...VF_NEUTRAL }, dirty: false };
@@ -11703,9 +11478,9 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   function vfStatus() {
     const id = videoIdFromUrl();
     const hasOverride = !!(id && vfReadVideos()[id]);
-    if (vfLive.dirty) return { text: 'Unsaved', cls: 'is-dirty', hasOverride };
-    if (hasOverride) return { text: 'Saved for video', cls: 'is-video', hasOverride: true };
-    if (!vfIsNeutral(vfLive.values)) return { text: 'Global', cls: '', hasOverride: false };
+    if (vfLive.dirty) return { text: 'Unsaved changes', cls: 'is-dirty', hasOverride };
+    if (hasOverride) return { text: 'Saved for this video', cls: 'is-video', hasOverride: true };
+    if (!vfIsNeutral(vfLive.values)) return { text: 'Global filter', cls: '', hasOverride: false };
     return { text: 'Default', cls: '', hasOverride: false };
   }
 
@@ -11743,7 +11518,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     if (!pop || !btn || !player) return;
     const pRect = player.getBoundingClientRect();
     const bRect = btn.getBoundingClientRect();
-    const popW = pop.offsetWidth || 310;
+    const popW = pop.offsetWidth || 320;
     if (pRect.width > 0 && bRect.width > 0) {
       const targetLeft = (bRect.left - pRect.left) + (bRect.width / 2) - (popW / 2);
       const clampedLeft = Math.max(8, Math.min(pRect.width - popW - 8, targetLeft));
@@ -11751,6 +11526,8 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       pop.style.right = 'auto';
       const bottomOffset = Math.max(48, Math.round(pRect.bottom - bRect.top + 8));
       pop.style.bottom = `${bottomOffset}px`;
+      // Fit inside the player: the slider list shrinks (to three rows at least) and scrolls instead
+      pop.style.maxHeight = `${Math.max(280, Math.round(pRect.height - bottomOffset - 8))}px`;
     }
   }
 
@@ -11778,8 +11555,28 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
   }
 
+  // YouTube shows its Settings menu at once but sets aria-expanded only after the opening animation, so a quick
+  // click on Video Filter cannot close the menu yet. Close it as soon as it reports itself open.
+  let vfSettingsObserver = null;
+  let vfClosingSettings = false;
+  function vfWatchSettingsMenu(player) {
+    const settingsBtn = player?.querySelector('.ytp-settings-button');
+    if (!settingsBtn) return;
+    vfSettingsObserver?.disconnect();
+    vfSettingsObserver = new MutationObserver(() => {
+      if (settingsBtn.getAttribute('aria-expanded') !== 'true') return;
+      vfClosingSettings = true;
+      settingsBtn.click();
+      vfClosingSettings = false;
+    });
+    vfSettingsObserver.observe(settingsBtn, { attributes: true, attributeFilter: ['aria-expanded'] });
+  }
+
   function vfClosePopover() {
     vfDeleteArmed = false;
+    vfMoreOpen = false;
+    vfSettingsObserver?.disconnect();
+    vfSettingsObserver = null;
     document.removeEventListener('pointerdown', vfOutsidePointer, true);
     document.removeEventListener('click', vfOutsidePointer, true);
     document.removeEventListener('keydown', vfPopoverKey, true);
@@ -11789,6 +11586,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   }
 
   function vfOutsidePointer(e) {
+    if (vfClosingSettings) return;
     const pop = document.getElementById('ytc-vf-popover');
     const btn = document.getElementById('ytc-vf-btn');
     if (!pop) return;
@@ -11803,9 +11601,43 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       if (document.activeElement?.classList.contains('ytc-vf-num')) return;
       e.preventDefault();
       e.stopPropagation();
+      // Escape closes the Save filter menu first, then the popover
+      if (vfMenuOpen()) {
+        vfCloseMenu(true);
+        return;
+      }
       vfClosePopover();
       document.getElementById('ytc-vf-btn')?.focus();
     }
+  }
+
+  // Brightness, Contrast, Saturation and Gamma always show; the rest fold behind More unless they differ
+  // from the global filter or are turned off
+  const VF_MAIN_KEYS = ['brightness', 'contrast', 'saturation', 'gamma'];
+  let vfMoreOpen = false;
+
+  // A slider "matches" the global filter when its value and its on/off state are the same
+  const vfMatchesGlobal = (values, glob, key) => values[key] === glob[key] && vfIsOff(values, key) === vfIsOff(glob, key);
+
+  function vfMenuOpen() {
+    const menu = document.querySelector('#ytc-vf-popover .ytc-vf-menu');
+    return !!menu && !menu.hidden;
+  }
+
+  function vfCloseMenu(focusButton) {
+    const pop = document.getElementById('ytc-vf-popover');
+    const menu = pop?.querySelector('.ytc-vf-menu');
+    const btn = pop?.querySelector('#ytc-vf-save');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    btn?.setAttribute('aria-expanded', 'false');
+    if (vfDeleteArmed) {
+      vfDeleteArmed = false;
+      const del = menu.querySelector('#ytc-vf-del-saved');
+      if (del) del.lastChild.textContent = "Remove this video's filter";
+      del?.classList.remove('is-armed');
+    }
+    if (focusButton) btn?.focus();
   }
 
   function vfRenderPopover() {
@@ -11823,42 +11655,48 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
           e.stopPropagation();
         });
       }
+      // A press anywhere in the popover outside the Save filter menu closes the menu
+      pop.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('.ytc-vf-menu, #ytc-vf-save')) vfCloseMenu(false);
+      }, true);
       player.append(pop);
     }
     pop.textContent = '';
+    vfDeleteArmed = false;
 
     const st = vfStatus();
+    const glob = vfReadGlobal();
+    const icon = (name) => sheetIcon(name);
+
     const head = document.createElement('div');
     head.className = 'ytc-vf-head';
     const title = document.createElement('span');
     title.className = 'ytc-vf-title';
     title.textContent = 'Video Filter';
-    const pill = document.createElement('span');
-    pill.className = `ytc-vf-pill ${st.cls}`.trim();
-    pill.textContent = st.text;
+    const state = document.createElement('span');
+    state.className = `ytc-vf-state ${st.cls}`.trim();
+    state.textContent = st.text;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'ytc-vf-close';
     closeBtn.setAttribute('aria-label', 'Close Video Filter');
-    closeBtn.textContent = '×';
+    closeBtn.append(icon('x'));
     closeBtn.addEventListener('click', vfClosePopover);
-    head.append(title, pill, closeBtn);
+    head.append(title, state, closeBtn);
 
-    const body = document.createElement('div');
-    body.className = 'ytc-vf-body';
-
+    const top = document.createElement('div');
+    top.className = 'ytc-vf-top';
     const modeRow = document.createElement('div');
     modeRow.className = 'ytc-vf-mode-row';
     const modeLab = document.createElement('label');
     modeLab.htmlFor = 'ytc-vf-mode';
-    modeLab.textContent = 'Mode';
+    modeLab.textContent = 'Preset';
     const modeSelect = document.createElement('select');
     modeSelect.id = 'ytc-vf-mode';
     modeSelect.className = 'ytc-vf-select';
-    modeSelect.setAttribute('aria-label', 'Filter mode');
     for (const [val, label] of [
-      ...(st.hasOverride ? [['video', 'Saved for video']] : []),
-      ['global', 'Global'],
+      ...(st.hasOverride ? [['video', 'This video']] : []),
+      ['global', 'Default / Global'],
       ...VF_PRESETS.map((pr) => [pr.id, pr.label]),
       ['custom', 'Custom'],
     ]) {
@@ -11869,7 +11707,6 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     }
     modeSelect.value = vfDetectMode(vfLive.values, true);
     modeSelect.addEventListener('change', () => {
-      vfDeleteArmed = false;
       const choice = modeSelect.value;
       if (choice === 'custom') return;
       if (choice === 'video') {
@@ -11887,13 +11724,54 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
       vfApply();
       vfRenderPopover();
+      document.getElementById('ytc-vf-mode')?.focus();
     });
     modeRow.append(modeLab, modeSelect);
-    body.append(modeRow);
+
+    const adjust = document.createElement('div');
+    adjust.className = 'ytc-vf-adjust';
+    const adjustLab = document.createElement('span');
+    adjustLab.textContent = 'Adjust';
+    const adjustActs = document.createElement('span');
+    adjustActs.className = 'ytc-vf-adjust-acts';
+    const extra = VF_PARAMS.filter((p) => !VF_MAIN_KEYS.includes(p.key));
+    const shownExtra = extra.filter((p) => vfMoreOpen || !vfMatchesGlobal(vfLive.values, glob, p.key));
+    if (vfMoreOpen || shownExtra.length < extra.length) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.id = 'ytc-vf-more';
+      moreBtn.className = 'ytc-vf-tb is-blue';
+      moreBtn.setAttribute('aria-expanded', String(vfMoreOpen));
+      moreBtn.append(document.createTextNode(vfMoreOpen ? 'Fewer' : 'More'), icon('chev'));
+      moreBtn.addEventListener('click', () => {
+        vfMoreOpen = !vfMoreOpen;
+        vfRenderPopover();
+        document.getElementById('ytc-vf-more')?.focus();
+      });
+      adjustActs.append(moreBtn);
+    }
+    const resetAll = document.createElement('button');
+    resetAll.type = 'button';
+    resetAll.id = 'ytc-vf-reset';
+    resetAll.className = 'ytc-vf-tb is-red';
+    resetAll.title = 'Reset every slider to the global filter';
+    resetAll.append(icon('reset'), document.createTextNode('Reset all'));
+    resetAll.disabled = vfEqual(vfLive.values, glob);
+    resetAll.addEventListener('click', () => {
+      vfLive.values = vfReadGlobal();
+      vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
+      vfApply();
+      vfRenderPopover();
+      document.getElementById('ytc-vf-mode')?.focus();
+    });
+    adjustActs.append(resetAll);
+    adjust.append(adjustLab, adjustActs);
+    top.append(modeRow, adjust);
 
     const sliders = document.createElement('div');
     sliders.className = 'ytc-vf-sliders';
-    for (const p of VF_PARAMS) {
+    const rows = [...VF_MAIN_KEYS.map((k) => VF_PARAMS.find((p) => p.key === k)), ...shownExtra];
+    for (const p of rows) {
       const off = vfIsOff(vfLive.values, p.key);
       const row = document.createElement('div');
       row.className = off ? 'ytc-vf-row is-muted' : 'ytc-vf-row';
@@ -11902,7 +11780,6 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       nameBtn.className = 'ytc-vf-name';
       nameBtn.id = `ytc-vf-name-${p.key}`;
       nameBtn.setAttribute('aria-pressed', String(!off));
-      nameBtn.title = `Click to toggle ${p.label}`;
       nameBtn.textContent = p.label;
       const input = document.createElement('input');
       input.type = 'range';
@@ -11917,28 +11794,33 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       valBtn.className = 'ytc-vf-val';
       valBtn.id = `ytc-vf-val-${p.key}`;
       valBtn.title = `Click to type ${p.label}`;
-      valBtn.textContent = vfFormat(p, vfLive.values[p.key]);
       const rowReset = document.createElement('button');
       rowReset.type = 'button';
       rowReset.className = 'ytc-vf-row-reset';
       rowReset.id = `ytc-vf-rst-${p.key}`;
-      rowReset.setAttribute('aria-label', `Reset ${p.label}`);
+      rowReset.setAttribute('aria-label', `Reset ${p.label} to the global filter`);
       rowReset.title = `Reset ${p.label}`;
-      rowReset.textContent = '↺';
-      rowReset.disabled = !off && vfLive.values[p.key] === p.def;
+      rowReset.append(icon('reset'));
 
-      const syncRow = (throttle = false) => {
+      // Draws the row from the live values; syncRow also updates the rest of the popover and the video
+      const paintRow = () => {
         const muted = vfIsOff(vfLive.values, p.key);
         row.className = muted ? 'ytc-vf-row is-muted' : 'ytc-vf-row';
         nameBtn.setAttribute('aria-pressed', String(!muted));
+        nameBtn.title = `Click to turn ${p.label} ${muted ? 'on' : 'off'}`;
         input.value = String(vfLive.values[p.key]);
         valBtn.textContent = vfFormat(p, vfLive.values[p.key]);
-        rowReset.disabled = !muted && vfLive.values[p.key] === p.def;
+        valBtn.classList.toggle('is-changed', vfLive.values[p.key] !== p.def);
+        rowReset.disabled = vfMatchesGlobal(vfLive.values, glob, p.key);
+      };
+      const syncRow = (throttle = false) => {
+        paintRow();
+        resetAll.disabled = vfEqual(vfLive.values, glob);
         modeSelect.value = vfDetectMode(vfLive.values, true);
         vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
         const nextSt = vfStatus();
-        pill.textContent = nextSt.text;
-        pill.className = `ytc-vf-pill ${nextSt.cls}`.trim();
+        state.textContent = nextSt.text;
+        state.className = `ytc-vf-state ${nextSt.cls}`.trim();
         if (throttle) vfScheduleApply();
         else vfApply();
       };
@@ -11956,12 +11838,11 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       });
       input.addEventListener('input', () => onUpdate(Number(input.value), true));
       valBtn.addEventListener('click', () => {
+        // A plain text field (no up and down arrows); Enter or leaving it keeps the value, Escape cancels
         const numIn = document.createElement('input');
-        numIn.type = 'number';
+        numIn.type = 'text';
+        numIn.inputMode = 'decimal';
         numIn.className = 'ytc-vf-num';
-        numIn.min = String(p.min);
-        numIn.max = String(p.max);
-        numIn.step = String(p.step);
         numIn.value = String(vfLive.values[p.key]);
         numIn.setAttribute('aria-label', `${p.label} value`);
         let done = false;
@@ -11982,78 +11863,112 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         numIn.focus();
         numIn.select();
       });
-      rowReset.addEventListener('click', () => onUpdate(p.def));
+      rowReset.addEventListener('click', () => {
+        const nextDisabled = new Set(vfLive.values.disabled || []);
+        if (vfIsOff(glob, p.key)) nextDisabled.add(p.key);
+        else nextDisabled.delete(p.key);
+        vfLive.values = vfNormalize({ ...vfLive.values, [p.key]: glob[p.key], disabled: [...nextDisabled] });
+        syncRow();
+      });
       row.append(nameBtn, input, valBtn, rowReset);
       sliders.append(row);
+      paintRow();
     }
-    body.append(sliders);
 
+    // Footer: one Save filter button whose menu saves for this video, saves as the global filter,
+    // or removes this video's own filter (greyed out while it has none; second click to remove)
     const foot = document.createElement('div');
     foot.className = 'ytc-vf-foot';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.id = 'ytc-vf-save';
+    saveBtn.className = 'ytc-vf-tb is-blue';
+    saveBtn.setAttribute('aria-haspopup', 'menu');
+    saveBtn.setAttribute('aria-expanded', 'false');
+    saveBtn.setAttribute('aria-controls', 'ytc-vf-menu');
+    saveBtn.append(document.createTextNode('Save filter'), icon('chev'));
 
-    const saveVid = document.createElement('button');
-    saveVid.type = 'button';
-    saveVid.className = 'ytc-vf-act is-primary';
-    saveVid.textContent = 'Save for this video';
-    saveVid.addEventListener('click', () => {
+    const menu = document.createElement('div');
+    menu.id = 'ytc-vf-menu';
+    menu.className = 'ytc-vf-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Save filter');
+    menu.hidden = true;
+    const menuItem = (text, iconName, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.append(icon(iconName), document.createTextNode(text));
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const saveVid = menuItem('Save for this video', 'video', () => {
       const id = videoIdFromUrl();
       if (!id) return;
       vfSaveVideo(id, vfLive.values);
       vfLive.dirty = false;
       vfApply();
       vfRenderPopover();
+      document.getElementById('ytc-vf-save')?.focus();
     });
-
-    const saveGlob = document.createElement('button');
-    saveGlob.type = 'button';
-    saveGlob.className = 'ytc-vf-act';
-    saveGlob.textContent = 'Save as global';
-    saveGlob.addEventListener('click', () => {
+    const saveGlob = menuItem('Save as global filter', 'globe', () => {
       vfWriteGlobal(vfLive.values);
       const id = videoIdFromUrl();
       if (id && vfReadVideos()[id]) vfSaveVideo(id, vfLive.values);
       vfLive.dirty = false;
       vfApply();
       vfRenderPopover();
+      document.getElementById('ytc-vf-save')?.focus();
     });
-
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'ytc-vf-act';
-    resetBtn.textContent = 'Reset';
-    resetBtn.addEventListener('click', () => {
-      vfLive.values = { ...VF_NEUTRAL };
-      vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
+    const sep = document.createElement('hr');
+    const delBtn = menuItem("Remove this video's filter", 'trash', () => {
+      if (!vfDeleteArmed) {
+        vfDeleteArmed = true;
+        delBtn.classList.add('is-armed');
+        delBtn.lastChild.textContent = 'Click again to remove';
+        return;
+      }
+      vfDeleteArmed = false;
+      const id = videoIdFromUrl();
+      if (id) vfDeleteVideo(id);
+      vfLoadCurrent();
       vfApply();
       vfRenderPopover();
+      document.getElementById('ytc-vf-save')?.focus();
     });
+    delBtn.id = 'ytc-vf-del-saved';
+    delBtn.className = 'ytc-vf-del';
+    delBtn.disabled = !st.hasOverride;
+    delBtn.title = st.hasOverride ? '' : 'Nothing is saved for this video';
+    menu.append(saveVid, saveGlob, sep, delBtn);
 
-    foot.append(saveVid, saveGlob, resetBtn);
+    const items = () => [...menu.querySelectorAll('button:not(:disabled)')];
+    saveBtn.addEventListener('click', () => {
+      if (!menu.hidden) {
+        vfCloseMenu(false);
+        return;
+      }
+      menu.hidden = false;
+      saveBtn.setAttribute('aria-expanded', 'true');
+      items()[0]?.focus();
+    });
+    menu.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+      e.preventDefault();
+      const list = items();
+      const at = list.indexOf(document.activeElement);
+      let next = 0;
+      if (e.key === 'ArrowDown') next = (at + 1) % list.length;
+      else if (e.key === 'ArrowUp') next = (at - 1 + list.length) % list.length;
+      else if (e.key === 'End') next = list.length - 1;
+      list[next]?.focus();
+    });
+    menu.addEventListener('focusout', (e) => {
+      if (!menu.hidden && !pop.contains(e.relatedTarget)) vfCloseMenu(false);
+    });
+    foot.append(menu, saveBtn);
 
-    if (st.hasOverride) {
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.id = 'ytc-vf-del-saved';
-      delBtn.className = vfDeleteArmed ? 'ytc-vf-del is-armed' : 'ytc-vf-del';
-      delBtn.textContent = vfDeleteArmed ? 'Click again to delete' : 'Delete saved';
-      delBtn.addEventListener('click', () => {
-        if (!vfDeleteArmed) {
-          vfDeleteArmed = true;
-          delBtn.className = 'ytc-vf-del is-armed';
-          delBtn.textContent = 'Click again to delete';
-          return;
-        }
-        vfDeleteArmed = false;
-        const id = videoIdFromUrl();
-        if (id) vfDeleteVideo(id);
-        vfLoadCurrent();
-        vfApply();
-        vfRenderPopover();
-      });
-      foot.append(delBtn);
-    }
-
-    pop.append(head, body, foot);
+    pop.append(head, top, sliders, foot);
     vfPositionPopover();
     vfUpdateBtn();
   }
@@ -12118,6 +12033,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         vfCloseNativePlayerPopups(playerEl(), btn);
         if (videoIdFromUrl() !== vfLive.videoId) vfLoadCurrent();
         vfRenderPopover();
+        vfWatchSettingsMenu(playerEl());
         document.addEventListener('pointerdown', vfOutsidePointer, true);
         document.addEventListener('click', vfOutsidePointer, true);
         document.addEventListener('keydown', vfPopoverKey, true);
@@ -12226,7 +12142,14 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     desc.textContent = 'Every feature in one place. Open one to change its settings.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'YouTube: Custom Collection');
+    const heading = (text) => {
+      const el = document.createElement('p');
+      el.className = 'ytc-section';
+      el.textContent = text;
+      panel.append(el);
+    };
 
+    heading('Features');
     const rows = [];
     // Alphabetical by the label shown here, so a new feature lands in place on its own
     const ordered = [...FEATURES].sort((a, b) => a.short.localeCompare(b.short, 'en', { sensitivity: 'base' }));
@@ -12241,10 +12164,11 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       panel.append(button);
     }
 
+    heading('Tools');
     for (const [label, value, view] of [
       ['Diagnostics', version(), 'diagnostics'],
       ['Backup', 'JSON', 'backup'],
-      ['Reapply Settings', 'Checkpoint', 'reapply'],
+      ['Reapply Settings', '', 'reapply'],
     ]) {
       const button = settingRow(label, value, () => {
         panelState.view = view;
@@ -12259,19 +12183,15 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       panel.append(button);
     }
 
-    const reset = document.createElement('button');
-    reset.type = 'button';
-    if (resetArmed) reset.className = 'ytc-reset-armed';
-    reset.textContent = resetArmed ? 'Click again to reset all settings' : 'Reset all settings';
+    const reset = resetButton(resetArmed ? 'Click again to reset all settings' : 'Reset all settings', resetArmed);
     reset.addEventListener('click', () => {
       if (!resetArmed) {
         resetArmed = true;
-        reset.className = 'ytc-reset-armed';
-        reset.textContent = 'Click again to reset all settings';
+        setResetButton(reset, 'Click again to reset all settings', true);
         return;
       }
       resetArmed = false;
-      reset.className = '';
+      setResetButton(reset, 'Reset all settings', false);
       if (typeof GM_deleteValue === 'function') {
         for (const key of settingKeys()) GM_deleteValue(`ytc.${key}`);
       }
@@ -12280,7 +12200,6 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
         const value = button.querySelector('.ytc-value');
         if (value) value.textContent = isOn(feature) ? featureSummary(feature) : 'Off';
       }
-      reset.textContent = 'Reset all settings';
       notifyChange();
       drawMenu();
     });
@@ -12320,7 +12239,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     const bar = panelHeader('Diagnostics', backToHub, 'Custom Collection');
     const desc = document.createElement('p');
     desc.className = 'ytc-desc';
-    desc.textContent = 'What this copy of the script sees right now. Handy when a feature stays quiet on a page.';
+    desc.textContent = 'What the script sees on this page. Useful when a feature does not seem to work.';
     panel.append(bar, desc, document.createElement('hr'));
     panel.setAttribute('aria-label', 'Diagnostics');
 
@@ -12381,7 +12300,21 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
   }
 
   function raNowTime() {
-    return new Date().toTimeString().slice(0, 8);
+    return new Date().toTimeString().slice(0, 5);
+  }
+
+  // A readable name for the current page instead of its address
+  function raPageName() {
+    const p = location.pathname;
+    if (p === '/watch') return 'Watch page';
+    if (p === '/') return 'Home';
+    if (p === '/results') return 'Search results';
+    if (p === '/playlist') return 'Playlist page';
+    if (p.startsWith('/shorts')) return 'Shorts';
+    if (p === '/feed/subscriptions') return 'Subscriptions';
+    if (p === '/feed/history') return 'History';
+    if (/^\/(@|channel\/|c\/|user\/)/.test(p)) return 'Channel page';
+    return p;
   }
 
   function reapplySnapshot() {
@@ -12393,7 +12326,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       else off.push(feature.short);
     }
     const offNote = off.length
-      ? `${off.length} module${off.length === 1 ? '' : 's'} off (${off.join(', ')})`
+      ? `${off.length} feature${off.length === 1 ? '' : 's'} off: ${off.join(', ')}`
       : '';
     return { active: active.length > 0, items: active, offNote };
   }
@@ -12444,10 +12377,10 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     textWrap.className = 'ytc-raf-text';
     const title = document.createElement('p');
     title.className = 'ytc-raf-title';
-    title.textContent = snap.active ? 'Settings applied' : 'Script is disabled';
+    title.textContent = snap.active ? 'Settings applied' : 'Custom Collection is off';
     const meta = document.createElement('p');
     meta.className = 'ytc-raf-meta';
-    meta.textContent = `Page: ${location.pathname} \u00b7 ${raNowTime()}`;
+    meta.textContent = `${raPageName()} \u00b7 ${raNowTime()}`;
     textWrap.append(title, meta);
 
     const closeBtn = document.createElement('button');
@@ -12520,13 +12453,13 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     const bTitle = document.createElement('p');
     bTitle.className = 'ytc-ra-btitle';
     bTitle.textContent = !snap.active
-      ? (applied ? 'Script is disabled' : 'Script is currently disabled')
+      ? 'Custom Collection is off'
       : (applied ? 'Settings applied on this tab' : 'Ready to reapply settings');
     const bMeta = document.createElement('p');
     bMeta.className = 'ytc-ra-bmeta';
     bMeta.textContent = applied
-      ? `Page: ${location.pathname} \u00b7 ${panelState.reappliedAt}`
-      : `Page: ${location.pathname} \u00b7 Click Reapply below to sync without reloading`;
+      ? `${raPageName()} \u00b7 ${panelState.reappliedAt}`
+      : `${raPageName()} \u00b7 Applies your settings again without reloading`;
     bText.append(bTitle, bMeta);
     banner.append(raSvg(!snap.active ? 'info' : (applied ? 'check' : 'sync'), 'ytc-ra-icon'), bText);
 
@@ -12571,7 +12504,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     lWhy.textContent = 'Why settings can drift';
     const pWhy = document.createElement('p');
     pWhy.className = 'ytc-ra-copy';
-    pWhy.textContent = 'YouTube updates its page and video player dynamically without a full reload. Late player initialization, adaptive quality (ABR), or background-tab throttling can overwrite active script settings.';
+    pWhy.textContent = 'YouTube changes the page without reloading it. When the player loads late or picks its own quality, a setting can stop sticking.';
     secWhy.append(lWhy, pWhy);
 
     const secHow = document.createElement('div');
@@ -12582,9 +12515,9 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
     const howList = document.createElement('ul');
     howList.className = 'ytc-ra-how';
     for (const [icon, lead, rest] of [
-      ['sync', 'Re-syncs in place: ', 'Re-runs active hooks, watchers, and one-shot guards without reloading the tab or interrupting video playback.'],
-      ['shield', 'Non-destructive: ', 'Never changes saved settings, bookmarks, video filter presets, or session counters.'],
-      ['reload', 'When to reload instead: ', 'If the script was never injected on this tab (its menu entry was missing), reload the tab once.'],
+      ['sync', 'Works in place: ', 'Applies every active setting again while the video keeps playing.'],
+      ['shield', 'Safe: ', 'Nothing you saved is changed.'],
+      ['reload', 'When to reload instead: ', "If the script's menu is missing on this tab, reload the tab once."],
     ]) {
       const li = document.createElement('li');
       const span = document.createElement('span');
@@ -12659,7 +12592,7 @@ html[dark] #${DIALOG_ID} .ytc-lt-confirm-list{background:rgba(255,255,255,.05);c
       const plTools = GM_registerMenuCommand(playlist.label, playlist.action);
       if (plTools !== undefined && plTools !== null) menuIds.push(plTools);
     }
-    const bufRefresh = GM_registerMenuCommand('Refresh Buffer', () => document.dispatchEvent(new CustomEvent('ytc-buffer-refresh')));
+    const bufRefresh = GM_registerMenuCommand('Reload Buffer', () => document.dispatchEvent(new CustomEvent('ytc-buffer-refresh')));
     if (bufRefresh !== undefined && bufRefresh !== null) menuIds.push(bufRefresh);
     const raSettings = GM_registerMenuCommand('Reapply Settings', () => openPanel('hub', 'reapply', { openedFrom: 'menu' }));
     if (raSettings !== undefined && raSettings !== null) menuIds.push(raSettings);

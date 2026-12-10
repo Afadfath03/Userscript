@@ -308,7 +308,7 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await page.locator('#ytc-panel button', { hasText: /^Player Bar & Overlay/ }).click();
   await page.waitForTimeout(60);
   const barUi = await page.evaluate(() => ({
-    hasStyleSel: Boolean(document.getElementById('ytc-sh-style-sel')),
+    hasStyleSel: document.getElementById('ytc-sh-style-sel')?.tagName === 'SELECT',
     hasProgSel: Boolean(document.getElementById('ytc-sh-prog-sel')),
     hasOvSel: Boolean(document.getElementById('ytc-sh-ov-sel')),
     hasPreview: Boolean(document.querySelector('#ytc-panel .ytc-preview-box')),
@@ -350,7 +350,7 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await ctx.close();
 }
 
-// 6. Layout presets: Video + Description card (avatar/how-made), Video + Comments hides #comments-button + restore on off
+// 6. Layout presets: Video + Description opens YouTube's own description panel (no card of our own), Video + Comments hides #comments-button + restore on off
 {
   const { ctx, page } = await openFixture({
     'ytc.shortsLayout': 'description',
@@ -364,26 +364,24 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
     'ytc.shortsAutoAdvance': true,
   });
   const colState = await page.evaluate(() => {
-    const card = document.querySelector('[data-ytc-shorts-desc-card]');
     return {
-      descCard: Boolean(card),
-      isRight: Boolean(card?.classList.contains('is-right')),
-      hasAvatar: Boolean(card?.querySelector('img[src*="avatar.jpg"]')),
-      hasHowMade: Boolean(card?.textContent?.includes('Altered or synthetic content')),
+      noCard: !document.querySelector('[data-ytc-shorts-desc-card], .ytc-shorts-desc-card'),
+      descPanelOpen: document.querySelector('[data-desc-panel]')?.getAttribute('data-open') === 'true',
+      infoLabel: document.querySelector('[data-ytc-shorts-desc-btn] .ytc-shorts-action-lbl')?.textContent,
       watchBar: document.querySelectorAll('[data-ytc-shorts-watch-bar]').length,
       navBeside: document.querySelectorAll('[data-ytc-shorts-nav-beside]').length,
       commentLbl: document.querySelector('[data-comment-count]')?.textContent,
       hideMeta: document.documentElement.classList.contains('ytc-shorts-hide-meta'),
       noAmbient: document.documentElement.classList.contains('ytc-shorts-no-ambient'),
       hideNativeProg: document.documentElement.classList.contains('ytc-shorts-hide-native-progress'),
-      hasBreakpointCss: [...document.querySelectorAll('style')].some((s) => s.textContent?.includes('max-width:959px')),
+      noCardCss: ![...document.querySelectorAll('style')].some((s) => s.textContent?.includes('ytc-shorts-desc-card')),
     };
   });
-  check('Video + Description renders right-side Description Card with avatar & How-this-was-made, Watch bar, and <960px breakpoint CSS',
-    colState.descCard && colState.isRight && colState.hasAvatar && colState.hasHowMade &&
+  check('Video + Description opens YouTube\'s own description panel, draws no card of its own, labels the button Info, and keeps the Watch bar',
+    colState.noCard && colState.noCardCss && colState.descPanelOpen && colState.infoLabel === 'Info' &&
     colState.watchBar === 1 && colState.navBeside === 1 &&
     colState.commentLbl === 'Comment' &&
-    colState.hideMeta && colState.noAmbient && colState.hideNativeProg && colState.hasBreakpointCss);
+    colState.hideMeta && colState.noAmbient && colState.hideNativeProg);
 
   // Switch to 'comments' layout -> hides native #comments-button when Desc button active
   await page.evaluate(() => {
@@ -515,9 +513,6 @@ desktop-shorts-player-controls{position:absolute;left:0;right:0;bottom:0}
 
   const rState = await page.evaluate(() => {
     const inner = document.getElementById('shorts-inner-container');
-    const card = document.querySelector('[data-ytc-shorts-desc-card]');
-    const pRect = document.querySelector('#reel-0 #player-container').getBoundingClientRect();
-    const cRect = card.getBoundingClientRect();
     const meta = document.querySelector('#reel-0 .ytReelMetapanelViewModelHost');
     const nativeCtrl = document.querySelector('#reel-0 desktop-shorts-player-controls');
     const wbPlay = document.querySelector('[data-ytc-shorts-wb-play]');
@@ -526,21 +521,21 @@ desktop-shorts-player-controls{position:absolute;left:0;right:0;bottom:0}
     const svg2 = wbPlay.querySelector('svg');
     return {
       flexDir: getComputedStyle(inner).flexDirection,
-      cardOutsideInner: !inner.contains(card),
-      noOverlap: cRect.left >= pRect.right,
-      chName: card.querySelector('.ytc-shorts-desc-head')?.textContent?.trim(),
-      stats: card.querySelector('.ytc-shorts-desc-stats')?.textContent,
-      desc: card.querySelector('.ytc-shorts-desc-text')?.textContent,
+      noCard: !document.querySelector('[data-ytc-shorts-desc-card], .ytc-shorts-desc-card'),
+      descVis: document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"]').getAttribute('visibility'),
+      timeFont: getComputedStyle(document.querySelector('[data-ytc-shorts-watch-bar] .ytc-shorts-time')).fontFamily,
+      timeSize: getComputedStyle(document.querySelector('[data-ytc-shorts-watch-bar] .ytc-shorts-time')).fontSize,
+      speedSize: getComputedStyle(document.querySelector('[data-ytc-shorts-watch-bar] .ytc-shorts-speed-btn')).fontSize,
       metaOffset: getComputedStyle(meta).marginBottom,
       nativeHidden: getComputedStyle(nativeCtrl).display === 'none',
       svgCached: svg1 && svg1 === svg2,
       upDisabled: document.querySelector('[data-ytc-shorts-nav-beside] button[aria-label="Previous Short"]')?.disabled,
     };
   });
-  check('Video + Description keeps #shorts-inner-container vertical and anchors Description Card to the right with zero overlap at 1280px',
-    rState.flexDir === 'column' && rState.cardOutsideInner && rState.noOverlap);
-  check('Description Card deduplicates channel and reads player response stats/description',
-    rState.chName === '@Farfa' && rState.stats.includes('9.7K') && rState.stats.includes('248.5K') && rState.stats.includes('2026-11-18') && rState.desc.includes('Real description'));
+  check('Video + Description keeps #shorts-inner-container vertical and opens YouTube\'s description panel with no card of its own',
+    rState.flexDir === 'column' && rState.noCard && rState.descVis === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
+  check('Watch-like bar shows time in Roboto (not a code font) and time and speed at 13px',
+    /Roboto/.test(rState.timeFont) && !/mono/i.test(rState.timeFont) && rState.timeSize === '13px' && rState.speedSize === '13px');
   check('Watch-like bar shifts .ytReelMetapanelViewModelHost, hides native scrubber, and caches play SVG',
     rState.metaOffset === '58px' && rState.nativeHidden && rState.svgCached);
   check('shortsNavBesideVideo syncs disabled boundary state from #navigation-button-up', rState.upDisabled === true);
@@ -620,7 +615,7 @@ desktop-shorts-player-controls{position:absolute;left:0;right:0;bottom:0}
   rServer.close();
 }
 
-// 8. Live-bug regressions: Comments opening hides Desc card (no overlap), Desc button toggles card,
+// 8. Live-bug regressions: the Info button opens and closes YouTube's own description panel (through the title and its Close button) and follows the panels,
 //    modern reel-action-bar-view-model comment label replacement, notification prefix strip + microformat viewCount,
 //    and nav-beside safe flex-end non-clipping CSS
 {
@@ -640,6 +635,7 @@ reel-action-bar-view-model{display:flex;flex-direction:column;gap:8px;width:56px
         <div id="shorts-player" class="html5-video-player"><video id="short-video"></video></div>
       </div>
       <reel-action-bar-view-model>
+        <yt-shorts-video-title-view-model id="short-title"><h2>Gothamchess makes coach go crazy</h2></yt-shorts-video-title-view-model>
         <like-button-view-model><div class="ytSpecButtonShapeWithLabelLabel"><span role="text">111K</span></div></like-button-view-model>
         <button-view-model>
           <label class="ytSpecButtonShapeWithLabel">
@@ -652,6 +648,9 @@ reel-action-bar-view-model{display:flex;flex-direction:column;gap:8px;width:56px
   </div>
   <ytd-engagement-panel-section-list-renderer id="comm-panel" target-id="engagement-panel-comments-section" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN">
     <div id="visibility-button"><button id="close-comm" type="button">X</button></div>
+  </ytd-engagement-panel-section-list-renderer>
+  <ytd-engagement-panel-section-list-renderer id="desc-panel" target-id="engagement-panel-structured-description" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN">
+    <yt-video-title-header-view-model><button-view-model><button id="close-desc" type="button" aria-label="Close">X</button></button-view-model></yt-video-title-header-view-model>
   </ytd-engagement-panel-section-list-renderer>
 </ytd-shorts>
 <div id="navigation-button-up"><button id="nav-up" aria-label="Previous video">Up</button></div>
@@ -693,60 +692,79 @@ reel-action-bar-view-model{display:flex;flex-direction:column;gap:8px;width:56px
   });
   await page.goto(`${mBase}/shorts/cIKk57dfHgw`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
-    document.getElementById('close-comm').addEventListener('click', () => {
-      document.getElementById('comm-panel').setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
-    });
+    // Behaves like YouTube: the title opens the description panel, each panel's Close button hides it
+    window.__titleClicks = 0;
+    window.__descCloses = 0;
+    const set = (id, open) => document.getElementById(id).setAttribute('visibility', open ? 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' : 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+    document.getElementById('close-comm').addEventListener('click', () => set('comm-panel', false));
+    document.getElementById('short-title').addEventListener('click', () => { window.__titleClicks++; set('desc-panel', true); });
+    document.getElementById('close-desc').addEventListener('click', () => { window.__descCloses++; set('desc-panel', false); });
   });
   await page.addScriptTag({ content: COLLECTION });
   await page.waitForTimeout(160);
 
-  const initial = await page.evaluate(() => {
-    const card = document.querySelector('[data-ytc-shorts-desc-card]');
-    const title = card?.querySelector('.ytc-shorts-desc-title')?.textContent || '';
-    const stats = [...(card?.querySelectorAll('.ytc-shorts-desc-stat-val') || [])].map((el) => el.textContent);
-    const commText = document.getElementById('modern-comm-count')?.textContent;
-    const descBtnPressed = document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed');
-    const styleTxt = document.getElementById('ytc-shorts-style')?.textContent || '';
-    return { hasCard: Boolean(card), title, stats, commText, descBtnPressed, hasSafeFlex: styleTxt.includes('safe flex-end') };
-  });
-  check('Desc card strips (3914) notification prefix from document.title and reads microformat viewCount',
-    initial.hasCard && initial.title === 'Gothamchess makes coach go crazy' && initial.stats[0] === '111K' && initial.stats[1] === '1.4M' && initial.stats[2] === '2026-11-02');
-  check('Replace comment count with "Comment" works on modern reel-action-bar-view-model',
-    initial.commText === 'Comment' && initial.descBtnPressed === 'true');
+  const state = () => page.evaluate(() => ({
+    desc: document.getElementById('desc-panel').getAttribute('visibility').replace('ENGAGEMENT_PANEL_VISIBILITY_', ''),
+    comm: document.getElementById('comm-panel').getAttribute('visibility').replace('ENGAGEMENT_PANEL_VISIBILITY_', ''),
+    pressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+    titleClicks: window.__titleClicks,
+    descCloses: window.__descCloses,
+    cards: document.querySelectorAll('[data-ytc-shorts-desc-card], .ytc-shorts-desc-card').length,
+  }));
+  const initial = await page.evaluate(() => ({
+    commText: document.getElementById('modern-comm-count')?.textContent,
+    hasSafeFlex: (document.getElementById('ytc-shorts-style')?.textContent || '').includes('safe flex-end'),
+  }));
+  let st = await state();
+  check('Video + Description opens YouTube\'s description panel by clicking the Short\'s title, with no card of its own',
+    st.desc === 'EXPANDED' && st.titleClicks === 1 && st.cards === 0 && st.pressed === 'true');
+  check('Replace comment count with "Comment" works on modern reel-action-bar-view-model', initial.commText === 'Comment');
   check('shortsNavBesideVideo CSS uses safe flex-end to prevent top clipping', initial.hasSafeFlex);
-
-  // Opening native Comments panel immediately hides Desc card and unpresses Desc button
-  await page.evaluate(() => {
-    document.getElementById('comm-panel').setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
+  // The scrolling button column gives labels 6px more room each side, so "Comment" is not cut to "Commen"
+  const navRoom = await page.evaluate(() => {
+    const bar = document.querySelector('reel-action-bar-view-model');
+    const cs = getComputedStyle(bar);
+    const info = document.querySelector('[data-ytc-shorts-desc-btn] button');
+    return { pad: cs.paddingLeft + '/' + cs.paddingRight, margin: cs.marginLeft + '/' + cs.marginRight, infoName: info?.getAttribute('aria-label'), infoTip: info?.title };
   });
-  await page.waitForTimeout(80);
-  const whenCommentsOpen = await page.evaluate(() => ({
-    cardCount: document.querySelectorAll('[data-ytc-shorts-desc-card]').length,
-    descBtnPressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
-  }));
-  check('Opening native Comments panel hides Desc card and sets Desc button aria-pressed=false',
-    whenCommentsOpen.cardCount === 0 && whenCommentsOpen.descBtnPressed === 'false');
+  check('Navigation beside video gives the button column 6px each side without moving the buttons', navRoom.pad === '6px/6px' && navRoom.margin === '-6px/-6px');
+  check('Info button is read as Info, with the tooltip Show description', navRoom.infoName === 'Info' && navRoom.infoTip === 'Show description');
 
-  // Clicking Desc button while Comments is open closes Comments and re-opens Desc card
+  // Opening YouTube's Comments panel unpresses Info
+  await page.evaluate(() => document.getElementById('comm-panel').setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED'));
+  await page.waitForTimeout(80);
+  st = await state();
+  check('Opening the Comments panel sets the Info button aria-pressed=false', st.pressed === 'false');
+
+  // Info while Comments is open closes Comments and opens the description through the title
   await page.locator('[data-ytc-shorts-desc-btn] button').click();
   await page.waitForTimeout(80);
-  const afterDescClick = await page.evaluate(() => ({
-    commVis: document.getElementById('comm-panel').getAttribute('visibility'),
-    cardCount: document.querySelectorAll('[data-ytc-shorts-desc-card]').length,
-    descBtnPressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
-  }));
-  check('Clicking Desc button closes Comments panel and shows Desc card',
-    afterDescClick.commVis === 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN' && afterDescClick.cardCount === 1 && afterDescClick.descBtnPressed === 'true');
+  st = await state();
+  check('Clicking Info closes the Comments panel and opens YouTube\'s description panel',
+    st.comm === 'HIDDEN' && st.desc === 'EXPANDED' && st.pressed === 'true' && st.cards === 0);
 
-  // Clicking Desc button again hides Desc card cleanly
+  // Info again closes the panel through YouTube's own Close button
   await page.locator('[data-ytc-shorts-desc-btn] button').click();
   await page.waitForTimeout(80);
-  const afterDescToggleOff = await page.evaluate(() => ({
-    cardCount: document.querySelectorAll('[data-ytc-shorts-desc-card]').length,
-    descBtnPressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
-  }));
-  check('Clicking Desc button again hides Desc card cleanly',
-    afterDescToggleOff.cardCount === 0 && afterDescToggleOff.descBtnPressed === 'false');
+  st = await state();
+  check('Clicking Info again closes the description panel with its own Close button',
+    st.desc === 'HIDDEN' && st.descCloses === 1 && st.pressed === 'false');
+
+  // YouTube's own controls: the title opens it, its X closes it, and Info follows both
+  await page.locator('#short-title').click();
+  await page.waitForTimeout(80);
+  st = await state();
+  check('Opening the description from the title presses Info', st.desc === 'EXPANDED' && st.pressed === 'true');
+  // Light theme: the pressed Info must still look pressed, not lose to the light-theme button rule
+  await page.evaluate(() => { document.documentElement.removeAttribute('dark'); document.querySelector('[data-ytc-shorts-desc-btn] button').blur(); });
+  await page.waitForTimeout(250);
+  const lightPressed = await page.evaluate(() => getComputedStyle(document.querySelector('[data-ytc-shorts-desc-btn] button')).color);
+  await page.evaluate(() => document.documentElement.setAttribute('dark', ''));
+  check('Pressed Info shows blue in the light theme', lightPressed === 'rgb(6, 95, 212)');
+  await page.locator('#close-desc').click();
+  await page.waitForTimeout(80);
+  st = await state();
+  check('Closing the description with YouTube\'s X unpresses Info', st.desc === 'HIDDEN' && st.pressed === 'false');
 
   // Disabling shortsCommentLabel restores original count on modern DOM
   await page.evaluate(() => {
@@ -758,6 +776,44 @@ reel-action-bar-view-model{display:flex;flex-direction:column;gap:8px;width:56px
     await page.evaluate(() => document.getElementById('modern-comm-count')?.textContent === '229'));
 
   await ctx.close();
+
+  // Slow load: YouTube ignores the first title click and puts the panel back; the layout tries once more
+  {
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const p2 = await ctx2.newPage();
+    p2.on('pageerror', (e) => check(`slow-load fixture no page error (${e.message})`, false));
+    await p2.addInitScript(() => {
+      window.__store = { 'ytc.shortsOn': true, 'ytc.shortsLayout': 'description', 'ytc.shortsDescBtn': true };
+      window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+      window.GM_setValue = (k, v) => { window.__store[k] = v; };
+      window.GM_deleteValue = (k) => { delete window.__store[k]; };
+      window.GM_listValues = () => Object.keys(window.__store);
+      window.GM_registerMenuCommand = () => 1;
+      window.GM_unregisterMenuCommand = () => {};
+      window.GM_info = { script: { version: '7.2' } };
+      window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+    });
+    await p2.goto(`${mBase}/shorts/cIKk57dfHgw`, { waitUntil: 'domcontentloaded' });
+    await p2.evaluate(() => {
+      window.__titleClicks = 0;
+      const panel = document.getElementById('desc-panel');
+      document.getElementById('short-title').addEventListener('click', () => {
+        window.__titleClicks++;
+        if (window.__titleClicks === 1) setTimeout(() => panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN'), 50);
+        else panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
+      });
+    });
+    await p2.addScriptTag({ content: COLLECTION });
+    await p2.waitForTimeout(2000);
+    const slow = await p2.evaluate(() => ({
+      clicks: window.__titleClicks,
+      vis: document.getElementById('desc-panel').getAttribute('visibility'),
+      pressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+    }));
+    check('Video + Description retries the title once when YouTube is not ready yet',
+      slow.clicks === 2 && slow.vis === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' && slow.pressed === 'true');
+    await ctx2.close();
+  }
   mServer.close();
 }
 

@@ -103,6 +103,40 @@ check('the dialog is labelled and described', await page.evaluate(() => {
 check('labels point at their inputs', await page.evaluate(() =>
   [...document.querySelectorAll('#ytc-dialog label')].every((l) => l.htmlFor && document.getElementById(l.htmlFor))
 ));
+check('the dialog reads Add bookmark with a short note', await page.evaluate(() =>
+  document.getElementById('ytc-dialog-title').textContent === 'Add bookmark' &&
+  document.getElementById('ytc-dialog-body').textContent === 'The video is paused until you save or cancel.'));
+check('no field is focused when the dialog opens (focus rests on the dialog itself)', await page.evaluate(() => {
+  const box = document.querySelector('.ytc-dialog');
+  return document.activeElement === box && getComputedStyle(box).outlineStyle === 'none';
+}));
+check('Time and Name sit side by side, Time narrower', await page.evaluate(() => {
+  const t = document.getElementById('ytc-dialog-time').getBoundingClientRect();
+  const n = document.getElementById('ytc-dialog-name').getBoundingClientRect();
+  return Math.abs(t.top - n.top) < 2 && t.width < n.width && t.right < n.left;
+}));
+check('Cancel is a text button and Add bookmark the only filled one, both at the right', await page.evaluate(() => {
+  const c = document.querySelector('.ytc-dialog .ytc-secondary');
+  const a = document.querySelector('.ytc-dialog .ytc-primary');
+  const box = document.querySelector('.ytc-dialog').getBoundingClientRect();
+  return getComputedStyle(c).backgroundColor === 'rgba(0, 0, 0, 0)' && c.textContent === 'Cancel' &&
+    a.getBoundingClientRect().right > box.right - 30 && a.getBoundingClientRect().width < box.width / 2;
+}));
+const leaked = await page.evaluate(() => {
+  let n = 0;
+  const count = () => { n++; };
+  document.addEventListener('keydown', count);
+  document.querySelector('.ytc-dialog').dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+  document.removeEventListener('keydown', count);
+  return n;
+});
+check('keys pressed in the dialog do not reach the page (YouTube shortcuts)', leaked === 0);
+await page.keyboard.press('Tab');
+check('Tab from the dialog goes to Time', await page.evaluate(() => document.activeElement?.id === 'ytc-dialog-time'));
+await page.evaluate(() => document.querySelector('.ytc-dialog').focus());
+await page.keyboard.press('Shift+Tab');
+check('Shift+Tab from the dialog goes to Add bookmark', await page.evaluate(() => document.activeElement?.classList.contains('ytc-primary')));
+await page.evaluate(() => document.querySelector('.ytc-dialog').focus());
 
 await page.locator('#ytc-dialog-time').fill('4:10');
 await page.waitForTimeout(50);
@@ -196,7 +230,7 @@ check('Escape returns to the list instead of closing the panel', (await page.loc
 
 await page.getByRole('button', { name: 'Delete Intro' }).click();
 await page.waitForTimeout(60);
-check('the first delete click only arms the row', (await page.locator('#ytc-panel .ytc-armed .ytc-name').textContent()) === 'Press delete again' && (await marks()).length === 2);
+check('the first delete click only arms the row', (await page.locator('#ytc-panel .ytc-armed .ytc-name').textContent()) === 'Click again to delete' && (await marks()).length === 2);
 await page.getByRole('button', { name: 'Delete Intro' }).click();
 await page.waitForTimeout(80);
 check('the second click removes only that mark', (await marks()).every((m) => m.n !== 'Intro') && (await marks()).length === 1);
@@ -290,8 +324,8 @@ check('the import preview counts the new marks', (await page.locator('#ytc-marks
 check('the import preview reports the rest', (await page.locator('#ytc-panel .ytc-status').last().textContent()) === '2 new, 0 already saved, 2 skipped.');
 await page.getByRole('button', { name: /^Import 2 bookmarks/ }).click();
 await page.waitForTimeout(60);
-check('import asks for a second click', (await page.locator('#ytc-marks-import').textContent()) === 'Press again to import 2 bookmarks');
-await page.getByRole('button', { name: /^Press again to import/ }).click();
+check('import asks for a second click', (await page.locator('#ytc-marks-import').textContent()) === 'Click again to import 2 bookmarks');
+await page.getByRole('button', { name: /^Click again to import/ }).click();
 await page.waitForTimeout(80);
 check('merge adds only the new marks', (await marks()).length === 3 && (await marks()).some((m) => m.n === 'Bridge') && (await marks()).some((m) => m.n === 'Chorus'));
 check('merge leaves other keys alone', (await store())['ytc.bookmarksOn'] === true);

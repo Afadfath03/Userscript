@@ -116,9 +116,7 @@ async function setup(script, url = `${base}/`) {
 
   await page.getByRole('button', { name: /Custom Grid/ }).click();
   await page.waitForTimeout(60);
-  await page.getByRole('button', { name: /Videos per row/ }).click();
-  await page.waitForTimeout(60);
-  await page.getByRole('button', { name: '3', exact: true }).click();
+  await page.getByRole('button', { name: 'Decrease videos per row' }).click();
   await page.waitForTimeout(60);
   const row3 = await measureRow(page, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
   check('collection: changing columns to 3 updates grid uniformly', row3.count === 3 && row3.diff < 1);
