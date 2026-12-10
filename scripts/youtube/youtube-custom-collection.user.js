@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.1
+// @version      8.2
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1097,7 +1097,7 @@ html:not([dark]) #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#137333
 #ytc-panel .ytc-ctl.is-disabled{opacity:.42;pointer-events:none;user-select:none}
 #ytc-panel .ytc-ctl.is-disabled+.ytc-preview-box{opacity:.42}
 #ytc-panel .ytc-ctl-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35;text-align:left}
-#ytc-panel .ytc-ctl>.ytc-ctl-text,#ytc-panel .ytc-vf-mode-row>label{cursor:default;user-select:none}
+#ytc-panel .ytc-ctl>.ytc-ctl-text,#ytc-panel .ytc-vf-mode-row>label{cursor:pointer;user-select:none}
 #ytc-panel .ytc-ctl-sub{display:block;font-size:12px;line-height:1.35;min-height:16px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel button>.ytc-ctl-text{padding:6px 0}
 #ytc-panel select{color-scheme:light dark}
@@ -1371,6 +1371,28 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     for (const el of row.querySelectorAll('select, input')) el.disabled = disabled;
   }
 
+  // A click on a setting's label works its control, the same way a toggle row's label flips the
+  // switch: a dropdown opens its list, a slider, stepper or segmented control takes the focus
+  function labelWorksControl(label, control) {
+    label.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (control.disabled || control.closest('[inert]')) return;
+      if (control.matches('select')) {
+        control.focus({ preventScroll: true });
+        try {
+          control.showPicker();
+        } catch {
+          // Older browsers have no showPicker for a select; the focus is still there
+        }
+        return;
+      }
+      const target = control.matches('input, button')
+        ? control
+        : control.querySelector('[role="radio"][tabindex="0"], input[type="range"], button:not(:disabled)');
+      target?.focus({ preventScroll: true });
+    });
+  }
+
   function controlRow(id, label, control, { sub, stacked = false } = {}) {
     const row = document.createElement('div');
     row.className = stacked ? 'ytc-ctl is-stacked' : 'ytc-ctl';
@@ -1382,9 +1404,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       control.setAttribute('aria-labelledby', `${id}-label`);
     } else {
       text.htmlFor = id;
-      // The label names the control for screen readers, but a click on it does nothing (chosen by the user)
-      text.addEventListener('click', (e) => e.preventDefault());
     }
+    labelWorksControl(text, control);
     // Arrow keys change the control and must not also seek the video
     row.addEventListener('keydown', (e) => {
       if (e.key.startsWith('Arrow')) e.stopPropagation();
@@ -1745,9 +1766,9 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         const modeLab = document.createElement('label');
         modeLab.htmlFor = 'ytc-vf-g-mode';
         modeLab.textContent = 'Mode';
-        modeLab.addEventListener('click', (e) => e.preventDefault());
         const modeSelect = document.createElement('select');
         modeSelect.id = 'ytc-vf-g-mode';
+        labelWorksControl(modeLab, modeSelect);
         modeSelect.className = 'ytc-ctl-select';
         modeSelect.setAttribute('aria-label', 'Global filter mode');
         for (const [val, label] of [...VF_PRESETS.map((pr) => [pr.id, pr.label]), ['custom', 'Custom']]) {
@@ -11339,7 +11360,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 #ytc-vf-popover .ytc-vf-close svg{width:18px;height:18px}
 #ytc-vf-popover .ytc-vf-top{padding:0 16px}
 #ytc-vf-popover .ytc-vf-mode-row{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:8px;margin:2px 0}
-#ytc-vf-popover .ytc-vf-mode-row label{color:#e8e8e8;font-size:12px;font-weight:500}
+#ytc-vf-popover .ytc-vf-mode-row label{color:#e8e8e8;font-size:12px;font-weight:500;cursor:pointer;user-select:none}
 #ytc-vf-popover .ytc-vf-select{width:100%;height:32px;padding:0 8px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:#181818;color:#f1f1f1;color-scheme:dark;font:400 13px Roboto,Arial,sans-serif;cursor:pointer}
 #ytc-vf-popover .ytc-vf-adjust{display:flex;align-items:center;justify-content:space-between;min-height:28px;margin-top:8px}
 #ytc-vf-popover .ytc-vf-adjust>span{color:#aaa;font-size:12px;font-weight:500}
@@ -11758,6 +11779,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     modeLab.textContent = 'Preset';
     const modeSelect = document.createElement('select');
     modeSelect.id = 'ytc-vf-mode';
+    labelWorksControl(modeLab, modeSelect);
     modeSelect.className = 'ytc-vf-select';
     for (const [val, label] of [
       ...(st.hasOverride ? [['video', 'This video']] : []),
