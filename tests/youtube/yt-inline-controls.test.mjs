@@ -230,7 +230,7 @@ for (const [width, height] of [[360, 740], [390, 844], [1440, 900]]) {
   await page.context().close();
 }
 
-// Default values are quiet and changed ones stand out
+// A default value on an enabled row reads like a changed one (only disabled rows are dimmed)
 for (const dark of [true, false]) {
   const theme = dark ? 'dark' : 'light';
   const page = await open({ dark, store: { 'ytc.speed': 1.5 } });
@@ -245,7 +245,7 @@ for (const dark of [true, false]) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const changed = await look('Speed');
   const plain = await look('Volume');
-  check(`${theme}: a changed value stands out from a default one`, changed.color !== plain.color && Number(changed.weight) > Number(plain.weight), JSON.stringify([changed, plain]));
+  check(`${theme}: a default value reads like a changed one`, same(changed, plain), JSON.stringify([changed, plain]));
   check(`${theme}: values have no box and stay readable`, plain.border === '0px' && plain.ratio >= 4.5 && changed.ratio >= 4.5, JSON.stringify(plain));
   await page.getByLabel('Volume').selectOption('50');
   await page.getByLabel('Speed', { exact: true }).selectOption('leave');

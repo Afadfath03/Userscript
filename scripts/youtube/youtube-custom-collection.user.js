@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.0
+// @version      8.1
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -783,6 +783,10 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       title: 'YouTube: Video Filter',
       short: 'Video Filter',
       desc: 'Brightness, contrast, color and more, for every video or just one.',
+      // Shown on the module page above the subsections
+      pageRows: [
+        { key: 'vfShorts', label: 'Use filter in Shorts', sub: 'Shorts use the global filter.', type: 'toggle', def: false },
+      ],
       subsections: [
         {
           id: 'vf-global',
@@ -801,7 +805,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       ],
     },
   ];
-  for (const f of FEATURES) f.rows = f.subsections.flatMap((s) => s.rows);
+  for (const f of FEATURES) f.rows = [...(f.pageRows || []), ...f.subsections.flatMap((s) => s.rows)];
 
   const featureById = (id) => FEATURES.find((f) => f.id === id);
   const rowOf = (key) => {
@@ -865,7 +869,11 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
 #ytc-panel .ytc-group.is-disabled,#ytc-panel button.is-disabled{opacity:.42;pointer-events:none;user-select:none}
 #ytc-panel .ytc-reset-armed{color:#e05a52;font-weight:500}
 html:not([dark]) #ytc-panel .ytc-reset-armed{color:#cc3329}
-#ytc-panel .ytc-reset{color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-reset{width:auto;margin:2px 8px;padding:0 16px 0 12px;border-radius:22px;color:#e05a52;font-weight:500}
+html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
+#ytc-panel .ytc-reset:hover,#ytc-panel>button.ytc-reset:hover:not(:disabled){background:rgba(224,90,82,.14);box-shadow:none}
+#ytc-panel .ytc-reset.ytc-reset-armed{background:rgba(224,90,82,.14)}
+#ytc-panel .ytc-reset.ytc-reset-armed:hover{background:rgba(224,90,82,.22)}
 #ytc-panel .ytc-reset svg{width:18px;height:18px;flex:0 0 auto;fill:none!important;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ytc-panel .ytc-reset.ytc-reset-armed{color:#e05a52;font-weight:600}
 #ytc-panel .ytc-close,#ytc-panel .ytc-back{width:44px;height:44px;min-height:44px;justify-content:center;padding:0;border-radius:50%;font-size:18px;line-height:1}
@@ -915,8 +923,20 @@ html:not([dark]) #ytc-panel .ytc-reset-armed{color:#cc3329}
 #ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sname{opacity:.48;text-decoration:line-through}
 #ytc-panel .ytc-vf-srow.is-muted input[type="range"],#ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sval{opacity:.42}
 #ytc-panel .ytc-vf-sname{width:auto;min-height:24px;padding:0;font-size:13px;cursor:pointer;user-select:none}
-#ytc-panel .ytc-vf-srow input[type="range"]{width:100%;min-height:24px;margin:0;padding:0;border:0;background:none;accent-color:var(--yt-spec-call-to-action,#3ea6ff)}
-#ytc-panel .ytc-vf-sval{width:auto;min-height:24px;padding:0 6px;justify-content:center;border-radius:999px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums;cursor:text}
+#ytc-panel .ytc-vf-srow input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:24px;min-height:24px;margin:0;padding:0;border:0;background:none;cursor:pointer;--ytc-fill:var(--yt-spec-call-to-action,#065fd4);--ytc-rest:var(--yt-spec-10-percent-layer,rgba(128,128,128,.3))}
+/* A 4px track filled up to the value (--ytc-pct, set by vfPaintRange) and a 12px thumb */
+#ytc-panel .ytc-vf-srow input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--ytc-fill) var(--ytc-pct,50%),var(--ytc-rest) var(--ytc-pct,50%))}
+#ytc-panel .ytc-vf-srow input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;margin-top:-4px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
+#ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:var(--ytc-rest)}
+#ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-progress{height:4px;border-radius:2px;background:var(--ytc-fill)}
+#ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
+#ytc-panel .ytc-vf-srow input[type="range"]:hover::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
+#ytc-panel .ytc-vf-srow input[type="range"]:hover::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
+#ytc-panel .ytc-vf-srow input[type="range"]:focus-visible{outline:0}
+#ytc-panel .ytc-vf-srow input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.4)}
+#ytc-panel .ytc-vf-srow input[type="range"]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.4)}
+@media (prefers-reduced-motion:reduce){#ytc-panel .ytc-vf-srow input[type="range"]::-webkit-slider-thumb{transition:none}}
+#ytc-panel .ytc-vf-sval{width:auto;min-height:24px;padding:0 6px;justify-content:center;border-radius:999px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));font-size:12px;color:var(--yt-spec-text-primary,#0f0f0f);font-variant-numeric:tabular-nums;cursor:text}
 #ytc-panel .ytc-vf-snum{width:52px;min-height:24px;margin:0;padding:2px 4px;border-radius:4px;border:1px solid var(--yt-spec-call-to-action,#3ea6ff);background:var(--yt-spec-base-background,#181818);color:inherit;font:inherit;font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 #ytc-panel .ytc-vf-srst{width:24px;min-height:24px;padding:0;justify-content:center;border-radius:50%;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-vf-srst:disabled{opacity:.25;cursor:default}
@@ -966,7 +986,8 @@ html:not([dark]) #ytc-panel .ytc-reset-armed{color:#cc3329}
 #ytc-panel .ytc-ctl.ytc-foot{padding:12px 20px}
 #ytc-panel .ytc-foot-armed{color:#e05a52;font-weight:600}
 html:not([dark]) #ytc-panel .ytc-foot-armed{color:#cc3329}
-#ytc-panel .ytc-foot:hover{background:linear-gradient(var(--ytc-hover),var(--ytc-hover)) var(--yt-spec-base-background,#fff)}
+/* The footer action bar never lights up or shows the accent edge; only its button reacts to hover */
+#ytc-panel .ytc-ctl.ytc-foot:hover{background:var(--yt-spec-base-background,#fff);box-shadow:none}
 #ytc-panel .ytc-pill{width:auto;flex:0 0 auto;min-height:36px;padding:0 14px 0 12px;gap:6px;border-radius:18px;justify-content:center;font-size:13px;font-weight:500;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));background:none}
 #ytc-panel .ytc-pill svg{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ytc-panel .ytc-pill.is-primary,#ytc-panel .ytc-pill.is-primary:hover{border-color:transparent;background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f}
@@ -1085,10 +1106,9 @@ html:not([dark]) #ytc-panel select{color-scheme:light}
 #ytc-panel select:focus-visible,#ytc-panel input[type="range"]:focus-visible{outline:2px solid #065fd4;outline-offset:1px}
 html[dark] #ytc-panel select:focus-visible,html[dark] #ytc-panel input[type="range"]:focus-visible{outline-color:#3ea6ff}
 /* Values stay quieter than their labels: no box, grey at the default, and the text color once changed */
-#ytc-panel .ytc-ctl-select{appearance:none;flex:0 0 auto;width:auto;max-width:168px;height:36px;padding:5px 26px 5px 0;border:0;border-radius:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23606060' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 4px center;color:var(--yt-spec-text-secondary,#606060);font:inherit;font-size:13px;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
+#ytc-panel .ytc-ctl-select{appearance:none;flex:0 0 auto;width:auto;max-width:168px;height:36px;padding:5px 26px 5px 0;border:0;border-radius:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23606060' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 4px center;color:var(--yt-spec-text-primary,#0f0f0f);font:inherit;font-size:13px;font-weight:500;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
 html[dark] #ytc-panel .ytc-ctl-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23aaaaaa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")}
 #ytc-panel .ytc-ctl-select option{background:var(--yt-spec-base-background,#fff);color:var(--yt-spec-text-primary,#0f0f0f);font-weight:400}
-#ytc-panel :is(.ytc-ctl-select,.ytc-step output).is-changed{color:var(--yt-spec-text-primary,#0f0f0f);font-weight:500}
 #ytc-panel .ytc-vf-select{background:var(--yt-spec-base-background,#fff)}
 html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.ytc-ra-btn.is-primary,.ytc-bm-cta:not(.is-subtle)){color:#fff}
 #ytc-panel .ytc-seg{display:flex;gap:2px;height:36px;padding:2px;border-radius:10px;background:rgba(128,128,128,.14)}
@@ -1099,7 +1119,7 @@ html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.y
 #ytc-panel .ytc-step{flex:0 0 116px;width:116px;height:36px;display:flex;align-items:center;justify-content:space-between}
 #ytc-panel .ytc-step button{width:36px;height:36px;min-height:36px;padding:0;justify-content:center;border-radius:50%;font-size:18px;line-height:1;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12))}
 #ytc-panel .ytc-step button:hover:not(:disabled){background:rgba(128,128,128,.42)}
-#ytc-panel .ytc-step output{min-width:32px;font-size:15px;color:var(--yt-spec-text-secondary,#606060);text-align:center;font-variant-numeric:tabular-nums}
+#ytc-panel .ytc-step output{min-width:32px;font-size:15px;font-weight:500;color:var(--yt-spec-text-primary,#0f0f0f);text-align:center;font-variant-numeric:tabular-nums}
 #ytc-panel .ytc-slide{display:flex;align-items:center;gap:12px}
 #ytc-panel .ytc-slide input[type="range"]{flex:1 1 auto;width:auto;min-width:0;min-height:28px;margin:0;padding:0;border:0;background:none;accent-color:var(--yt-spec-call-to-action,#065fd4);cursor:pointer}
 #ytc-panel .ytc-badge{flex:0 0 68px;display:flex;align-items:center;justify-content:center;height:36px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-base-background,#fff);font-size:13px;cursor:text}
@@ -1717,6 +1737,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             vfLive.values = { ...glob };
           }
           vfApply();
+          vfApplyShorts(glob);
           if (store && document.getElementById('ytc-vf-popover')) vfRenderPopover();
         };
         const modeRow = document.createElement('div');
@@ -1767,6 +1788,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           input.max = String(p.max);
           input.step = String(p.step);
           input.value = String(glob[p.key]);
+          vfPaintRange(input);
           input.setAttribute('aria-label', p.label);
           const valBtn = document.createElement('button');
           valBtn.type = 'button';
@@ -1785,6 +1807,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             row.className = muted ? 'ytc-vf-srow is-muted' : 'ytc-vf-srow';
             nameBtn.setAttribute('aria-pressed', String(!muted));
             input.value = String(glob[p.key]);
+            vfPaintRange(input);
             valBtn.textContent = vfFormat(p, glob[p.key]);
             rstBtn.disabled = !muted && glob[p.key] === p.def;
             syncMode();
@@ -1801,7 +1824,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             commitGlobal({ ...glob, disabled: [...nextDisabled] });
             syncRow();
           });
-          input.addEventListener('input', () => update(Number(input.value), false));
+          input.addEventListener('input', () => { vfPaintRange(input); update(Number(input.value), false); });
           input.addEventListener('change', () => update(Number(input.value)));
           valBtn.addEventListener('click', () => {
             const numIn = document.createElement('input');
@@ -1941,12 +1964,13 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
           const clearAll = document.createElement('button');
           clearAll.type = 'button';
+          clearAll.className = 'ytc-reset';
           clearAll.textContent = 'Clear all saved videos';
           let clearArmed = false;
           clearAll.addEventListener('click', () => {
             if (!clearArmed) {
               clearArmed = true;
-              clearAll.className = 'ytc-reset-armed';
+              clearAll.className = 'ytc-reset ytc-reset-armed';
               clearAll.textContent = 'Click again to clear all saved videos';
               return;
             }
@@ -2292,6 +2316,18 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       secHeading.className = 'ytc-section';
       secHeading.textContent = 'Settings';
       groupWrap.append(secHeading);
+
+      for (const row of feature.pageRows || []) {
+        const pressed = read(row);
+        const btn = settingRow(row.label, '', () => {
+          armedFeature = null;
+          put(row.key, !read(row));
+          notifyChange();
+          render();
+        }, pressed, row.sub);
+        btn.disabled = !on;
+        groupWrap.append(btn);
+      }
 
       for (const sub of feature.subsections) {
         const subDisabled = !on || (typeof sub.disabled === 'function' && sub.disabled());
@@ -11269,6 +11305,14 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   // ---------- video filter ----------
 
+  // The slider track is drawn with a gradient, so it needs to know how far along the value is
+  function vfPaintRange(input) {
+    const min = Number(input.min) || 0;
+    const max = Number(input.max) || 100;
+    const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
+    input.style.setProperty('--ytc-pct', `${Math.max(0, Math.min(100, pct))}%`);
+  }
+
   const VF_PLAYER_CSS = `
 #ytc-vf-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}
 #ytc-vf-btn:hover,#ytc-vf-btn[aria-expanded="true"]{opacity:1}
@@ -11278,6 +11322,9 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 #ytc-vf-btn .ytc-vf-dot[hidden]{display:none}
 #ytc-vf-popover,#ytc-vf-popover *{box-sizing:border-box}
 #movie_player:has(#ytc-vf-popover) .ytp-settings-menu{visibility:hidden!important}
+/* The progress bar and controls stay visible while the popover is open, even when the pointer leaves the player */
+#movie_player.ytp-autohide:has(#ytc-vf-popover) :is(.ytp-chrome-bottom,.ytp-gradient-bottom,.ytp-progress-bar-container){opacity:1!important;visibility:visible!important}
+#movie_player.ytp-autohide #ytc-vf-popover{cursor:default}
 #ytc-vf-popover{position:absolute;right:12px;bottom:56px;z-index:2200;width:320px;max-height:min(70vh,460px);display:flex;flex-direction:column;border-radius:12px;background:rgba(28,28,28,.96);color:#f1f1f1;box-shadow:0 12px 32px rgba(0,0,0,.6);font:400 13px/1.4 Roboto,Arial,sans-serif;backdrop-filter:blur(8px);overflow:hidden}
 #ytc-vf-popover svg[viewBox]:not([fill]){flex:0 0 auto;display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ytc-vf-popover button{font-family:inherit;cursor:pointer}
@@ -11319,9 +11366,20 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 #ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name:hover::before{box-shadow:0 0 0 2px rgba(255,255,255,.1)}
 #ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name{opacity:.45}
 #ytc-vf-popover .ytc-vf-row.is-muted input[type="range"],#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-val{opacity:.4}
-#ytc-vf-popover .ytc-vf-row input[type="range"]{width:100%;margin:0;accent-color:#3ea6ff;cursor:pointer}
-#ytc-vf-popover .ytc-vf-val{height:22px;padding:0 4px;border:0;border-radius:6px;background:none;color:#ddd;font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;cursor:text}
-#ytc-vf-popover .ytc-vf-val.is-changed{color:#fff;font-weight:500}
+#ytc-vf-popover .ytc-vf-row input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:0;padding:0;background:none;cursor:pointer;--ytc-fill:#3ea6ff;--ytc-rest:rgba(255,255,255,.2)}
+/* A 4px track filled up to the value (--ytc-pct, set by vfPaintRange) and a 12px thumb */
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--ytc-fill) var(--ytc-pct,50%),var(--ytc-rest) var(--ytc-pct,50%))}
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;margin-top:-4px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:var(--ytc-rest)}
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-progress{height:4px;border-radius:2px;background:var(--ytc-fill)}
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
+#ytc-vf-popover .ytc-vf-row input[type="range"]:hover::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
+#ytc-vf-popover .ytc-vf-row input[type="range"]:hover::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
+#ytc-vf-popover .ytc-vf-row input[type="range"]:focus-visible{outline:0}
+#ytc-vf-popover .ytc-vf-row input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.4)}
+#ytc-vf-popover .ytc-vf-row input[type="range"]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.4)}
+@media (prefers-reduced-motion:reduce){#ytc-vf-popover .ytc-vf-row input[type="range"]::-webkit-slider-thumb{transition:none}}
+#ytc-vf-popover .ytc-vf-val{height:22px;padding:0 4px;border:0;border-radius:6px;background:none;color:#fff;font-size:12.5px;font-weight:500;text-align:right;font-variant-numeric:tabular-nums;cursor:text}
 #ytc-vf-popover .ytc-vf-val:hover{background:rgba(255,255,255,.1)}
 #ytc-vf-popover .ytc-vf-num{width:44px;height:22px;padding:0 4px;border:1px solid #3ea6ff;border-radius:6px;background:#111;color:#fff;font:400 12.5px Roboto,Arial,sans-serif;text-align:right;font-variant-numeric:tabular-nums}
 #ytc-vf-popover .ytc-vf-num:focus-visible{outline:0}
@@ -11524,7 +11582,14 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       const clampedLeft = Math.max(8, Math.min(pRect.width - popW - 8, targetLeft));
       pop.style.left = `${Math.round(clampedLeft)}px`;
       pop.style.right = 'auto';
-      const bottomOffset = Math.max(48, Math.round(pRect.bottom - bRect.top + 8));
+      // Clears the progress bar, which the player draws above the button row; falls back to the
+      // controls bar and then to the button itself when the player has no visible progress bar
+      let top = bRect.top;
+      for (const sel of ['.ytp-progress-bar-container', '.ytp-chrome-bottom']) {
+        const r = player.querySelector(sel)?.getBoundingClientRect();
+        if (r && r.height > 0 && r.top < top) { top = r.top; break; }
+      }
+      const bottomOffset = Math.max(48, Math.round(pRect.bottom - top + 8));
       pop.style.bottom = `${bottomOffset}px`;
       // Fit inside the player: the slider list shrinks (to three rows at least) and scrolls instead
       pop.style.maxHeight = `${Math.max(280, Math.round(pRect.height - bottomOffset - 8))}px`;
@@ -11788,6 +11853,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       input.max = String(p.max);
       input.step = String(p.step);
       input.value = String(vfLive.values[p.key]);
+      vfPaintRange(input);
       input.setAttribute('aria-label', p.label);
       const valBtn = document.createElement('button');
       valBtn.type = 'button';
@@ -11809,6 +11875,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         nameBtn.setAttribute('aria-pressed', String(!muted));
         nameBtn.title = `Click to turn ${p.label} ${muted ? 'on' : 'off'}`;
         input.value = String(vfLive.values[p.key]);
+        vfPaintRange(input);
         valBtn.textContent = vfFormat(p, vfLive.values[p.key]);
         valBtn.classList.toggle('is-changed', vfLive.values[p.key] !== p.def);
         rowReset.disabled = vfMatchesGlobal(vfLive.values, glob, p.key);
@@ -11836,7 +11903,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         vfLive.values = vfNormalize({ ...vfLive.values, disabled: [...nextDisabled] });
         syncRow();
       });
-      input.addEventListener('input', () => onUpdate(Number(input.value), true));
+      input.addEventListener('input', () => { vfPaintRange(input); onUpdate(Number(input.value), true); });
       valBtn.addEventListener('click', () => {
         // A plain text field (no up and down arrows); Enter or leaving it keeps the value, Escape cancels
         const numIn = document.createElement('input');
@@ -12049,11 +12116,69 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     vfUpdateBtn();
   }
 
+  // ---------- video filter on Shorts ----------
+  // Shorts only follow the global filter: no button, no popover, no per-video override
+
+  const vfShortsWanted = () => isTop && moduleOn('videoFilter') && get('vfShorts', false) === true && location.pathname.startsWith('/shorts/');
+  const vfShortsActiveVideo = () =>
+    document.querySelector('ytd-reel-video-renderer[is-active] video') || document.querySelector('#shorts-player video');
+  let vfShortsObserver = null;
+  let vfShortsTimer = 0;
+
+  // Removes the filter from every Short this script filtered, except `keep`
+  function vfShortsClear(keep = null) {
+    for (const v of document.querySelectorAll('video[data-ytc-vf-shorts]')) {
+      if (v === keep) continue;
+      v.style.filter = '';
+      delete v.dataset.ytcVfShorts;
+    }
+  }
+
+  function vfApplyShorts(values = vfReadGlobal()) {
+    if (!vfShortsWanted()) {
+      vfShortsClear();
+      return;
+    }
+    const video = vfShortsActiveVideo();
+    // Shorts renderers are recycled while swiping, so the previous one must not keep the filter
+    vfShortsClear(video);
+    if (!video) return;
+    const ad = video.closest('.html5-video-player')?.classList.contains('ad-showing');
+    const filter = ad ? '' : vfBuildFilter(values);
+    video.style.filter = filter;
+    if (filter) video.dataset.ytcVfShorts = '1';
+    else delete video.dataset.ytcVfShorts;
+  }
+
+  // Watches for a new active Short, a swapped <video> and ads, only while the filter is wanted
+  function vfSyncShorts() {
+    const wanted = vfShortsWanted();
+    if (wanted && !vfShortsObserver) {
+      vfShortsObserver = new MutationObserver(() => {
+        if (vfShortsTimer) return;
+        vfShortsTimer = setTimeout(() => {
+          vfShortsTimer = 0;
+          vfApplyShorts();
+        }, 50);
+      });
+      vfShortsObserver.observe(document.querySelector('ytd-shorts') || document.body, {
+        subtree: true, childList: true, attributes: true, attributeFilter: ['is-active', 'class'],
+      });
+    } else if (!wanted && vfShortsObserver) {
+      vfShortsObserver.disconnect();
+      vfShortsObserver = null;
+      clearTimeout(vfShortsTimer);
+      vfShortsTimer = 0;
+    }
+    vfApplyShorts();
+  }
+
   vfRefreshAll = () => {
     vfAttachAdObserver();
     if (!vfLive.dirty) vfLoadCurrent();
     vfSyncButton();
     vfApply();
+    vfSyncShorts();
     if (document.getElementById('ytc-vf-popover')) vfRenderPopover();
   };
 
