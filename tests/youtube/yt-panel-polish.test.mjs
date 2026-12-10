@@ -52,14 +52,14 @@ const go = async (page, ...names) => {
 };
 const RED = ['rgb(204, 51, 41)', 'rgb(224, 90, 82)'];
 
-// 1. Reset rows: grey with an icon at rest, red and bold while armed, in both themes
+// 1. Reset rows: red with an icon at rest, red and bold while armed, in both themes
 for (const dark of [false, true]) {
   const theme = dark ? 'dark' : 'light';
   const { ctx, page } = await setup({}, dark);
   const hub = page.getByRole('button', { name: 'Reset all settings' });
   const rest = await hub.evaluate((el) => ({ icon: !!el.querySelector('svg[aria-hidden="true"]'), cls: el.className, color: getComputedStyle(el).color, text: el.textContent }));
   check(`${theme}: hub reset has a hidden icon and plain text`, rest.icon && rest.cls === 'ytc-reset' && rest.text === 'Reset all settings');
-  check(`${theme}: hub reset is not red at rest`, !RED.includes(rest.color));
+  check(`${theme}: hub reset is red at rest`, rest.color === (dark ? RED[1] : RED[0]));
   await hub.click();
   await page.waitForTimeout(60);
   const armed = await page.getByRole('button', { name: 'Click again to reset all settings' }).evaluate((el) => ({ icon: !!el.querySelector('svg'), color: getComputedStyle(el).color, weight: getComputedStyle(el).fontWeight }));
