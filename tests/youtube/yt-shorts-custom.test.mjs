@@ -817,6 +817,95 @@ reel-action-bar-view-model{display:flex;flex-direction:column;gap:8px;width:56px
   mServer.close();
 }
 
+// 9. Live bug: after a watch page, ytd-watch-flexy keeps its own (hidden) comments and description panels in the page.
+//    Comment and Info must keep working on the Short's panels and never touch the watch page's ones
+{
+  const PANEL = (id, target, close) => `<ytd-engagement-panel-section-list-renderer id="${id}" target-id="${target}" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN">${close}</ytd-engagement-panel-section-list-renderer>`;
+  const HTML = `<!doctype html>
+<html dark><head><style>
+body{margin:0;background:#0f0f0f;color:#fff}
+ytd-watch-flexy[hidden]{display:none}
+ytd-shorts{display:flex;gap:20px}
+#player-container{position:relative;width:360px;height:640px}
+#shorts-player{position:relative;width:100%;height:100%}
+video{width:100%;height:100%}
+reel-action-bar-view-model{display:flex;flex-direction:column;gap:8px;width:56px}
+ytd-engagement-panel-section-list-renderer{display:block;width:480px}
+ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN"]{display:none}
+</style></head><body>
+<ytd-watch-flexy hidden>
+  ${PANEL('w-comm', 'engagement-panel-comments-section', '<div id="visibility-button"><button type="button">X</button></div>')}
+  ${PANEL('w-desc', 'engagement-panel-structured-description', '<yt-video-title-header-view-model><button-view-model><button type="button">X</button></button-view-model></yt-video-title-header-view-model>')}
+</ytd-watch-flexy>
+<ytd-shorts>
+  <ytd-reel-video-renderer id="reel-0" is-active>
+    <div id="player-container"><div id="shorts-player" class="html5-video-player"><video id="short-video"></video></div></div>
+    <reel-action-bar-view-model>
+      <yt-shorts-video-title-view-model id="s-title"><h2>A Short</h2></yt-shorts-video-title-view-model>
+      <button-view-model><label><button id="s-comm-btn" type="button" aria-label="View 12 comments">C</button></label></button-view-model>
+    </reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+  ${PANEL('s-comm', 'engagement-panel-comments-section', '<div id="visibility-button"><button id="s-close-comm" type="button">X</button></div>')}
+  ${PANEL('s-desc', 'engagement-panel-structured-description', '<yt-video-title-header-view-model><button-view-model><button id="s-close-desc" type="button">X</button></button-view-model></yt-video-title-header-view-model>')}
+</ytd-shorts>
+</body></html>`;
+  const wServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(HTML);
+  });
+  await new Promise((r) => wServer.listen(0, r));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => check(`watch-panels fixture no page error (${e.message})`, false));
+  await page.addInitScript(() => {
+    window.__store = { 'ytc.shortsOn': true, 'ytc.shortsLayout': 'video', 'ytc.shortsDescBtn': true };
+    window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+    window.GM_setValue = (k, v) => { window.__store[k] = v; };
+    window.GM_deleteValue = (k) => { delete window.__store[k]; };
+    window.GM_listValues = () => Object.keys(window.__store);
+    window.GM_registerMenuCommand = () => 1;
+    window.GM_unregisterMenuCommand = () => {};
+    window.GM_info = { script: { version: '8.2' } };
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+  });
+  await page.goto(`http://127.0.0.1:${wServer.address().port}/shorts/abcdefghijk`, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    // Behaves like YouTube on the Short: one side panel at a time, each panel's X hides it
+    const set = (id, open) => document.getElementById(id).setAttribute('visibility', open ? 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' : 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+    document.getElementById('s-comm-btn').addEventListener('click', () => { set('s-desc', false); set('s-comm', true); });
+    document.getElementById('s-title').addEventListener('click', () => { set('s-comm', false); set('s-desc', true); });
+    document.getElementById('s-close-comm').addEventListener('click', () => set('s-comm', false));
+    document.getElementById('s-close-desc').addEventListener('click', () => set('s-desc', false));
+  });
+  await page.addScriptTag({ content: COLLECTION });
+  await page.waitForTimeout(200);
+  const vis = (id) => page.evaluate((i) => document.getElementById(i).getAttribute('visibility').replace('ENGAGEMENT_PANEL_VISIBILITY_', ''), id);
+  const watchUntouched = () => page.evaluate(() => ['w-comm', 'w-desc'].every((id) => {
+    const el = document.getElementById(id);
+    return el.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN' && !el.hasAttribute('data-open');
+  }));
+  let ok = true;
+  const trail = [];
+  for (let round = 1; round <= 5; round++) {
+    await page.click('#s-comm-btn');
+    await page.waitForTimeout(80);
+    const afterComm = [await vis('s-comm'), await vis('s-desc')];
+    await page.locator('[data-ytc-shorts-desc-btn] button').click();
+    await page.waitForTimeout(80);
+    const afterInfo = [await vis('s-comm'), await vis('s-desc')];
+    trail.push(`${round}: comm=${afterComm} info=${afterInfo}`);
+    if (afterComm.join() !== 'EXPANDED,HIDDEN' || afterInfo.join() !== 'HIDDEN,EXPANDED') ok = false;
+  }
+  check(`after a watch page, Comment and Info keep switching the Short's panels for 5 rounds (${trail.join(' | ')})`, ok);
+  check('the watch page\'s hidden panels are never touched', await watchUntouched());
+  check('Info reads pressed while the Short\'s description is open', (await page.locator('[data-ytc-shorts-desc-btn] button').getAttribute('aria-pressed')) === 'true');
+  await page.locator('[data-ytc-shorts-desc-btn] button').click();
+  await page.waitForTimeout(80);
+  check('a second Info click closes the Short\'s description', (await vis('s-desc')) === 'HIDDEN');
+  await ctx.close();
+  wServer.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');

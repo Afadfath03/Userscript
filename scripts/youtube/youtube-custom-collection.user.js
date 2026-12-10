@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.2
+// @version      8.3
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -5094,12 +5094,22 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       return false;
     }
 
+    const COMMENTS_PANEL = 'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]';
+    const DESC_PANEL = 'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]';
+    // After a watch page, ytd-watch-flexy keeps its own hidden comments and description panels in the
+    // page, ahead of the Short's ones; only a panel outside it belongs to the Short
+    const shortsPanel = (sel) => [...document.querySelectorAll(sel)].find((el) => !el.closest('ytd-watch-flexy')) || null;
+    // YouTube's own panels are judged only by YouTube's visibility attribute, so a stale data-open never counts
+    const panelOpen = (el) => Boolean(el) && (el.matches('ytd-engagement-panel-section-list-renderer')
+      ? el.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED'
+      : el.getAttribute('data-open') === 'true');
+
     function isCommentsOpen() {
-      return Boolean(document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"], [data-comments-panel][data-open="true"]'));
+      return panelOpen(shortsPanel(COMMENTS_PANEL));
     }
 
     function isDescOpen() {
-      return Boolean(document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"], [data-desc-panel][data-open="true"]'));
+      return panelOpen(shortsPanel(DESC_PANEL));
     }
 
     function isModalOpen() {
@@ -5425,14 +5435,11 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       if (syncingPanelVisibility) return;
       syncingPanelVisibility = true;
       try {
-        const commentsPanel = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]');
-        const descPanel = document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]');
+        const commentsPanel = shortsPanel(COMMENTS_PANEL);
+        const descPanel = shortsPanel(DESC_PANEL);
         const setOpen = (el, open, triggerFn) => {
           if (!el) return;
-          // YouTube's own panels are judged only by YouTube's visibility attribute, so a stale data-open never hides a closed panel
-          const isOpen = el.matches('ytd-engagement-panel-section-list-renderer')
-            ? el.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED'
-            : el.getAttribute('data-open') === 'true';
+          const isOpen = panelOpen(el);
           if (open && !isOpen && triggerFn) {
             const trig = triggerFn();
             if (trig && !trig.disabled && trig.getAttribute('aria-disabled') !== 'true') trig.click();
@@ -5845,7 +5852,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
           if (m.type === 'attributes' && m.attributeName === 'is-active' && watchPlayer) shouldSyncPlayer = true;
           if (m.type === 'attributes' && (m.attributeName === 'visibility' || m.attributeName === 'data-open') && watchPlayer && !syncingPanelVisibility) {
             const t = m.target instanceof Element ? m.target : null;
-            if (t && t.matches('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel], ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]')) {
+            if (t && t.matches('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel], ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"], [data-desc-panel]') && !t.closest('ytd-watch-flexy')) {
               panelVisibilityChanged = true;
             }
           }
