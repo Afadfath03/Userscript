@@ -11,6 +11,8 @@ const FIXTURE = `<!doctype html><html><body>
   <div id="cinematics">ambient glow</div>
   <ytd-reel-shelf-renderer id="shelf">shorts</ytd-reel-shelf-renderer>
   <ytd-rich-section-renderer id="section"><ytd-reel-shelf-renderer>shorts</ytd-reel-shelf-renderer></ytd-rich-section-renderer>
+  <ytd-rich-section-renderer id="games-section"><div id="content"><ytd-rich-shelf-renderer id="games-shelf"><a href="/gaming/games"><span id="title">Top live games</span></a></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
+  <ytd-rich-section-renderer id="regular-section"><div id="content"><ytd-rich-shelf-renderer><a href="/watch?v=123"><span id="title">Recommended</span></a></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
   <ytd-comments id="comments">comments</ytd-comments>
   <ytd-live-chat-frame id="chat">chat</ytd-live-chat-frame>
   <ytd-mealbar-promo-renderer id="promo">promo</ytd-mealbar-promo-renderer>
@@ -123,7 +125,7 @@ check('main player is untouched', (await page.evaluate(() => window.wasPaused('m
 check('end screen hidden by default', (await display('#card')) === 'none');
 check('ambient hidden by default', (await display('#cinematics')) === 'none');
 
-const sections = ['#shelf', '#section', '#comments', '#chat', '#promo', '#merch-shelf', '#guide',
+const sections = ['#shelf', '#section', '#games-section', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#guide',
   '#sec-primary', '#sec-you', '#sec-you-collapsible', '#sec-subs', '#sec-more', '#sec-explore', '#footer',
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
   '#suggested', '#bigpanel', '#miniplayer'];
@@ -141,6 +143,18 @@ await set('ytc.quietShorts', true);
 await page.waitForTimeout(80);
 check('shorts shelf hides when switched on', (await display('#shelf')) === 'none');
 check('shorts wrapper hides too', (await display('#section')) === 'none');
+check('Top live games stays visible when only Shorts is on', (await display('#games-section')) !== 'none');
+
+await set('ytc.quietTopLiveGames', true);
+await page.waitForTimeout(80);
+check('Top live games section hides when switched on', (await display('#games-section')) === 'none');
+check('Top live games shelf hides too', (await display('#games-shelf')) === 'none');
+check('regular rich section stays visible', (await display('#regular-section')) !== 'none');
+check('Explore sidebar Gaming link stays visible', (await display('#sec-explore')) !== 'none');
+
+await set('ytc.quietTopLiveGames', false);
+await page.waitForTimeout(80);
+check('Top live games restores when switched off', (await display('#games-section')) !== 'none');
 
 // Sidebar sections toggle independently without affecting Primary or You
 await set('ytc.quietSidebarMore', true);

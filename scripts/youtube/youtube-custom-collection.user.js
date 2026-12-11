@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.3
+// @version      8.4
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -630,6 +630,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietMembersOnly', label: 'Hide Members-only & Premium', type: 'toggle', group: 'Cards & shelves', def: true },
             { key: 'quietPeopleMentioned', label: 'Hide People Mentioned', type: 'toggle', group: 'Cards & shelves', def: true },
             { key: 'quietShorts', label: 'Hide Shorts shelves', type: 'toggle', group: 'Cards & shelves', def: false },
+            { key: 'quietTopLiveGames', label: 'Hide Top live games', type: 'toggle', group: 'Cards & shelves', def: false },
             { key: 'quietChips', label: 'Hide filter chips', type: 'toggle', group: 'Feed', def: false },
             { key: 'quietPosts', label: 'Hide community posts', type: 'toggle', group: 'Feed', def: false },
             { key: 'quietNudges', label: 'Hide feed nudges', type: 'toggle', group: 'Feed', def: false },
@@ -3997,6 +3998,9 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-shorts ytd-reel-shelf-renderer,' +
       'html.ytc-quiet-shorts ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),' +
       'html.ytc-quiet-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href],a[data-ytsc-shorts-href]){display:none!important}' +
+      'html.ytc-quiet-top-live-games ytd-rich-section-renderer:has(a[href^="/gaming/games"]),' +
+      'html.ytc-quiet-top-live-games ytd-rich-shelf-renderer:has(a[href^="/gaming/games"]),' +
+      'html.ytc-quiet-top-live-games ytd-shelf-renderer:has(a[href^="/gaming/games"]){display:none!important}' +
       'html.ytc-quiet-comments ytd-comments#comments{display:none!important}' +
       'html.ytc-quiet-chat ytd-live-chat-frame#chat{display:none!important}' +
       'html.ytc-quiet-promos ytd-mealbar-promo-renderer,' +
@@ -4030,6 +4034,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-end', flag('quietEndScreen'));
       root.classList.toggle('ytc-quiet-ambient', flag('quietAmbient'));
       root.classList.toggle('ytc-quiet-shorts', flag('quietShorts'));
+      root.classList.toggle('ytc-quiet-top-live-games', flag('quietTopLiveGames'));
       root.classList.toggle('ytc-quiet-comments', flag('quietComments'));
       root.classList.toggle('ytc-quiet-chat', flag('quietChat'));
       root.classList.toggle('ytc-quiet-promos', flag('quietPromos'));
