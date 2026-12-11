@@ -12,6 +12,9 @@ const FIXTURE = `<!doctype html><html><body>
   <ytd-reel-shelf-renderer id="shelf">shorts</ytd-reel-shelf-renderer>
   <ytd-rich-section-renderer id="section"><ytd-reel-shelf-renderer>shorts</ytd-reel-shelf-renderer></ytd-rich-section-renderer>
   <ytd-rich-section-renderer id="games-section"><div id="content"><ytd-rich-shelf-renderer id="games-shelf"><a href="/gaming/games"><span id="title">Top live games</span></a></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
+  <ytd-rich-section-renderer id="news-section"><div id="content"><ytd-rich-shelf-renderer id="news-shelf"><div id="rich-shelf-header"><span id="title">Breaking news</span></div></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
+  <ytd-rich-section-renderer id="news-link-section"><div id="content"><ytd-rich-shelf-renderer><a href="/feed/news_destination"><span id="title">Local headlines</span></a></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
+  <ytd-rich-section-renderer id="video-titled-news"><div id="content"><ytd-rich-shelf-renderer><div id="contents"><ytd-rich-item-renderer><a id="video-title" href="/watch?v=999">Breaking news</a></ytd-rich-item-renderer></div></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
   <ytd-rich-section-renderer id="regular-section"><div id="content"><ytd-rich-shelf-renderer><a href="/watch?v=123"><span id="title">Recommended</span></a></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
   <ytd-comments id="comments">comments</ytd-comments>
   <ytd-live-chat-frame id="chat">chat</ytd-live-chat-frame>
@@ -150,7 +153,7 @@ check('main player is untouched', (await page.evaluate(() => window.wasPaused('m
 check('end screen hidden by default', (await display('#card')) === 'none');
 check('ambient hidden by default', (await display('#cinematics')) === 'none');
 
-const sections = ['#shelf', '#section', '#games-section', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#guide',
+const sections = ['#shelf', '#section', '#games-section', '#news-section', '#news-link-section', '#video-titled-news', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#guide',
   '#sec-primary', '#sec-you', '#sec-you-collapsible', '#sec-subs', '#sec-more', '#sec-explore', '#footer',
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
   '#suggested', '#bigpanel', '#miniplayer',
@@ -182,6 +185,17 @@ check('Explore sidebar Gaming link stays visible', (await display('#sec-explore'
 await set('ytc.quietTopLiveGames', false);
 await page.waitForTimeout(80);
 check('Top live games restores when switched off', (await display('#games-section')) !== 'none');
+
+await set('ytc.quietNews', true);
+await page.waitForTimeout(80);
+check('Breaking news shelf hides when switched on', (await display('#news-section')) === 'none');
+check('news destination link shelf hides when switched on', (await display('#news-link-section')) === 'none');
+check('headerless shelf with video titled Breaking news stays visible', (await display('#video-titled-news')) !== 'none');
+check('regular rich section stays visible when news is on', (await display('#regular-section')) !== 'none');
+
+await set('ytc.quietNews', false);
+await page.waitForTimeout(80);
+check('Breaking news shelf restores when switched off', (await display('#news-section')) !== 'none');
 
 // Watch page action bar and description sections toggle independently (including both Ask toggles)
 await set('ytc.quietActionAsk', true);

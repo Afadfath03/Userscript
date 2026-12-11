@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.5
+// @version      8.6
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -631,6 +631,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietPeopleMentioned', label: 'Hide People Mentioned', type: 'toggle', group: 'Cards & shelves', def: true },
             { key: 'quietShorts', label: 'Hide Shorts shelves', type: 'toggle', group: 'Cards & shelves', def: false },
             { key: 'quietTopLiveGames', label: 'Hide Top live games', type: 'toggle', group: 'Cards & shelves', def: false },
+            { key: 'quietNews', label: 'Hide news shelves', type: 'toggle', group: 'Cards & shelves', def: false },
             { key: 'quietChips', label: 'Hide filter chips', type: 'toggle', group: 'Feed', def: false },
             { key: 'quietPosts', label: 'Hide community posts', type: 'toggle', group: 'Feed', def: false },
             { key: 'quietNudges', label: 'Hide feed nudges', type: 'toggle', group: 'Feed', def: false },
@@ -4022,6 +4023,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-top-live-games ytd-rich-section-renderer:has(a[href^="/gaming/games"]),' +
       'html.ytc-quiet-top-live-games ytd-rich-shelf-renderer:has(a[href^="/gaming/games"]),' +
       'html.ytc-quiet-top-live-games ytd-shelf-renderer:has(a[href^="/gaming/games"]){display:none!important}' +
+      'html.ytc-quiet-news [data-ytc-quiet-news],' +
+      'html.ytc-quiet-news ytd-rich-section-renderer:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]),' +
+      'html.ytc-quiet-news ytd-rich-shelf-renderer:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]),' +
+      'html.ytc-quiet-news ytd-shelf-renderer:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]){display:none!important}' +
       'html.ytc-quiet-comments ytd-comments#comments{display:none!important}' +
       'html.ytc-quiet-chat ytd-live-chat-frame#chat{display:none!important}' +
       'html.ytc-quiet-promos ytd-mealbar-promo-renderer,' +
@@ -4072,12 +4077,64 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-sidebar-footer ytd-guide-renderer #footer{display:none!important}';
     document.documentElement.append(style);
 
+    const NEWS_TITLES = new Set([
+      'breaking news',
+      'top news',
+      'latest news',
+      'news',
+      'berita terkini',
+      'berita utama',
+      'berita terbaru',
+      'berita',
+    ]);
+    const NEWS_ATTR = 'data-ytc-quiet-news';
+    let newsRaf = 0;
+    let newsObserver = null;
+
+    function syncNews() {
+      newsRaf = 0;
+      if (!flag('quietNews')) {
+        for (const el of document.querySelectorAll(`[${NEWS_ATTR}]`)) el.removeAttribute(NEWS_ATTR);
+        return;
+      }
+      for (const shelf of document.querySelectorAll('ytd-rich-shelf-renderer, ytd-shelf-renderer')) {
+        const titleEl = shelf.querySelector('#rich-shelf-header #title, #title-container #title, #header #title');
+        const text = titleEl ? titleEl.textContent.replace(/\s+/g, ' ').trim().toLowerCase() : '';
+        const target = shelf.closest('ytd-rich-section-renderer') || shelf;
+        if (NEWS_TITLES.has(text)) target.setAttribute(NEWS_ATTR, '');
+        else if (target.hasAttribute(NEWS_ATTR)) target.removeAttribute(NEWS_ATTR);
+      }
+    }
+
+    const scheduleNews = () => {
+      if (!newsRaf) newsRaf = requestAnimationFrame(syncNews);
+    };
+
     function apply() {
       const root = document.documentElement;
       root.classList.toggle('ytc-quiet-end', flag('quietEndScreen'));
       root.classList.toggle('ytc-quiet-ambient', flag('quietAmbient'));
       root.classList.toggle('ytc-quiet-shorts', flag('quietShorts'));
       root.classList.toggle('ytc-quiet-top-live-games', flag('quietTopLiveGames'));
+      const newsOn = flag('quietNews');
+      root.classList.toggle('ytc-quiet-news', newsOn);
+      if (newsOn) {
+        if (!newsObserver && document.documentElement) {
+          newsObserver = new MutationObserver(scheduleNews);
+          newsObserver.observe(document.documentElement, { childList: true, subtree: true });
+        }
+        syncNews();
+      } else {
+        if (newsObserver) {
+          newsObserver.disconnect();
+          newsObserver = null;
+        }
+        if (newsRaf) {
+          cancelAnimationFrame(newsRaf);
+          newsRaf = 0;
+        }
+        for (const el of document.querySelectorAll(`[${NEWS_ATTR}]`)) el.removeAttribute(NEWS_ATTR);
+      }
       root.classList.toggle('ytc-quiet-comments', flag('quietComments'));
       root.classList.toggle('ytc-quiet-chat', flag('quietChat'));
       root.classList.toggle('ytc-quiet-promos', flag('quietPromos'));
@@ -4133,7 +4190,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       true
     );
 
-    document.addEventListener('yt-navigate-finish', () => { paused = new WeakMap(); });
+    document.addEventListener('yt-navigate-finish', () => {
+      paused = new WeakMap();
+      if (flag('quietNews')) scheduleNews();
+    });
     document.addEventListener('ytc-change', () => { paused = new WeakMap(); apply(); });
     apply();
   }
