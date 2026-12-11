@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.4
+// @version      8.5
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -643,22 +643,43 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
         },
         {
           id: 'watch',
-          title: 'Watch & Channel',
-          desc: 'Optional panels on watch and channel pages.',
+          title: 'Watch Page',
+          desc: 'Panels, action buttons, and description sections on watch pages.',
           rows: [
-            { key: 'quietComments', label: 'Hide comments', type: 'toggle', group: 'Watch page', def: false },
-            { key: 'quietChat', label: 'Hide live chat', type: 'toggle', group: 'Watch page', def: false },
-            { key: 'quietMerch', label: 'Hide merch shelf', type: 'toggle', group: 'Watch page', def: false },
-            { key: 'quietDonation', label: 'Hide donation shelves', type: 'toggle', group: 'Watch page', def: false },
-            { key: 'quietClarification', label: 'Hide info panels', type: 'toggle', group: 'Watch page', def: false },
-            { key: 'quietInfoPanels', label: 'Hide large info panels', type: 'toggle', group: 'Watch page', def: false },
-            { key: 'quietPlaylist', label: 'Hide playlist panel', type: 'toggle', group: 'Watch page', def: false },
+            { key: 'quietComments', label: 'Hide comments', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietChat', label: 'Hide live chat', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietMerch', label: 'Hide merch shelf', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietDonation', label: 'Hide donation shelves', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietClarification', label: 'Hide info panels', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietInfoPanels', label: 'Hide large info panels', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietPlaylist', label: 'Hide playlist panel', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietActionAsk', label: 'Hide Ask button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietActionDownload', label: 'Hide Download button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietActionShare', label: 'Hide Share button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietActionClip', label: 'Hide Clip button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietActionThanks', label: 'Hide Thanks button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietDescSummary', label: 'Hide AI summary', type: 'toggle', group: 'Description', def: false },
+            { key: 'quietDescAsk', label: 'Hide Ask section', type: 'toggle', group: 'Description', def: false },
+            { key: 'quietDescTranscript', label: 'Hide Transcript section', type: 'toggle', group: 'Description', def: false },
+            { key: 'quietDescChannelCard', label: 'Hide channel & links card', type: 'toggle', group: 'Description', def: false },
+            { key: 'quietDescVideoDetails', label: 'Hide Video details', type: 'toggle', group: 'Description', def: false },
+          ],
+          summary: () => {
+            const sub = featureById('quiet').subsections[2];
+            return `${sub.rows.filter((r) => get(r.key, r.def) === true).length} of ${sub.rows.length} on`;
+          },
+        },
+        {
+          id: 'channel',
+          title: 'Channel & Player',
+          desc: 'Optional elements on channel pages and the player.',
+          rows: [
             { key: 'quietChannelVideo', label: 'Hide channel featured video', type: 'toggle', group: 'Channel', def: false },
             { key: 'quietSuggested', label: 'Hide player suggestion bubble', type: 'toggle', group: 'Player', def: false },
             { key: 'quietMiniplayer', label: 'Hide miniplayer', type: 'toggle', group: 'Player', def: false },
           ],
           summary: () => {
-            const sub = featureById('quiet').subsections[2];
+            const sub = featureById('quiet').subsections[3];
             return `${sub.rows.filter((r) => get(r.key, r.def) === true).length} of ${sub.rows.length} on`;
           },
         },
@@ -675,7 +696,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietSidebarFooter', label: 'Hide sidebar footer', type: 'toggle', def: false },
           ],
           summary: () => {
-            const sub = featureById('quiet').subsections[3];
+            const sub = featureById('quiet').subsections[4];
             return `${sub.rows.filter((r) => get(r.key, r.def) === true).length} of ${sub.rows.length} on`;
           },
         },
@@ -4020,6 +4041,28 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-suggested .ytp-suggested-action{display:none!important}' +
       'html.ytc-quiet-info-panels ytd-info-panel-container-renderer{display:none!important}' +
       'html.ytc-quiet-miniplayer ytd-miniplayer{display:none!important}' +
+      'html.ytc-quiet-action-ask ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Ask" i],button[aria-label="Tanya" i]),' +
+      'html.ytc-quiet-action-ask ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Ask" i],button[aria-label="Tanya" i]){display:none!important}' +
+      'html.ytc-quiet-action-download ytd-watch-metadata #actions ytd-download-button-renderer,' +
+      'html.ytc-quiet-action-download ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Download" i],button[aria-label="Unduh" i]){display:none!important}' +
+      'html.ytc-quiet-action-share ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Share" i],button[aria-label="Bagikan" i]),' +
+      'html.ytc-quiet-action-share ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Share" i],button[aria-label="Bagikan" i]){display:none!important}' +
+      'html.ytc-quiet-action-clip ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Clip" i],button[aria-label="Klip" i]),' +
+      'html.ytc-quiet-action-clip ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Clip" i],button[aria-label="Klip" i]){display:none!important}' +
+      'html.ytc-quiet-action-thanks ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Thanks" i],button[aria-label="Terima kasih" i]),' +
+      'html.ytc-quiet-action-thanks ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Thanks" i],button[aria-label="Terima kasih" i]){display:none!important}' +
+      'html.ytc-quiet-desc-summary ytd-expandable-metadata-renderer[has-video-summary],' +
+      'html.ytc-quiet-desc-summary ytd-expandable-metadata-renderer:has(video-summary-content-view-model),' +
+      'html.ytc-quiet-desc-summary ytd-structured-description-content-renderer #video-summary,' +
+      'html.ytc-quiet-desc-summary #description ytd-expandable-metadata-renderer:has([id*="summary" i]){display:none!important}' +
+      'html.ytc-quiet-desc-ask ytd-video-description-youchat-section-renderer,' +
+      'html.ytc-quiet-desc-ask yt-video-description-youchat-section-view-model,' +
+      'html.ytc-quiet-desc-ask ytd-structured-description-content-renderer ytd-item-section-renderer[section-identifier*="ask" i],' +
+      'html.ytc-quiet-desc-ask ytd-structured-description-content-renderer ytd-item-section-renderer[section-identifier*="youchat" i],' +
+      'html.ytc-quiet-desc-ask ytd-structured-description-content-renderer ytd-item-section-renderer:has(button[aria-label*="Ask" i],button[aria-label*="Tanya" i]){display:none!important}' +
+      'html.ytc-quiet-desc-transcript ytd-video-description-transcript-section-renderer{display:none!important}' +
+      'html.ytc-quiet-desc-channel-card ytd-video-description-infocards-section-renderer{display:none!important}' +
+      'html.ytc-quiet-desc-video-details ytd-structured-description-content-renderer ytd-item-section-renderer[section-identifier="video-details-section"]{display:none!important}' +
       'html.ytc-quiet-sidebar-you ytd-guide-collapsible-section-entry-renderer:has(a[href="/feed/you"],a[href="/feed/history"]),' +
       'html.ytc-quiet-sidebar-you ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href="/feed/history"],a[href="/feed/playlists"]){display:none!important}' +
       'html.ytc-quiet-sidebar-subs ytd-guide-collapsible-section-entry-renderer:has(a[href="/feed/subscriptions"]),' +
@@ -4050,6 +4093,16 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-suggested', flag('quietSuggested'));
       root.classList.toggle('ytc-quiet-info-panels', flag('quietInfoPanels'));
       root.classList.toggle('ytc-quiet-miniplayer', flag('quietMiniplayer'));
+      root.classList.toggle('ytc-quiet-action-ask', flag('quietActionAsk'));
+      root.classList.toggle('ytc-quiet-action-download', flag('quietActionDownload'));
+      root.classList.toggle('ytc-quiet-action-share', flag('quietActionShare'));
+      root.classList.toggle('ytc-quiet-action-clip', flag('quietActionClip'));
+      root.classList.toggle('ytc-quiet-action-thanks', flag('quietActionThanks'));
+      root.classList.toggle('ytc-quiet-desc-summary', flag('quietDescSummary'));
+      root.classList.toggle('ytc-quiet-desc-ask', flag('quietDescAsk'));
+      root.classList.toggle('ytc-quiet-desc-transcript', flag('quietDescTranscript'));
+      root.classList.toggle('ytc-quiet-desc-channel-card', flag('quietDescChannelCard'));
+      root.classList.toggle('ytc-quiet-desc-video-details', flag('quietDescVideoDetails'));
       root.classList.toggle('ytc-quiet-sidebar-you', flag('quietSidebarYou'));
       root.classList.toggle('ytc-quiet-sidebar-subs', flag('quietSidebarSubscriptions'));
       root.classList.toggle('ytc-quiet-sidebar-explore', flag('quietSidebarExplore'));

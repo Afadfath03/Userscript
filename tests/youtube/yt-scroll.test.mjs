@@ -54,24 +54,24 @@ await page.evaluate(() => window.__menu[0].cb());
 await page.waitForTimeout(80);
 await page.getByRole('button', { name: /Quiet Page/ }).click();
 await page.waitForTimeout(80);
-await page.getByRole('button', { name: /Watch & Channel/ }).click();
+await page.getByRole('button', { name: /Watch Page/ }).click();
 await page.waitForTimeout(100);
 
 const scrollable = await page.evaluate(() => {
   const panel = document.getElementById('ytc-panel');
   return panel.scrollHeight > panel.clientHeight;
 });
-check('quiet watch & channel panel is tall enough to scroll', scrollable);
+check('quiet watch page panel is tall enough to scroll', scrollable);
 
-await scrollPanel(400);
+await scrollPanel(600);
 await page.waitForTimeout(50);
 const before = await scrollTop();
 check('panel is scrolled down', before > 20);
-const afterLabel = await clickRow('Hide miniplayer');
+const afterLabel = await clickRow('Hide Video details');
 await page.waitForTimeout(100);
 check('toggle switched the row on', afterLabel === 'true');
 check('panel did not jump to the top', (await scrollTop()) === before);
-check('store holds the new value', (await page.evaluate(() => window.__store['ytc.quietMiniplayer'])) === true);
+check('store holds the new value', (await page.evaluate(() => window.__store['ytc.quietDescVideoDetails'])) === true);
 
 await page.getByRole('button', { name: 'Back', exact: true }).click();
 await page.waitForTimeout(60);
@@ -82,7 +82,7 @@ const resetLabel = await clickRow('Reset all settings');
 await page.waitForTimeout(80);
 check('reset asks for a second click', resetLabel.includes('Click again'));
 check('reset does not scroll away', (await scrollTop()) === hubBefore);
-check('reset kept the stored settings', (await page.evaluate(() => window.__store['ytc.quietMiniplayer'])) === true);
+check('reset kept the stored settings', (await page.evaluate(() => window.__store['ytc.quietDescVideoDetails'])) === true);
 
 const confirmed = await clickRow('Click again to reset all settings');
 await page.waitForTimeout(80);

@@ -55,6 +55,31 @@ const FIXTURE = `<!doctype html><html><body>
   <div class="ytp-suggested-action" id="suggested">bubble</div>
   <ytd-info-panel-container-renderer id="bigpanel">panel</ytd-info-panel-container-renderer>
   <ytd-miniplayer id="miniplayer">mini</ytd-miniplayer>
+  <ytd-watch-metadata id="watch-meta">
+    <div id="actions">
+      <div id="top-level-buttons-computed">
+        <segmented-like-dislike-button-view-model id="action-like"><button aria-label="like this video">Like</button></segmented-like-dislike-button-view-model>
+        <yt-button-view-model id="action-share"><button aria-label="Share">Share</button></yt-button-view-model>
+      </div>
+      <div id="flexible-item-buttons">
+        <yt-button-view-model id="action-ask"><button aria-label="Ask">Ask</button></yt-button-view-model>
+        <ytd-download-button-renderer id="action-download"><button aria-label="Download">Download</button></ytd-download-button-renderer>
+        <yt-button-view-model id="action-clip"><button aria-label="Clip">Clip</button></yt-button-view-model>
+        <yt-button-view-model id="action-thanks"><button aria-label="Thanks">Thanks</button></yt-button-view-model>
+      </div>
+    </div>
+    <div id="description">
+      <ytd-expandable-metadata-renderer id="desc-summary" has-video-summary><video-summary-content-view-model>Summary</video-summary-content-view-model></ytd-expandable-metadata-renderer>
+      <ytd-structured-description-content-renderer id="structured-description">
+        <div id="items">
+          <ytd-item-section-renderer id="desc-ask" section-identifier="youchat-section"><button aria-label="Ask questions">Ask questions</button></ytd-item-section-renderer>
+          <ytd-video-description-transcript-section-renderer id="desc-transcript">Transcript</ytd-video-description-transcript-section-renderer>
+          <ytd-video-description-infocards-section-renderer id="desc-channel-card">Channel card</ytd-video-description-infocards-section-renderer>
+          <ytd-item-section-renderer id="desc-video-details" section-identifier="video-details-section">Video details</ytd-item-section-renderer>
+        </div>
+      </ytd-structured-description-content-renderer>
+    </div>
+  </ytd-watch-metadata>
 </body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -109,8 +134,8 @@ await page.waitForTimeout(80);
 await page.getByRole('button', { name: /Quiet Page/ }).click();
 await page.waitForTimeout(80);
 const subs = await page.locator('#ytc-panel .ytc-group button span:first-child').allTextContents();
-check('panel lists 4 sub-sections (Playback, Feed & Cards, Watch & Channel, Sidebar)',
-  JSON.stringify(subs) === JSON.stringify(['Playback', 'Feed & Cards', 'Watch & Channel', 'Sidebar']));
+check('panel lists 5 sub-sections (Playback, Feed & Cards, Watch Page, Channel & Player, Sidebar)',
+  JSON.stringify(subs) === JSON.stringify(['Playback', 'Feed & Cards', 'Watch Page', 'Channel & Player', 'Sidebar']));
 await page.getByRole('button', { name: /Playback/ }).click();
 await page.waitForTimeout(60);
 check('Playback sub-section has 3 toggles on plus Dismiss paused prompt',
@@ -128,7 +153,9 @@ check('ambient hidden by default', (await display('#cinematics')) === 'none');
 const sections = ['#shelf', '#section', '#games-section', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#guide',
   '#sec-primary', '#sec-you', '#sec-you-collapsible', '#sec-subs', '#sec-more', '#sec-explore', '#footer',
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
-  '#suggested', '#bigpanel', '#miniplayer'];
+  '#suggested', '#bigpanel', '#miniplayer',
+  '#action-like', '#action-ask', '#action-download', '#action-share', '#action-clip', '#action-thanks',
+  '#desc-summary', '#desc-ask', '#desc-transcript', '#desc-channel-card', '#desc-video-details'];
 const visible = [];
 for (const sel of sections) visible.push([sel, await display(sel)]);
 check('every section is visible by default', visible.every(([, d]) => d !== 'none'));
@@ -155,6 +182,41 @@ check('Explore sidebar Gaming link stays visible', (await display('#sec-explore'
 await set('ytc.quietTopLiveGames', false);
 await page.waitForTimeout(80);
 check('Top live games restores when switched off', (await display('#games-section')) !== 'none');
+
+// Watch page action bar and description sections toggle independently (including both Ask toggles)
+await set('ytc.quietActionAsk', true);
+await page.waitForTimeout(80);
+check('Ask action button hides when switched on', (await display('#action-ask')) === 'none');
+check('Ask description section stays visible when only Ask action button is on', (await display('#desc-ask')) !== 'none');
+check('Like button stays visible', (await display('#action-like')) !== 'none');
+
+await set('ytc.quietDescAsk', true);
+await set('ytc.quietActionDownload', true);
+await set('ytc.quietActionShare', true);
+await set('ytc.quietActionClip', true);
+await set('ytc.quietActionThanks', true);
+await set('ytc.quietDescSummary', true);
+await set('ytc.quietDescTranscript', true);
+await set('ytc.quietDescChannelCard', true);
+await set('ytc.quietDescVideoDetails', true);
+await page.waitForTimeout(80);
+check('all watch action bar toggles hide their buttons',
+  (await display('#action-download')) === 'none' &&
+  (await display('#action-share')) === 'none' &&
+  (await display('#action-clip')) === 'none' &&
+  (await display('#action-thanks')) === 'none' &&
+  (await display('#action-like')) !== 'none');
+check('all watch description toggles hide their sections',
+  (await display('#desc-summary')) === 'none' &&
+  (await display('#desc-ask')) === 'none' &&
+  (await display('#desc-transcript')) === 'none' &&
+  (await display('#desc-channel-card')) === 'none' &&
+  (await display('#desc-video-details')) === 'none');
+
+await set('ytc.quietActionAsk', false);
+await page.waitForTimeout(80);
+check('Ask action button restores while Ask description section stays hidden',
+  (await display('#action-ask')) !== 'none' && (await display('#desc-ask')) === 'none');
 
 // Sidebar sections toggle independently without affecting Primary or You
 await set('ytc.quietSidebarMore', true);
