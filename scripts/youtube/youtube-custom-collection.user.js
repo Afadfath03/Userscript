@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.15
+// @version      8.16
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -5438,13 +5438,13 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
           'html.ytc-watch-expand-actions ytd-watch-metadata #actions ytd-menu-renderer > yt-icon-button#button{display:none!important}',
         'html.ytc-more-proxy ytd-popup-container tp-yt-iron-dropdown{opacity:0!important;pointer-events:none!important}',
         '#ytc-watch-more-btns{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:8px}',
-        '#ytc-watch-more-btns .ytc-watch-more-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 16px 0 12px;border:0;border-radius:18px;background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:var(--yt-spec-text-primary,#0f0f0f);font:500 14px/36px Roboto,Arial,sans-serif;cursor:pointer;white-space:nowrap;box-sizing:border-box}',
-        'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn{background:var(--yt-spec-badge-chip-background,rgba(255,255,255,.1));color:var(--yt-spec-text-primary,#f1f1f1)}',
-        '#ytc-watch-more-btns .ytc-watch-more-btn:hover{background:var(--yt-spec-button-chip-background-hover,rgba(0,0,0,.1))}',
-        'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn:hover{background:var(--yt-spec-button-chip-background-hover,rgba(255,255,255,.2))}',
+        '#ytc-watch-more-btns .ytc-watch-more-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 16px 0 12px;border:0!important;box-shadow:none!important;border-radius:18px;background:rgba(0,0,0,.05);color:#0f0f0f;font:500 14px/36px Roboto,Arial,sans-serif;cursor:pointer;white-space:nowrap;box-sizing:border-box}',
+        'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn{background:rgba(255,255,255,.1);color:#f1f1f1}',
+        '#ytc-watch-more-btns .ytc-watch-more-btn:hover{background:rgba(0,0,0,.1)}',
+        'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn:hover{background:rgba(255,255,255,.2)}',
         '#ytc-watch-more-btns .ytc-watch-more-btn:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:2px}',
         'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn:focus-visible{outline-color:var(--yt-spec-call-to-action,#3ea6ff)}',
-        '#ytc-watch-more-btns .ytc-watch-more-btn svg{width:20px;height:20px;flex:0 0 auto;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}',
+        '#ytc-watch-more-btns .ytc-watch-more-btn svg{width:20px;height:20px;flex:0 0 auto;display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}',
         'html.ytc-watch-expand-icon #ytc-watch-more-btns .ytc-watch-more-btn{width:36px;padding:0}',
         'html.ytc-watch-expand-icon #ytc-watch-more-btns .ytc-watch-more-label{display:none}',
       ].join('\n');
@@ -5538,9 +5538,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       const out = [];
       const seen = new Set();
       const inline = visibleInlineLabels(menu);
+      const PROMO_RE = /^(watch ad-?free|tonton bebas iklan|try premium|coba premium|youtube premium)$/i;
       const push = (label, icon) => {
         const key = norm(label);
-        if (!key || seen.has(key) || inline.has(key)) return;
+        if (!key || seen.has(key) || inline.has(key) || PROMO_RE.test(key)) return;
         seen.add(key);
         out.push({ label: label.trim(), kind: watchActionKind(label, icon) });
       };

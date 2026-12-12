@@ -22,7 +22,7 @@ const FIXTURE = `<!doctype html><html dark><head><title>Test Video - YouTube</ti
   </ytd-masthead>
   <ytd-watch-metadata>
     <div id="actions">
-      <ytd-menu-renderer id="watch-menu" data-ytc-more-items='[{"label":"Save","icon":"BOOKMARK"},{"label":"Thanks","icon":"THANKS"},{"label":"Report","icon":"FLAG"}]'>
+      <ytd-menu-renderer id="watch-menu" data-ytc-more-items='[{"label":"Watch ad-free","icon":"YOUTUBE_PREMIUM"},{"label":"Save","icon":"BOOKMARK"},{"label":"Thanks","icon":"THANKS"},{"label":"Report","icon":"FLAG"}]'>
         <div id="top-level-buttons-computed">
           <yt-button-view-model><button type="button" aria-label="Like">Like</button></yt-button-view-model>
           <yt-button-view-model><button type="button" aria-label="Share">Share</button></yt-button-view-model>
@@ -151,8 +151,9 @@ try {
       })),
     };
   });
-  check('expand More (Icon + text): hides ... button, shows Save & Report with labels, keeps Thanks hidden',
+  check('expand More (Icon + text): hides ... button, skips Watch ad-free promo, shows Save & Report with labels, keeps Thanks hidden',
     expanded.moreHidden &&
+    !expanded.btns.some((b) => /ad-?free/i.test(b.label || '')) &&
     expanded.btns.find((b) => b.label === 'Save')?.hidden === false &&
     expanded.btns.find((b) => b.label === 'Save')?.labelHidden === false &&
     expanded.btns.find((b) => b.label === 'Thanks')?.hidden === true &&
