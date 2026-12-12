@@ -170,6 +170,14 @@ const groups = [
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', /Video Filter/);
     await snap('08-yt-collection-video-filter-dark.png');
+
+    await clickIn('#ytc-panel', /^Presets/);
+    await snap('08d-yt-collection-vf-presets-dark.png');
+
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Backup/);
+    await clickIn('#ytc-panel', /^Export/);
+    await snap('08e-yt-collection-vf-export-dark.png');
   },
   async ({ loadPreview, clickIn, snap }) => {
     await loadPreview('light');
