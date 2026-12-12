@@ -20,6 +20,7 @@ const FIXTURE = `<!doctype html><html><body>
   <ytd-live-chat-frame id="chat">chat</ytd-live-chat-frame>
   <ytd-mealbar-promo-renderer id="promo">promo</ytd-mealbar-promo-renderer>
   <div id="merch-shelf">merch</div>
+  <div id="ticket-shelf"><ytd-ticket-shelf-renderer id="tickets">Event Tickets</ytd-ticket-shelf-renderer></div>
   <ytd-guide-renderer id="sidebar">
     <ytd-guide-section-renderer id="sec-primary">
       <ytd-guide-entry-renderer id="guide-home"><a href="/">Home</a></ytd-guide-entry-renderer>
@@ -79,6 +80,10 @@ const FIXTURE = `<!doctype html><html><body>
           <ytd-video-description-transcript-section-renderer id="desc-transcript">Transcript</ytd-video-description-transcript-section-renderer>
           <ytd-video-description-infocards-section-renderer id="desc-channel-card">Channel card</ytd-video-description-infocards-section-renderer>
           <ytd-item-section-renderer id="desc-video-details" section-identifier="video-details-section">Video details</ytd-item-section-renderer>
+          <yt-video-attributes-section-view-model id="desc-people"><div class="videoAttributesSectionViewModelHost"><h3 class="videoAttributesSectionViewModelTitle">People mentioned</h3><span class="videoAttributesSectionViewModelSubtitle">2 people</span></div></yt-video-attributes-section-view-model>
+          <yt-video-attributes-section-view-model id="desc-places"><div class="videoAttributesSectionViewModelHost"><h3 class="videoAttributesSectionViewModelTitle">Places mentioned</h3></div></yt-video-attributes-section-view-model>
+          <ytd-horizontal-card-list-renderer id="desc-music" has-video-attribute-view-models>Music 1 song</ytd-horizontal-card-list-renderer>
+          <ytd-horizontal-card-list-renderer id="desc-cards">Another card list</ytd-horizontal-card-list-renderer>
         </div>
       </ytd-structured-description-content-renderer>
     </div>
@@ -177,17 +182,53 @@ check('main player is untouched', (await page.evaluate(() => window.wasPaused('m
 check('end screen hidden by default', (await display('#card')) === 'none');
 check('ambient hidden by default', (await display('#cinematics')) === 'none');
 
-const sections = ['#shelf', '#section', '#games-section', '#news-section', '#news-link-section', '#video-titled-news', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#guide',
+const sections = ['#shelf', '#section', '#games-section', '#news-section', '#news-link-section', '#video-titled-news', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#ticket-shelf', '#guide',
   '#sec-primary', '#sec-you', '#sec-you-collapsible', '#sec-subs', '#sec-more', '#sec-explore', '#footer',
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
   '#suggested', '#bigpanel', '#miniplayer',
   '#action-like', '#action-ask', '#action-download', '#action-share', '#action-clip', '#action-thanks',
-  '#desc-summary', '#desc-ask', '#desc-transcript', '#desc-channel-card', '#desc-video-details',
+  '#desc-summary', '#desc-ask', '#desc-transcript', '#desc-channel-card', '#desc-video-details', '#desc-places', '#desc-music', '#desc-cards',
   '#shorts-nav-container', '#shorts-like', '#shorts-dislike',
   '#shorts-comment', '#shorts-save', '#shorts-share', '#shorts-remix', '#shorts-sound'];
 const visible = [];
 for (const sel of sections) visible.push([sel, await display(sel)]);
 check('every section is visible by default', visible.every(([, d]) => d !== 'none'));
+
+// Hide People Mentioned (on by default) also covers the People mentioned section of the description
+check('People mentioned description section is hidden by default', (await display('#desc-people')) === 'none');
+await page.evaluate(() => {
+  const el = document.createElement('yt-video-attributes-section-view-model');
+  el.id = 'desc-people-id';
+  const title = document.createElement('h3');
+  title.className = 'videoAttributesSectionViewModelTitle';
+  title.textContent = 'Orang-orang menyebut';
+  el.append(title);
+  document.querySelector('#structured-description #items').append(el);
+});
+await page.waitForTimeout(120);
+check('a People mentioned section added later is hidden too, in Indonesian as well', (await display('#desc-people-id')) === 'none');
+check('another attributes section with a different title stays visible', (await display('#desc-places')) !== 'none');
+await set('ytc.quietPeopleMentioned', false);
+await page.waitForTimeout(80);
+check('People mentioned comes back when Hide People Mentioned is off',
+  (await display('#desc-people')) !== 'none' && (await display('#desc-people-id')) !== 'none');
+await set('ytc.quietPeopleMentioned', true);
+await page.waitForTimeout(80);
+check('and hides again when it is back on', (await display('#desc-people')) === 'none');
+
+// Music section and event tickets: two switches, off by default
+await set('ytc.quietDescMusic', true);
+await page.waitForTimeout(80);
+check('Music section hides when switched on, other card lists stay',
+  (await display('#desc-music')) === 'none' && (await display('#desc-cards')) !== 'none' && (await display('#ticket-shelf')) !== 'none');
+await set('ytc.quietTickets', true);
+await page.waitForTimeout(80);
+check('event tickets hide when switched on', (await display('#ticket-shelf')) === 'none' && (await display('#merch-shelf')) !== 'none');
+await set('ytc.quietDescMusic', false);
+await set('ytc.quietTickets', false);
+await page.waitForTimeout(80);
+check('Music section and event tickets come back when switched off',
+  (await display('#desc-music')) !== 'none' && (await display('#ticket-shelf')) !== 'none');
 
 // Turning a section on hides only that section
 await set('ytc.quietComments', true);

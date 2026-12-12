@@ -93,7 +93,7 @@ await page.getByRole('button', { name: /Watch Page/ }).click();
 await page.waitForTimeout(60);
 const switches = await page.locator('#ytc-panel .ytc-switch').count();
 const toggles = await page.locator('#ytc-panel button[aria-pressed]').count();
-check('every toggle renders a switch', switches === toggles && toggles === 17);
+check('every toggle renders a switch', switches === toggles && toggles === 19);
 check('switches are hidden from the accessibility tree', (await page.locator('#ytc-panel .ytc-switch[aria-hidden="true"]').count()) === switches);
 
 await browser.close();
