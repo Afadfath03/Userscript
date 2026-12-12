@@ -1064,6 +1064,68 @@ ytd-engagement-panel-section-list-renderer{display:flex;flex-direction:column;he
   nServer.close();
 }
 
+// 12. Delayed Shorts engagement panel mount (after script init) still auto-opens Video + Description and Video + Comments
+{
+  const LATE_HTML = `<!doctype html>
+<html dark><body>
+<ytd-shorts>
+  <ytd-reel-video-renderer id="reel-late" is-active>
+    <div id="player-container"><div id="shorts-player" class="html5-video-player"><video></video></div></div>
+    <yt-shorts-video-title-view-model id="late-title">Late Short</yt-shorts-video-title-view-model>
+    <reel-action-bar-view-model>
+      <button-view-model><button id="late-comm-btn" aria-label="View 5 comments">5</button></button-view-model>
+    </reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+  <div id="anchored-panel"></div>
+</ytd-shorts>
+</body></html>`;
+  const lServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(LATE_HTML);
+  });
+  await new Promise((r) => lServer.listen(0, r));
+  for (const [layout, targetId] of [
+    ['description', 'engagement-panel-structured-description'],
+    ['comments', 'engagement-panel-comments-section'],
+  ]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => check(`late mount (${layout}) no page error (${e.message})`, false));
+    await page.addInitScript((ly) => {
+      window.__store = { 'ytc.shortsOn': true, 'ytc.shortsLayout': ly, 'ytc.shortsDescBtn': true };
+      window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+      window.GM_setValue = (k, v) => { window.__store[k] = v; };
+      window.GM_deleteValue = (k) => { delete window.__store[k]; };
+      window.GM_listValues = () => Object.keys(window.__store);
+      window.GM_registerMenuCommand = () => 1;
+      window.GM_unregisterMenuCommand = () => {};
+      window.GM_info = { script: { version: '8.9' } };
+      window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+    }, layout);
+    await page.goto(`http://127.0.0.1:${lServer.address().port}/shorts/lateShort123`, { waitUntil: 'domcontentloaded' });
+    await page.addScriptTag({ content: COLLECTION });
+    await page.waitForTimeout(250);
+    // Mount the engagement panel well after initial script startup (like slow YouTube hydration)
+    await page.evaluate((tid) => {
+      const panel = document.createElement('ytd-engagement-panel-section-list-renderer');
+      panel.id = 'late-panel';
+      panel.setAttribute('target-id', tid);
+      panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+      document.getElementById('anchored-panel').append(panel);
+    }, targetId);
+    await page.waitForTimeout(200);
+    const st = await page.evaluate(() => ({
+      vis: document.getElementById('late-panel')?.getAttribute('visibility'),
+      pressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+    }));
+    check(`late-mounted ${layout} panel still auto-opens when shortsLayout=${layout}`,
+      st.vis === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' &&
+      (layout !== 'description' || st.pressed === 'true'));
+    await ctx.close();
+  }
+  lServer.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');
