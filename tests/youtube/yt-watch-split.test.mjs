@@ -123,7 +123,7 @@ const ON = { 'ytc.watchSplitOn': true };
   const note = panel.locator('#ytc-split-note');
   check('Watch Page: the Columns rows follow Auto expand description',
     (await panel.locator('button[aria-pressed], .ytc-ctl').evaluateAll((els) => els.map((el) => (el.querySelector('.ytc-ctl-text > span') || el.querySelector('span')).textContent))).join('|') ===
-      'Auto expand description|Custom column widths|Video side width|Player fills the video side');
+      'Auto expand description|Custom column widths|Video side width|Player fills the video side|Expand More (...) menu|Expanded button style');
   check('Watch Page: off greys out the stepper and the player switch in place',
     (await toggle.getAttribute('aria-pressed')) === 'false' &&
     (await stepper.evaluate((el) => el.closest('.ytc-ctl').classList.contains('is-disabled') && el.closest('.ytc-ctl').hasAttribute('inert'))) &&
