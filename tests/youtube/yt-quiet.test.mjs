@@ -157,8 +157,8 @@ await page.waitForTimeout(80);
 await page.getByRole('button', { name: /Quiet Page/ }).click();
 await page.waitForTimeout(80);
 const subs = await page.locator('#ytc-panel .ytc-group button span:first-child').allTextContents();
-check('panel lists 6 sub-sections (Playback, Feed & Cards, Watch Page, Shorts, Channel & Player, Sidebar)',
-  JSON.stringify(subs) === JSON.stringify(['Playback', 'Feed & Cards', 'Watch Page', 'Shorts', 'Channel & Player', 'Sidebar']));
+check('panel lists 7 sub-sections (Playback, Feed & Cards, Watch Page, Shorts, Channel & Player, Sidebar, Header)',
+  JSON.stringify(subs) === JSON.stringify(['Playback', 'Feed & Cards', 'Watch Page', 'Shorts', 'Channel & Player', 'Sidebar', 'Header']));
 await page.getByRole('button', { name: /^Shorts/ }).click();
 await page.waitForTimeout(60);
 const infoDisabledOff = await page.evaluate(() => {

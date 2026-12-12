@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.14
+// @version      8.15
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -684,6 +684,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   // Share of the watch page row for the video side; the sidebar gets the rest. Auto leaves YouTube's own
   // widths, which are close to 71:29, so it sits between 70:30 and 75:25 and a step from it is a small one
   const WATCH_SPLITS = [[50, '50:50'], [55, '55:45'], [60, '60:40'], [65, '65:35'], [70, '70:30'], ['auto', 'Auto'], [75, '75:25'], [80, '80:20']];
+  const WATCH_ACTION_STYLES = [['label', 'Icon + text'], ['icon', 'Icon only']];
   // YouTube's own narrowest sidebar: 320px plus its 16px padding
   const WATCH_SIDE_MIN = 336;
   const SHORTS_LAYOUTS = [['off', 'Leave as-is'], ['video', 'Video only'], ['description', 'Video + Description'], ['comments', 'Video + Comments']];
@@ -770,18 +771,23 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
         {
           id: 'watch',
           title: 'Watch Page',
-          desc: 'Changes made when a video opens, and how wide the two columns are.',
+          desc: 'Description, column widths, and action bar buttons on watch pages.',
           rows: [
             { key: 'expandDesc', label: 'Auto expand description', type: 'toggle', def: true },
             { key: 'watchSplitOn', label: 'Custom column widths', sub: 'Set how wide the video side and the sidebar are.', type: 'toggle', group: 'Columns', def: false },
             { key: 'watchSplit', label: 'Video side width', type: 'choice', ui: 'stepper', group: 'Columns', def: 'auto', options: WATCH_SPLITS, disabled: () => get('watchSplitOn', false) !== true },
             { key: 'watchSplitFill', label: 'Player fills the video side', sub: 'Can make the player taller than the window.', type: 'toggle', group: 'Columns', def: false, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
+            { key: 'watchExpandActions', label: 'Expand More (...) menu', sub: 'Move More menu items into the action bar.', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'watchExpandActionsStyle', label: 'Expanded button style', type: 'choice', group: 'Action bar', def: 'label', options: WATCH_ACTION_STYLES, disabled: () => get('watchExpandActions', false) !== true },
           ],
           summary: () => {
-            const expand = get('expandDesc', true) === true;
-            if (get('watchSplitOn', false) !== true) return expand ? 'Expand on' : 'Off';
-            const split = WATCH_SPLITS.find(([v]) => v === read(rowOf('watchSplit')))[1];
-            return expand ? `Expand on, ${split}` : split;
+            const parts = [];
+            if (get('expandDesc', true) === true) parts.push('Expand on');
+            if (get('watchSplitOn', false) === true) {
+              parts.push(WATCH_SPLITS.find(([v]) => v === read(rowOf('watchSplit')))[1]);
+            }
+            if (get('watchExpandActions', false) === true) parts.push('Expand actions');
+            return parts.length ? parts.join(', ') : 'Off';
           },
         },
         {
@@ -1013,6 +1019,9 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietActionShare', label: 'Hide Share button', type: 'toggle', group: 'Action bar', def: false },
             { key: 'quietActionClip', label: 'Hide Clip button', type: 'toggle', group: 'Action bar', def: false },
             { key: 'quietActionThanks', label: 'Hide Thanks button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietActionSave', label: 'Hide Save button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietActionReport', label: 'Hide Report button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietActionMore', label: 'Hide More (...) button', type: 'toggle', group: 'Action bar', def: false, disabled: () => moduleOn('playback') && get('watchExpandActions', false) === true },
             { key: 'quietDescSummary', label: 'Hide AI summary', type: 'toggle', group: 'Description', def: false },
             { key: 'quietDescAsk', label: 'Hide Ask section', type: 'toggle', group: 'Description', def: false },
             { key: 'quietDescTranscript', label: 'Hide Transcript section', type: 'toggle', group: 'Description', def: false },
@@ -1022,7 +1031,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           ],
           summary: () => {
             const sub = featureById('quiet').subsections[2];
-            return `${sub.rows.filter((r) => get(r.key, r.def) === true).length} of ${sub.rows.length} on`;
+            const active = sub.rows.filter((r) => !(r.disabled && r.disabled()) && get(r.key, r.def) === true).length;
+            return `${active} of ${sub.rows.length} on`;
           },
         },
         {
@@ -1082,6 +1092,24 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           summary: () => {
             const sub = featureById('quiet').subsections[5];
             return `${sub.rows.filter((r) => get(r.key, r.def) === true).length} of ${sub.rows.length} on`;
+          },
+        },
+        {
+          id: 'header',
+          title: 'Header',
+          desc: 'Elements in the top bar (logo badge, search controls, and right buttons).',
+          rows: [
+            { key: 'quietHeaderCountry', label: 'Hide country code', sub: 'Hides the country text next to the YouTube logo.', type: 'toggle', def: false },
+            { key: 'quietHeaderSearchBtn', label: 'Hide search button', sub: 'Keeps only the search input field.', type: 'toggle', def: false },
+            { key: 'quietHeaderVoice', label: 'Hide voice search (mic)', type: 'toggle', def: false },
+            { key: 'quietHeaderCreate', label: 'Hide Create button', type: 'toggle', def: false },
+            { key: 'quietHeaderNotifications', label: 'Hide notifications', type: 'toggle', def: false },
+            { key: 'quietHeaderNotifBadge', label: 'Hide notification badge', sub: 'Hides the red unread count on the bell icon.', type: 'toggle', def: false, disabled: () => get('quietHeaderNotifications', false) === true },
+          ],
+          summary: () => {
+            const sub = featureById('quiet').subsections[6];
+            const active = sub.rows.filter((r) => !(r.disabled && r.disabled()) && get(r.key, r.def) === true).length;
+            return `${active} of ${sub.rows.length} on`;
           },
         },
       ],
@@ -5375,6 +5403,350 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     scheduleShotSync();
   }
 
+  // ---------- watch action bar expand & popup menu filter ----------
+
+  {
+    const STYLE_ID = 'ytc-watch-actions-style';
+    const BOX_ID = 'ytc-watch-more-btns';
+    const NS = 'http://www.w3.org/2000/svg';
+    const expandEnabled = () => isTop && moduleOn('playback') && get('watchExpandActions', false) === true && location.pathname === '/watch';
+    const expandStyle = () => (get('watchExpandActionsStyle', 'label') === 'icon' ? 'icon' : 'label');
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+    function watchActionKind(label, iconType = '') {
+      const t = norm(label);
+      const ic = String(iconType || '').toUpperCase();
+      if (/^(ask|tanya)$/.test(t) || ic.includes('SPARK')) return 'ask';
+      if (/^(download|unduh)$/.test(t) || ic.includes('DOWNLOAD')) return 'download';
+      if (/^(share|bagikan)$/.test(t) || ic === 'SHARE') return 'share';
+      if (/^(clip|klip)$/.test(t) || ic.includes('CUT') || ic.includes('CLIP')) return 'clip';
+      if (/^(thanks|terima kasih)$/.test(t) || ic.includes('MONEY_HEART') || ic.includes('THANKS')) return 'thanks';
+      if (/^(save|save to playlist|simpan)$/.test(t) || ic.includes('PLAYLIST_ADD') || ic.includes('BOOKMARK')) return 'save';
+      if (/^(report|laporkan)$/.test(t) || ic.includes('FLAG')) return 'report';
+      if (/^(show transcript|transcript|tampilkan transkrip|transkrip)$/.test(t) || ic.includes('TRANSCRIPT')) return 'transcript';
+      return '';
+    }
+
+    function ensureWatchActionsStyle() {
+      if (document.getElementById(STYLE_ID)) return;
+      const st = document.createElement('style');
+      st.id = STYLE_ID;
+      st.textContent = [
+        'html.ytc-watch-expand-actions ytd-watch-metadata #actions ytd-menu-renderer{flex-wrap:wrap;row-gap:8px}',
+        'html.ytc-watch-expand-actions ytd-watch-metadata #actions ytd-menu-renderer > yt-button-shape,' +
+          'html.ytc-watch-expand-actions ytd-watch-metadata #actions ytd-menu-renderer > #button-shape,' +
+          'html.ytc-watch-expand-actions ytd-watch-metadata #actions ytd-menu-renderer > yt-icon-button#button{display:none!important}',
+        'html.ytc-more-proxy ytd-popup-container tp-yt-iron-dropdown{opacity:0!important;pointer-events:none!important}',
+        '#ytc-watch-more-btns{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:8px}',
+        '#ytc-watch-more-btns .ytc-watch-more-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 16px 0 12px;border:0;border-radius:18px;background:var(--yt-spec-badge-chip-background,rgba(0,0,0,.05));color:var(--yt-spec-text-primary,#0f0f0f);font:500 14px/36px Roboto,Arial,sans-serif;cursor:pointer;white-space:nowrap;box-sizing:border-box}',
+        'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn{background:var(--yt-spec-badge-chip-background,rgba(255,255,255,.1));color:var(--yt-spec-text-primary,#f1f1f1)}',
+        '#ytc-watch-more-btns .ytc-watch-more-btn:hover{background:var(--yt-spec-button-chip-background-hover,rgba(0,0,0,.1))}',
+        'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn:hover{background:var(--yt-spec-button-chip-background-hover,rgba(255,255,255,.2))}',
+        '#ytc-watch-more-btns .ytc-watch-more-btn:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:2px}',
+        'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn:focus-visible{outline-color:var(--yt-spec-call-to-action,#3ea6ff)}',
+        '#ytc-watch-more-btns .ytc-watch-more-btn svg{width:20px;height:20px;flex:0 0 auto;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}',
+        'html.ytc-watch-expand-icon #ytc-watch-more-btns .ytc-watch-more-btn{width:36px;padding:0}',
+        'html.ytc-watch-expand-icon #ytc-watch-more-btns .ytc-watch-more-label{display:none}',
+      ].join('\n');
+      (document.head || document.documentElement).append(st);
+    }
+
+    function makeActionIcon(kind) {
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      const add = (tag, attrs) => {
+        const el = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        svg.append(el);
+      };
+      if (kind === 'save') {
+        add('path', { d: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' });
+      } else if (kind === 'thanks') {
+        add('path', { d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z' });
+      } else if (kind === 'report') {
+        add('path', { d: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z' });
+        add('line', { x1: '4', y1: '22', x2: '4', y2: '15' });
+      } else if (kind === 'clip') {
+        add('circle', { cx: '6', cy: '6', r: '3' });
+        add('circle', { cx: '6', cy: '18', r: '3' });
+        add('line', { x1: '20', y1: '4', x2: '8.12', y2: '15.88' });
+        add('line', { x1: '14.47', y1: '14.48', x2: '20', y2: '20' });
+        add('line', { x1: '8.12', y1: '8.12', x2: '12', y2: '12' });
+      } else if (kind === 'download') {
+        add('path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' });
+        add('polyline', { points: '7 10 12 15 17 10' });
+        add('line', { x1: '12', y1: '15', x2: '12', y2: '3' });
+      } else if (kind === 'ask') {
+        add('path', { d: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z' });
+      } else if (kind === 'transcript') {
+        add('path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' });
+        add('polyline', { points: '14 2 14 8 20 8' });
+        add('line', { x1: '8', y1: '13', x2: '16', y2: '13' });
+        add('line', { x1: '8', y1: '17', x2: '13', y2: '17' });
+      } else {
+        add('circle', { cx: '12', cy: '12', r: '8' });
+        add('circle', { cx: '12', cy: '12', r: '1.5' });
+      }
+      return svg;
+    }
+
+    function textOfRun(obj) {
+      if (!obj) return '';
+      if (typeof obj === 'string') return obj.trim();
+      if (typeof obj.simpleText === 'string') return obj.simpleText.trim();
+      if (typeof obj.content === 'string') return obj.content.trim();
+      if (Array.isArray(obj.runs)) return obj.runs.map((r) => r.text || '').join('').trim();
+      return '';
+    }
+
+    function parseMenuEntry(entry) {
+      if (!entry || typeof entry !== 'object') return null;
+      const svc = entry.menuServiceItemRenderer || entry.menuNavigationItemRenderer || entry.menuServiceItemDownloadRenderer;
+      if (svc) {
+        const label = textOfRun(svc.text);
+        if (!label) return null;
+        return { label, icon: svc.icon?.iconType || '' };
+      }
+      const vm = entry.listItemViewModel;
+      if (vm) {
+        const label = textOfRun(vm.title);
+        if (!label) return null;
+        const img = vm.leadingImage?.sources?.[0]?.clientResource?.imageName || '';
+        return { label, icon: img };
+      }
+      return null;
+    }
+
+    function visibleInlineLabels(menu) {
+      const seen = new Set();
+      for (const container of menu.querySelectorAll('#top-level-buttons-computed, #flexible-item-buttons')) {
+        for (const btn of container.querySelectorAll('button')) {
+          if (btn.closest(`#${BOX_ID}`)) continue;
+          const st = getComputedStyle(btn);
+          if (st.display === 'none' || st.visibility === 'hidden') continue;
+          const a = norm(btn.getAttribute('aria-label'));
+          const t = norm(btn.textContent);
+          if (a) seen.add(a);
+          if (t) seen.add(t);
+        }
+      }
+      return seen;
+    }
+
+    function extractMoreItems(menu) {
+      const out = [];
+      const seen = new Set();
+      const inline = visibleInlineLabels(menu);
+      const push = (label, icon) => {
+        const key = norm(label);
+        if (!key || seen.has(key) || inline.has(key)) return;
+        seen.add(key);
+        out.push({ label: label.trim(), kind: watchActionKind(label, icon) });
+      };
+
+      const data = menu.data || menu.__data?.data || menu.polymerController?.data;
+      if (data && typeof data === 'object') {
+        if (Array.isArray(data.flexibleItems)) {
+          for (const f of data.flexibleItems) {
+            const parsed = parseMenuEntry(f?.menuFlexibleItemRenderer?.menuItem);
+            if (parsed) push(parsed.label, parsed.icon);
+          }
+        }
+        if (Array.isArray(data.items)) {
+          for (const it of data.items) {
+            const parsed = parseMenuEntry(it);
+            if (parsed) push(parsed.label, parsed.icon);
+          }
+        }
+      }
+
+      if (!out.length && menu.dataset.ytcMoreItems) {
+        try {
+          const parsed = JSON.parse(menu.dataset.ytcMoreItems);
+          if (Array.isArray(parsed)) {
+            for (const it of parsed) {
+              if (it && typeof it.label === 'string') push(it.label, it.icon || '');
+            }
+          }
+        } catch {}
+      }
+      return out;
+    }
+
+    function findNativeMoreButton(menu) {
+      return (
+        menu.querySelector(':scope > yt-button-shape button') ||
+        menu.querySelector(':scope > #button-shape button') ||
+        menu.querySelector(':scope > yt-icon-button#button button') ||
+        menu.querySelector(':scope > button[aria-label*="More" i], :scope > button[aria-label*="lainnya" i]')
+      );
+    }
+
+    function popupItemTitle(el) {
+      const titleEl = el.querySelector('yt-formatted-string, .yt-core-attributed-string, .ytListItemViewModelTitle');
+      return norm(titleEl ? titleEl.textContent : el.textContent);
+    }
+
+    function triggerNativeMoreItem(menu, label) {
+      const moreBtn = findNativeMoreButton(menu);
+      if (!moreBtn) return;
+      const targetKey = norm(label);
+      const root = document.documentElement;
+      root.classList.add('ytc-more-proxy');
+      moreBtn.click();
+      let tries = 0;
+      const pick = () => {
+        const popup = document.querySelector('ytd-popup-container');
+        if (popup) {
+          const items = popup.querySelectorAll('ytd-menu-service-item-renderer, ytd-menu-navigation-item-renderer, yt-list-item-view-model');
+          for (const el of items) {
+            if (popupItemTitle(el) === targetKey) {
+              const clickable = el.querySelector('tp-yt-paper-item, a, button') || el;
+              clickable.click();
+              root.classList.remove('ytc-more-proxy');
+              return;
+            }
+          }
+        }
+        if (++tries < 10) setTimeout(pick, 25);
+        else root.classList.remove('ytc-more-proxy');
+      };
+      setTimeout(pick, 25);
+    }
+
+    let lastMoreSig = '';
+    function syncWatchExpandActions() {
+      const root = document.documentElement;
+      const on = expandEnabled();
+      root.classList.toggle('ytc-watch-expand-actions', on);
+      root.classList.toggle('ytc-watch-expand-icon', on && expandStyle() === 'icon');
+      if (!on) {
+        document.getElementById(BOX_ID)?.remove();
+        lastMoreSig = '';
+        return;
+      }
+      const menu = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer');
+      if (!menu) return;
+      ensureWatchActionsStyle();
+      const items = extractMoreItems(menu);
+      const sig = items.map((i) => `${i.kind}:${i.label}`).join('|');
+      let box = document.getElementById(BOX_ID);
+      if (box && box.parentElement === menu && sig === lastMoreSig) return;
+      lastMoreSig = sig;
+      if (!items.length) {
+        box?.remove();
+        return;
+      }
+      if (!box) {
+        box = document.createElement('div');
+        box.id = BOX_ID;
+      } else {
+        box.textContent = '';
+      }
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ytc-watch-more-btn';
+        if (item.kind) btn.setAttribute('data-ytc-more-kind', item.kind);
+        btn.setAttribute('aria-label', item.label);
+        btn.title = item.label;
+        const lbl = document.createElement('span');
+        lbl.className = 'ytc-watch-more-label';
+        lbl.textContent = item.label;
+        btn.append(makeActionIcon(item.kind), lbl);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          triggerNativeMoreItem(menu, item.label);
+        });
+        box.append(btn);
+      }
+      const anchor = menu.querySelector(':scope > yt-button-shape, :scope > #button-shape, :scope > yt-icon-button#button');
+      if (anchor) menu.insertBefore(box, anchor);
+      else menu.append(box);
+    }
+
+    // Tag items inside the watch action bar's ... popup so Quiet Page toggles hide them cleanly
+    let watchPopupUntil = 0;
+    function tagWatchPopupItems() {
+      if (location.pathname !== '/watch' || Date.now() > watchPopupUntil) return;
+      const popup = document.querySelector('ytd-popup-container');
+      if (!popup) return;
+      for (const el of popup.querySelectorAll('ytd-menu-service-item-renderer, ytd-menu-navigation-item-renderer, yt-list-item-view-model')) {
+        const kind = watchActionKind(popupItemTitle(el));
+        if (kind) el.setAttribute('data-ytc-watch-menu-item', kind);
+        else el.removeAttribute('data-ytc-watch-menu-item');
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!isTop || location.pathname !== '/watch') return;
+      const t = e.target;
+      if (t instanceof Element && t.closest('ytd-watch-metadata #actions ytd-menu-renderer')) {
+        watchPopupUntil = Date.now() + 2000;
+        setTimeout(tagWatchPopupItems, 30);
+        setTimeout(tagWatchPopupItems, 120);
+      }
+    }, true);
+
+    let popupObs = null;
+    function observePopupContainer() {
+      if (popupObs || !isTop) return;
+      const popup = document.querySelector('ytd-popup-container');
+      if (!popup) return;
+      popupObs = new MutationObserver(() => {
+        if (Date.now() <= watchPopupUntil) tagWatchPopupItems();
+      });
+      popupObs.observe(popup, { childList: true, subtree: true });
+    }
+
+    let expandTimer = 0;
+    let expandTries = 0;
+    function scheduleWatchExpandSync() {
+      clearTimeout(expandTimer);
+      expandTimer = 0;
+      expandTries = 0;
+      observePopupContainer();
+      const tick = () => {
+        syncWatchExpandActions();
+        const needs = expandEnabled();
+        const has = !needs || Boolean(document.getElementById(BOX_ID));
+        if (!needs || has || ++expandTries >= 8) return;
+        expandTimer = setTimeout(tick, 350);
+      };
+      tick();
+    }
+
+    let resizeTimer = 0;
+    window.addEventListener('resize', () => {
+      if (!expandEnabled()) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        lastMoreSig = '';
+        syncWatchExpandActions();
+      }, 200);
+    });
+
+    document.addEventListener('yt-navigate-finish', () => {
+      lastMoreSig = '';
+      scheduleWatchExpandSync();
+    });
+    window.addEventListener('yt-page-data-updated', () => {
+      lastMoreSig = '';
+      scheduleWatchExpandSync();
+    });
+    document.addEventListener('ytc-change', () => {
+      lastMoreSig = '';
+      scheduleWatchExpandSync();
+      tagWatchPopupItems();
+    });
+    document.addEventListener('ytc-reapply', () => {
+      lastMoreSig = '';
+      scheduleWatchExpandSync();
+    });
+    scheduleWatchExpandSync();
+  }
+
   // ---------- dismiss paused prompt ----------
 
   {
@@ -5646,15 +6018,36 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-info-panels ytd-info-panel-container-renderer{display:none!important}' +
       'html.ytc-quiet-miniplayer ytd-miniplayer{display:none!important}' +
       'html.ytc-quiet-action-ask ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Ask" i],button[aria-label="Tanya" i]),' +
-      'html.ytc-quiet-action-ask ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Ask" i],button[aria-label="Tanya" i]){display:none!important}' +
+      'html.ytc-quiet-action-ask ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Ask" i],button[aria-label="Tanya" i]),' +
+      'html.ytc-quiet-action-ask #ytc-watch-more-btns [data-ytc-more-kind="ask"],' +
+      'html.ytc-quiet-action-ask ytd-popup-container [data-ytc-watch-menu-item="ask"]{display:none!important}' +
       'html.ytc-quiet-action-download ytd-watch-metadata #actions ytd-download-button-renderer,' +
-      'html.ytc-quiet-action-download ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Download" i],button[aria-label="Unduh" i]){display:none!important}' +
+      'html.ytc-quiet-action-download ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Download" i],button[aria-label="Unduh" i]),' +
+      'html.ytc-quiet-action-download #ytc-watch-more-btns [data-ytc-more-kind="download"],' +
+      'html.ytc-quiet-action-download ytd-popup-container [data-ytc-watch-menu-item="download"]{display:none!important}' +
       'html.ytc-quiet-action-share ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Share" i],button[aria-label="Bagikan" i]),' +
-      'html.ytc-quiet-action-share ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Share" i],button[aria-label="Bagikan" i]){display:none!important}' +
+      'html.ytc-quiet-action-share ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Share" i],button[aria-label="Bagikan" i]),' +
+      'html.ytc-quiet-action-share #ytc-watch-more-btns [data-ytc-more-kind="share"],' +
+      'html.ytc-quiet-action-share ytd-popup-container [data-ytc-watch-menu-item="share"]{display:none!important}' +
       'html.ytc-quiet-action-clip ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Clip" i],button[aria-label="Klip" i]),' +
-      'html.ytc-quiet-action-clip ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Clip" i],button[aria-label="Klip" i]){display:none!important}' +
+      'html.ytc-quiet-action-clip ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Clip" i],button[aria-label="Klip" i]),' +
+      'html.ytc-quiet-action-clip #ytc-watch-more-btns [data-ytc-more-kind="clip"],' +
+      'html.ytc-quiet-action-clip ytd-popup-container [data-ytc-watch-menu-item="clip"]{display:none!important}' +
       'html.ytc-quiet-action-thanks ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Thanks" i],button[aria-label="Terima kasih" i]),' +
-      'html.ytc-quiet-action-thanks ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Thanks" i],button[aria-label="Terima kasih" i]){display:none!important}' +
+      'html.ytc-quiet-action-thanks ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Thanks" i],button[aria-label="Terima kasih" i]),' +
+      'html.ytc-quiet-action-thanks #ytc-watch-more-btns [data-ytc-more-kind="thanks"],' +
+      'html.ytc-quiet-action-thanks ytd-popup-container [data-ytc-watch-menu-item="thanks"]{display:none!important}' +
+      'html.ytc-quiet-action-save ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Save" i],button[aria-label="Save to playlist" i],button[aria-label="Simpan" i]),' +
+      'html.ytc-quiet-action-save ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Save" i],button[aria-label="Save to playlist" i],button[aria-label="Simpan" i]),' +
+      'html.ytc-quiet-action-save #ytc-watch-more-btns [data-ytc-more-kind="save"],' +
+      'html.ytc-quiet-action-save ytd-popup-container [data-ytc-watch-menu-item="save"]{display:none!important}' +
+      'html.ytc-quiet-action-report ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Report" i],button[aria-label="Laporkan" i]),' +
+      'html.ytc-quiet-action-report ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Report" i],button[aria-label="Laporkan" i]),' +
+      'html.ytc-quiet-action-report #ytc-watch-more-btns [data-ytc-more-kind="report"],' +
+      'html.ytc-quiet-action-report ytd-popup-container [data-ytc-watch-menu-item="report"]{display:none!important}' +
+      'html.ytc-quiet-action-more ytd-watch-metadata #actions ytd-menu-renderer > yt-button-shape,' +
+      'html.ytc-quiet-action-more ytd-watch-metadata #actions ytd-menu-renderer > #button-shape,' +
+      'html.ytc-quiet-action-more ytd-watch-metadata #actions ytd-menu-renderer > yt-icon-button#button{display:none!important}' +
       'html.ytc-quiet-desc-summary ytd-expandable-metadata-renderer[has-video-summary],' +
       'html.ytc-quiet-desc-summary ytd-expandable-metadata-renderer:has(video-summary-content-view-model),' +
       'html.ytc-quiet-desc-summary ytd-structured-description-content-renderer #video-summary,' +
@@ -5698,7 +6091,19 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-sidebar-subs ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href="/feed/channels"],a[href="/feed/subscriptions"]){display:none!important}' +
       'html.ytc-quiet-sidebar-explore ytd-guide-section-renderer:has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"]){display:none!important}' +
       'html.ytc-quiet-sidebar-more ytd-guide-section-renderer:has(a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"]){display:none!important}' +
-      'html.ytc-quiet-sidebar-footer ytd-guide-renderer #footer{display:none!important}';
+      'html.ytc-quiet-sidebar-footer ytd-guide-renderer #footer{display:none!important}' +
+      'html.ytc-quiet-header-country ytd-masthead #country-code{display:none!important}' +
+      'html.ytc-quiet-header-search-btn ytd-masthead button.ytSearchboxComponentSearchButton,' +
+      'html.ytc-quiet-header-search-btn ytd-masthead #search-icon-legacy{display:none!important}' +
+      'html.ytc-quiet-header-search-btn ytd-masthead .ytSearchboxComponentInputBox,' +
+      'html.ytc-quiet-header-search-btn ytd-masthead ytd-searchbox #container{border-radius:40px!important}' +
+      'html.ytc-quiet-header-voice ytd-masthead #voice-search-button{display:none!important}' +
+      'html.ytc-quiet-header-create ytd-masthead ytd-topbar-menu-button-renderer:has(button[aria-label="Create" i],button[aria-label="Buat" i]),' +
+      'html.ytc-quiet-header-create ytd-masthead #buttons ytd-button-renderer:has(button[aria-label="Create" i],button[aria-label="Buat" i]),' +
+      'html.ytc-quiet-header-create ytd-masthead #buttons yt-button-view-model:has(button[aria-label="Create" i],button[aria-label="Buat" i]){display:none!important}' +
+      'html.ytc-quiet-header-notifications ytd-masthead ytd-notification-topbar-button-renderer{display:none!important}' +
+      'html.ytc-quiet-header-notif-badge ytd-masthead ytd-notification-topbar-button-renderer .yt-spec-icon-badge-shape__badge,' +
+      'html.ytc-quiet-header-notif-badge ytd-masthead ytd-notification-topbar-button-renderer #notification-count{display:none!important}';
     document.documentElement.append(style);
 
     const NEWS_TITLES = new Set([
@@ -5780,6 +6185,9 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-action-share', flag('quietActionShare'));
       root.classList.toggle('ytc-quiet-action-clip', flag('quietActionClip'));
       root.classList.toggle('ytc-quiet-action-thanks', flag('quietActionThanks'));
+      root.classList.toggle('ytc-quiet-action-save', flag('quietActionSave'));
+      root.classList.toggle('ytc-quiet-action-report', flag('quietActionReport'));
+      root.classList.toggle('ytc-quiet-action-more', flag('quietActionMore'));
       root.classList.toggle('ytc-quiet-desc-summary', flag('quietDescSummary'));
       root.classList.toggle('ytc-quiet-desc-ask', flag('quietDescAsk'));
       root.classList.toggle('ytc-quiet-desc-transcript', flag('quietDescTranscript'));
@@ -5800,6 +6208,12 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-sidebar-explore', flag('quietSidebarExplore'));
       root.classList.toggle('ytc-quiet-sidebar-more', flag('quietSidebarMore'));
       root.classList.toggle('ytc-quiet-sidebar-footer', flag('quietSidebarFooter'));
+      root.classList.toggle('ytc-quiet-header-country', flag('quietHeaderCountry'));
+      root.classList.toggle('ytc-quiet-header-search-btn', flag('quietHeaderSearchBtn'));
+      root.classList.toggle('ytc-quiet-header-voice', flag('quietHeaderVoice'));
+      root.classList.toggle('ytc-quiet-header-create', flag('quietHeaderCreate'));
+      root.classList.toggle('ytc-quiet-header-notifications', flag('quietHeaderNotifications'));
+      root.classList.toggle('ytc-quiet-header-notif-badge', flag('quietHeaderNotifBadge'));
     }
 
     // Pausing on the event catches previews wherever they start; the player and
