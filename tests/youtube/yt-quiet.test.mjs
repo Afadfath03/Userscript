@@ -83,6 +83,21 @@ const FIXTURE = `<!doctype html><html><body>
       </ytd-structured-description-content-renderer>
     </div>
   </ytd-watch-metadata>
+  <ytd-shorts id="shorts-page">
+    <div class="navigation-container" id="shorts-nav-container">
+      <div id="navigation-button-up"><button aria-label="Previous video">Up</button></div>
+      <div id="navigation-button-down"><button aria-label="Next video">Down</button></div>
+    </div>
+    <reel-action-bar-view-model id="shorts-bar">
+      <like-button-view-model id="shorts-like"><button aria-label="like this video">54K</button></like-button-view-model>
+      <dislike-button-view-model id="shorts-dislike"><button aria-label="Dislike this video">Dislike</button></dislike-button-view-model>
+      <button-view-model id="shorts-comment"><button aria-label="View 396 comments">396</button></button-view-model>
+      <toggle-button-view-model id="shorts-save"><a aria-label="Save">Save</a></toggle-button-view-model>
+      <button-view-model id="shorts-share"><button aria-label="Share">Share</button></button-view-model>
+      <button-view-model id="shorts-remix"><button aria-label="Remix">Remix</button></button-view-model>
+      <pivot-button-view-model id="shorts-sound"><a aria-label="See more videos using this sound">Sound</a></pivot-button-view-model>
+    </reel-action-bar-view-model>
+  </ytd-shorts>
 </body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -137,8 +152,17 @@ await page.waitForTimeout(80);
 await page.getByRole('button', { name: /Quiet Page/ }).click();
 await page.waitForTimeout(80);
 const subs = await page.locator('#ytc-panel .ytc-group button span:first-child').allTextContents();
-check('panel lists 5 sub-sections (Playback, Feed & Cards, Watch Page, Channel & Player, Sidebar)',
-  JSON.stringify(subs) === JSON.stringify(['Playback', 'Feed & Cards', 'Watch Page', 'Channel & Player', 'Sidebar']));
+check('panel lists 6 sub-sections (Playback, Feed & Cards, Watch Page, Shorts, Channel & Player, Sidebar)',
+  JSON.stringify(subs) === JSON.stringify(['Playback', 'Feed & Cards', 'Watch Page', 'Shorts', 'Channel & Player', 'Sidebar']));
+await page.getByRole('button', { name: /^Shorts/ }).click();
+await page.waitForTimeout(60);
+const infoDisabledOff = await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('#ytc-panel button')].find((b) => b.textContent.includes('Hide Info button'));
+  return !!btn && btn.disabled && btn.classList.contains('is-disabled');
+});
+check('Hide Info button is rendered and greyed out while Show Description button is off', infoDisabledOff);
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(60);
 await page.getByRole('button', { name: /Playback/ }).click();
 await page.waitForTimeout(60);
 check('Playback sub-section has 3 toggles on plus Dismiss paused prompt',
@@ -158,7 +182,9 @@ const sections = ['#shelf', '#section', '#games-section', '#news-section', '#new
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
   '#suggested', '#bigpanel', '#miniplayer',
   '#action-like', '#action-ask', '#action-download', '#action-share', '#action-clip', '#action-thanks',
-  '#desc-summary', '#desc-ask', '#desc-transcript', '#desc-channel-card', '#desc-video-details'];
+  '#desc-summary', '#desc-ask', '#desc-transcript', '#desc-channel-card', '#desc-video-details',
+  '#shorts-nav-container', '#shorts-like', '#shorts-dislike',
+  '#shorts-comment', '#shorts-save', '#shorts-share', '#shorts-remix', '#shorts-sound'];
 const visible = [];
 for (const sel of sections) visible.push([sel, await display(sel)]);
 check('every section is visible by default', visible.every(([, d]) => d !== 'none'));
@@ -231,6 +257,74 @@ await set('ytc.quietActionAsk', false);
 await page.waitForTimeout(80);
 check('Ask action button restores while Ask description section stays hidden',
   (await display('#action-ask')) !== 'none' && (await display('#desc-ask')) === 'none');
+
+// Shorts action bar & navigation toggles + Info button gated by shortsDescBtn
+const mountShortsCustomEls = () => page.evaluate(() => {
+  const bar = document.getElementById('shorts-bar');
+  if (!document.getElementById('shorts-info')) {
+    const info = document.createElement('div');
+    info.id = 'shorts-info';
+    info.setAttribute('data-ytc-shorts-desc-btn', '');
+    info.textContent = 'Info';
+    bar.append(info);
+  }
+  if (!document.getElementById('shorts-nav-beside')) {
+    const nav = document.createElement('div');
+    nav.id = 'shorts-nav-beside';
+    nav.setAttribute('data-ytc-shorts-nav-beside', '');
+    nav.textContent = 'Nav';
+    bar.prepend(nav);
+  }
+});
+
+await set('ytc.quietShortsInfo', true);
+await page.waitForTimeout(80);
+await mountShortsCustomEls();
+check('Shorts Info stays visible while Show Description button is off', (await display('#shorts-info')) !== 'none');
+
+await set('ytc.shortsDescBtn', true);
+await page.waitForTimeout(80);
+await mountShortsCustomEls();
+check('Shorts Info hides once Show Description button is on', (await display('#shorts-info')) === 'none');
+
+await page.evaluate(() => window.__menu[0].cb());
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: /Quiet Page/ }).click();
+await page.waitForTimeout(60);
+await page.getByRole('button', { name: /^Shorts/ }).click();
+await page.waitForTimeout(60);
+const infoEnabledOn = await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('#ytc-panel button')].find((b) => b.textContent.includes('Hide Info button'));
+  return !!btn && !btn.disabled && !btn.classList.contains('is-disabled');
+});
+check('Hide Info button becomes enabled when Show Description button is on', infoEnabledOn);
+await page.getByRole('button', { name: 'Close' }).click();
+
+await set('ytc.quietShortsLike', true);
+await set('ytc.quietShortsDislike', true);
+await set('ytc.quietShortsComment', true);
+await set('ytc.quietShortsSave', true);
+await set('ytc.quietShortsShare', true);
+await set('ytc.quietShortsRemix', true);
+await set('ytc.quietShortsSound', true);
+await set('ytc.quietShortsNav', true);
+await page.waitForTimeout(80);
+await mountShortsCustomEls();
+check('all Shorts action bar and navigation toggles hide their targets',
+  (await display('#shorts-like')) === 'none' &&
+  (await display('#shorts-dislike')) === 'none' &&
+  (await display('#shorts-comment')) === 'none' &&
+  (await display('#shorts-save')) === 'none' &&
+  (await display('#shorts-share')) === 'none' &&
+  (await display('#shorts-remix')) === 'none' &&
+  (await display('#shorts-sound')) === 'none' &&
+  (await display('#shorts-nav-container')) === 'none' &&
+  (await display('#shorts-nav-beside')) === 'none');
+
+await set('ytc.shortsDescBtn', false);
+await page.waitForTimeout(80);
+await mountShortsCustomEls();
+check('turning Show Description button off stops hiding Shorts Info', (await display('#shorts-info')) !== 'none');
 
 // Sidebar sections toggle independently without affecting Primary or You
 await set('ytc.quietSidebarMore', true);
