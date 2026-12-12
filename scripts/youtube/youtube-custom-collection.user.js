@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.6
+// @version      8.7
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -671,6 +671,34 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           },
         },
         {
+          id: 'shorts',
+          title: 'Shorts',
+          desc: 'Action bar and navigation buttons on Shorts.',
+          rows: [
+            { key: 'quietShortsLike', label: 'Hide Like button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietShortsDislike', label: 'Hide Dislike button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietShortsComment', label: 'Hide Comment button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietShortsSave', label: 'Hide Save button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietShortsShare', label: 'Hide Share button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietShortsRemix', label: 'Hide Remix button', type: 'toggle', group: 'Action bar', def: false },
+            { key: 'quietShortsSound', label: 'Hide Sound button', type: 'toggle', group: 'Action bar', def: false },
+            {
+              key: 'quietShortsInfo',
+              label: 'Hide Info button',
+              type: 'toggle',
+              group: 'Action bar',
+              def: false,
+              disabled: () => !shortsInfoBtnAvailable(),
+            },
+            { key: 'quietShortsNav', label: 'Hide Up/Down navigation', type: 'toggle', group: 'Navigation', def: false },
+          ],
+          summary: () => {
+            const sub = featureById('quiet').subsections[3];
+            const active = sub.rows.filter((r) => !(r.disabled && r.disabled()) && get(r.key, r.def) === true).length;
+            return `${active} of ${sub.rows.length} on`;
+          },
+        },
+        {
           id: 'channel',
           title: 'Channel & Player',
           desc: 'Optional elements on channel pages and the player.',
@@ -680,7 +708,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietMiniplayer', label: 'Hide miniplayer', type: 'toggle', group: 'Player', def: false },
           ],
           summary: () => {
-            const sub = featureById('quiet').subsections[3];
+            const sub = featureById('quiet').subsections[4];
             return `${sub.rows.filter((r) => get(r.key, r.def) === true).length} of ${sub.rows.length} on`;
           },
         },
@@ -697,7 +725,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietSidebarFooter', label: 'Hide sidebar footer', type: 'toggle', def: false },
           ],
           summary: () => {
-            const sub = featureById('quiet').subsections[4];
+            const sub = featureById('quiet').subsections[5];
             return `${sub.rows.filter((r) => get(r.key, r.def) === true).length} of ${sub.rows.length} on`;
           },
         },
@@ -864,6 +892,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     if (id === 'people') return moduleOn('quiet') && get('quietPeopleMentioned', true) === true;
     return moduleOn(id);
   };
+  const shortsInfoBtnAvailable = () =>
+    moduleOn('shorts') && get('shortsToWatch', false) !== true && get('shortsDescBtn', false) === true;
 
   function read(row) {
     const v = get(row.key, row.def);
@@ -4068,6 +4098,29 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-desc-transcript ytd-video-description-transcript-section-renderer{display:none!important}' +
       'html.ytc-quiet-desc-channel-card ytd-video-description-infocards-section-renderer{display:none!important}' +
       'html.ytc-quiet-desc-video-details ytd-structured-description-content-renderer ytd-item-section-renderer[section-identifier="video-details-section"]{display:none!important}' +
+      'html.ytc-quiet-shorts-like ytd-shorts like-button-view-model,' +
+      'html.ytc-quiet-shorts-like reel-action-bar-view-model like-button-view-model,' +
+      'html.ytc-quiet-shorts-like ytd-shorts #like-button{display:none!important}' +
+      'html.ytc-quiet-shorts-dislike ytd-shorts dislike-button-view-model,' +
+      'html.ytc-quiet-shorts-dislike reel-action-bar-view-model dislike-button-view-model,' +
+      'html.ytc-quiet-shorts-dislike ytd-shorts #dislike-button{display:none!important}' +
+      'html.ytc-quiet-shorts-comment ytd-shorts #comments-button,' +
+      'html.ytc-quiet-shorts-comment reel-action-bar-view-model>button-view-model:has(button[aria-label*="comment" i],button[aria-label*="komentar" i]){display:none!important}' +
+      'html.ytc-quiet-shorts-save ytd-shorts #save-to-playlist-button,' +
+      'html.ytc-quiet-shorts-save reel-action-bar-view-model>toggle-button-view-model:has([aria-label="Save" i],[aria-label="Simpan" i],[aria-label*="Save to" i],[aria-label*="Simpan ke" i]),' +
+      'html.ytc-quiet-shorts-save reel-action-bar-view-model>button-view-model:has([aria-label="Save" i],[aria-label="Simpan" i],[aria-label*="Save to" i],[aria-label*="Simpan ke" i]){display:none!important}' +
+      'html.ytc-quiet-shorts-share ytd-shorts #share-button,' +
+      'html.ytc-quiet-shorts-share reel-action-bar-view-model>button-view-model:has(button[aria-label="Share" i],button[aria-label="Bagikan" i]){display:none!important}' +
+      'html.ytc-quiet-shorts-remix ytd-shorts #remix-button,' +
+      'html.ytc-quiet-shorts-remix reel-action-bar-view-model>button-view-model:has(button[aria-label="Remix" i]){display:none!important}' +
+      'html.ytc-quiet-shorts-sound ytd-shorts pivot-button-view-model,' +
+      'html.ytc-quiet-shorts-sound reel-action-bar-view-model pivot-button-view-model,' +
+      'html.ytc-quiet-shorts-sound ytd-shorts #pivot-button{display:none!important}' +
+      'html.ytc-quiet-shorts-info [data-ytc-shorts-desc-btn]{display:none!important}' +
+      'html.ytc-quiet-shorts-nav #navigation-button-up,' +
+      'html.ytc-quiet-shorts-nav #navigation-button-down,' +
+      'html.ytc-quiet-shorts-nav ytd-shorts .navigation-container,' +
+      'html.ytc-quiet-shorts-nav [data-ytc-shorts-nav-beside]{display:none!important}' +
       'html.ytc-quiet-sidebar-you ytd-guide-collapsible-section-entry-renderer:has(a[href="/feed/you"],a[href="/feed/history"]),' +
       'html.ytc-quiet-sidebar-you ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href="/feed/history"],a[href="/feed/playlists"]){display:none!important}' +
       'html.ytc-quiet-sidebar-subs ytd-guide-collapsible-section-entry-renderer:has(a[href="/feed/subscriptions"]),' +
@@ -4160,6 +4213,15 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-desc-transcript', flag('quietDescTranscript'));
       root.classList.toggle('ytc-quiet-desc-channel-card', flag('quietDescChannelCard'));
       root.classList.toggle('ytc-quiet-desc-video-details', flag('quietDescVideoDetails'));
+      root.classList.toggle('ytc-quiet-shorts-like', flag('quietShortsLike'));
+      root.classList.toggle('ytc-quiet-shorts-dislike', flag('quietShortsDislike'));
+      root.classList.toggle('ytc-quiet-shorts-comment', flag('quietShortsComment'));
+      root.classList.toggle('ytc-quiet-shorts-save', flag('quietShortsSave'));
+      root.classList.toggle('ytc-quiet-shorts-share', flag('quietShortsShare'));
+      root.classList.toggle('ytc-quiet-shorts-remix', flag('quietShortsRemix'));
+      root.classList.toggle('ytc-quiet-shorts-sound', flag('quietShortsSound'));
+      root.classList.toggle('ytc-quiet-shorts-info', flag('quietShortsInfo') && shortsInfoBtnAvailable());
+      root.classList.toggle('ytc-quiet-shorts-nav', flag('quietShortsNav'));
       root.classList.toggle('ytc-quiet-sidebar-you', flag('quietSidebarYou'));
       root.classList.toggle('ytc-quiet-sidebar-subs', flag('quietSidebarSubscriptions'));
       root.classList.toggle('ytc-quiet-sidebar-explore', flag('quietSidebarExplore'));

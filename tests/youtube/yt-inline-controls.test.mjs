@@ -51,7 +51,7 @@ const VIEWS = {
   'General Custom': ['Custom Grid', 'Share Link'],
   'Playback Custom': ['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks', 'Buffer Recovery'],
   'Playlist Tools': ['Watch Later (WL)', 'Normal Playlists', 'Liked Videos (LL)', 'Watch Page'],
-  'Quiet Page': ['Playback', 'Feed & Cards', 'Watch Page', 'Channel & Player', 'Sidebar'],
+  'Quiet Page': ['Playback', 'Feed & Cards', 'Watch Page', 'Shorts', 'Channel & Player', 'Sidebar'],
   'Shorts Custom': ['Open in Watch', 'Layout', 'Player Bar & Overlay', 'Playback & Hotkeys'],
   'Video Filter': ['Global Default', 'Saved Videos'],
 };
