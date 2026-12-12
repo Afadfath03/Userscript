@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.12
+// @version      8.13
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -213,6 +213,11 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     { key: 'invert', label: 'Invert', min: 0, max: 100, step: 1, def: 0, unit: '%' },
     { key: 'gamma', label: 'Gamma', min: 0.2, max: 3.0, step: 0.05, def: 1.0, unit: '' },
     { key: 'sharpness', label: 'Sharpness', min: 0, max: 100, step: 1, def: 0, unit: '%' },
+    { key: 'temperature', label: 'Temperature', min: -100, max: 100, step: 1, def: 0, unit: '' },
+    { key: 'tint', label: 'Tint', min: -100, max: 100, step: 1, def: 0, unit: '' },
+    { key: 'exposure', label: 'Exposure', min: -2.0, max: 2.0, step: 0.05, def: 0, unit: '' },
+    { key: 'shadows', label: 'Shadows', min: -100, max: 100, step: 1, def: 0, unit: '' },
+    { key: 'highlights', label: 'Highlights', min: -100, max: 100, step: 1, def: 0, unit: '' },
   ];
   const VF_PARAM_KEYS = new Set(VF_PARAMS.map((p) => p.key));
   const VF_NEUTRAL = { ...Object.fromEntries(VF_PARAMS.map((p) => [p.key, p.def])), disabled: [] };
@@ -399,7 +404,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     if (next.length !== list.length) vfWritePresets(next);
   }
   // List rows: each changed slider and how far it is from neutral ("Bri +3"); gamma shows its value
-  const VF_SHORT = { brightness: 'Bri', contrast: 'Con', saturation: 'Sat', hue: 'Hue', sepia: 'Sep', grayscale: 'Gray', invert: 'Inv', gamma: 'Gam', sharpness: 'Sharp' };
+  const VF_SHORT = { brightness: 'Bri', contrast: 'Con', saturation: 'Sat', hue: 'Hue', sepia: 'Sep', grayscale: 'Gray', invert: 'Inv', gamma: 'Gam', sharpness: 'Sharp', temperature: 'Temp', tint: 'Tint', exposure: 'Exp', shadows: 'Shad', highlights: 'High' };
   function vfShortSummary(f) {
     const parts = [];
     for (const p of VF_PARAMS) {
@@ -1318,7 +1323,7 @@ html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
 #ytc-panel .ytc-vf-box{padding:8px 20px 12px;display:flex;flex-direction:column;gap:10px}
 #ytc-panel .ytc-vf-mode-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
 #ytc-panel .ytc-vf-select,#ytc-panel .ytc-vf-search{height:36px;min-height:36px;margin:0;padding:4px 10px;border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.32));background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:13px}
-#ytc-panel .ytc-vf-srow{display:grid;grid-template-columns:76px 1fr 52px 24px;align-items:center;gap:6px}
+#ytc-panel .ytc-vf-srow{display:grid;grid-template-columns:84px 1fr 52px 24px;align-items:center;gap:6px}
 #ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sname{opacity:.48;text-decoration:line-through}
 #ytc-panel .ytc-vf-srow.is-muted input[type="range"],#ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sval{opacity:.42}
 #ytc-panel .ytc-vf-sname{width:auto;min-height:24px;padding:0;font-size:13px;cursor:pointer;user-select:none}
@@ -13081,6 +13086,8 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   let vfLastGamma = '';
   let vfLastSharp = '';
+  let vfLastColor = '';
+  let vfLastTone = '';
 
   function vfEnsureSvgRoot() {
     let svg = document.getElementById('ytc-vf-svg');
@@ -13091,14 +13098,19 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;opacity:0';
     const defs = document.createElementNS(SVG_NS, 'defs');
 
-    // Keep gamma and sharpness in separate tight-bounded filters so enabling one never runs the other
-    const gammaFilter = document.createElementNS(SVG_NS, 'filter');
-    gammaFilter.id = 'ytc-vf-svg-gamma';
-    gammaFilter.setAttribute('x', '0%');
-    gammaFilter.setAttribute('y', '0%');
-    gammaFilter.setAttribute('width', '100%');
-    gammaFilter.setAttribute('height', '100%');
-    gammaFilter.setAttribute('color-interpolation-filters', 'sRGB');
+    const makeFilter = (id) => {
+      const el = document.createElementNS(SVG_NS, 'filter');
+      el.id = id;
+      el.setAttribute('x', '0%');
+      el.setAttribute('y', '0%');
+      el.setAttribute('width', '100%');
+      el.setAttribute('height', '100%');
+      el.setAttribute('color-interpolation-filters', 'sRGB');
+      return el;
+    };
+
+    // Keep each SVG filter separate and tight-bounded so enabling one never runs the others
+    const gammaFilter = makeFilter('ytc-vf-svg-gamma');
     const ct = document.createElementNS(SVG_NS, 'feComponentTransfer');
     ct.id = 'ytc-vf-gamma';
     for (const tag of ['feFuncR', 'feFuncG', 'feFuncB']) {
@@ -13111,13 +13123,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     }
     gammaFilter.append(ct);
 
-    const sharpFilter = document.createElementNS(SVG_NS, 'filter');
-    sharpFilter.id = 'ytc-vf-svg-sharp';
-    sharpFilter.setAttribute('x', '0%');
-    sharpFilter.setAttribute('y', '0%');
-    sharpFilter.setAttribute('width', '100%');
-    sharpFilter.setAttribute('height', '100%');
-    sharpFilter.setAttribute('color-interpolation-filters', 'sRGB');
+    const sharpFilter = makeFilter('ytc-vf-svg-sharp');
     const conv = document.createElementNS(SVG_NS, 'feConvolveMatrix');
     conv.id = 'ytc-vf-sharp';
     conv.setAttribute('order', '3');
@@ -13126,11 +13132,31 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     conv.setAttribute('kernelMatrix', '0 0 0 0 1 0 0 0 0');
     sharpFilter.append(conv);
 
-    defs.append(gammaFilter, sharpFilter);
+    const colorFilter = makeFilter('ytc-vf-svg-color');
+    const cm = document.createElementNS(SVG_NS, 'feColorMatrix');
+    cm.id = 'ytc-vf-color';
+    cm.setAttribute('type', 'matrix');
+    cm.setAttribute('values', '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0');
+    colorFilter.append(cm);
+
+    const toneFilter = makeFilter('ytc-vf-svg-tone');
+    const toneCt = document.createElementNS(SVG_NS, 'feComponentTransfer');
+    toneCt.id = 'ytc-vf-tone';
+    for (const tag of ['feFuncR', 'feFuncG', 'feFuncB']) {
+      const fn = document.createElementNS(SVG_NS, tag);
+      fn.setAttribute('type', 'table');
+      fn.setAttribute('tableValues', '0 1');
+      toneCt.append(fn);
+    }
+    toneFilter.append(toneCt);
+
+    defs.append(gammaFilter, sharpFilter, colorFilter, toneFilter);
     svg.append(defs);
     (document.body || document.documentElement).append(svg);
     vfLastGamma = '';
     vfLastSharp = '';
+    vfLastColor = '';
+    vfLastTone = '';
     return svg;
   }
 
@@ -13156,6 +13182,39 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     if (conv) conv.setAttribute('kernelMatrix', matrix);
   }
 
+  function vfEnsureSvgColor(temp, tint, exp) {
+    const svg = vfEnsureSvgRoot();
+    const t = vfClamp(Number.isFinite(temp) ? temp : 0, -100, 100) / 100;
+    const ti = vfClamp(Number.isFinite(tint) ? tint : 0, -100, 100) / 100;
+    const gain = Math.pow(2, vfClamp(Number.isFinite(exp) ? exp : 0, -2.0, 2.0));
+    const r = Math.max(0.05, gain * (1 + t * 0.25) * (1 + ti * 0.12)).toFixed(4);
+    const g = Math.max(0.05, gain * (1 - ti * 0.22)).toFixed(4);
+    const b = Math.max(0.05, gain * (1 - t * 0.25) * (1 + ti * 0.12)).toFixed(4);
+    const values = `${r} 0 0 0 0 0 ${g} 0 0 0 0 0 ${b} 0 0 0 0 0 1 0`;
+    if (values === vfLastColor) return;
+    vfLastColor = values;
+    const cm = svg.querySelector('#ytc-vf-color');
+    if (cm) cm.setAttribute('values', values);
+  }
+
+  function vfEnsureSvgTone(shadows, highlights) {
+    const svg = vfEnsureSvgRoot();
+    const s = vfClamp(Number.isFinite(shadows) ? shadows : 0, -100, 100) / 100;
+    const h = vfClamp(Number.isFinite(highlights) ? highlights : 0, -100, 100) / 100;
+    const steps = 32;
+    const vals = [];
+    for (let i = 0; i <= steps; i++) {
+      const x = i / steps;
+      const wS = (1 - x) * (1 - x) * x * 1.8;
+      const wH = x * x * (1 - x) * 1.8;
+      vals.push(vfClamp(x + s * wS + h * wH, 0, 1).toFixed(4));
+    }
+    const table = vals.join(' ');
+    if (table === vfLastTone) return;
+    vfLastTone = table;
+    for (const fn of svg.querySelectorAll('#ytc-vf-tone > *')) fn.setAttribute('tableValues', table);
+  }
+
   function vfBuildFilter(f) {
     if (vfIsNeutral(f)) return '';
     const parts = [];
@@ -13168,9 +13227,22 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     if (!vfIsOff(f, 'invert') && f.invert !== 0) parts.push(`invert(${f.invert}%)`);
     const effGamma = vfIsOff(f, 'gamma') ? 1 : f.gamma;
     const effSharp = vfIsOff(f, 'sharpness') ? 0 : f.sharpness;
+    const effTemp = vfIsOff(f, 'temperature') ? 0 : f.temperature;
+    const effTint = vfIsOff(f, 'tint') ? 0 : f.tint;
+    const effExp = vfIsOff(f, 'exposure') ? 0 : f.exposure;
+    const effShadows = vfIsOff(f, 'shadows') ? 0 : f.shadows;
+    const effHighlights = vfIsOff(f, 'highlights') ? 0 : f.highlights;
     if (effGamma !== 1) {
       vfEnsureSvgGamma(effGamma);
       parts.push('url(#ytc-vf-svg-gamma)');
+    }
+    if (effTemp !== 0 || effTint !== 0 || effExp !== 0) {
+      vfEnsureSvgColor(effTemp, effTint, effExp);
+      parts.push('url(#ytc-vf-svg-color)');
+    }
+    if (effShadows !== 0 || effHighlights !== 0) {
+      vfEnsureSvgTone(effShadows, effHighlights);
+      parts.push('url(#ytc-vf-svg-tone)');
     }
     if (effSharp > 0) {
       vfEnsureSvgSharp(effSharp);

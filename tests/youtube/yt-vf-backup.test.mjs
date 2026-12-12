@@ -32,7 +32,7 @@ const check = (name, ok, detail = '') => {
 };
 const show = (v) => JSON.stringify(v);
 
-const NEUTRAL = { brightness: 100, contrast: 100, saturation: 100, hue: 0, sepia: 0, grayscale: 0, invert: 0, gamma: 1, sharpness: 0, disabled: [] };
+const NEUTRAL = { brightness: 100, contrast: 100, saturation: 100, hue: 0, sepia: 0, grayscale: 0, invert: 0, gamma: 1, sharpness: 0, temperature: 0, tint: 0, exposure: 0, shadows: 0, highlights: 0, disabled: [] };
 const preset = (id, name, values, at = 1000) => ({ ...NEUTRAL, ...values, id, name, at });
 const video = (title, values, at) => ({ ...NEUTRAL, ...values, at, title });
 const MINE = [

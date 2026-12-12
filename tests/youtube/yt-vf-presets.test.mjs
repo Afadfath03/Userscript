@@ -34,7 +34,7 @@ const check = (name, ok, detail = '') => {
 };
 const show = (v) => JSON.stringify(v);
 
-const NEUTRAL = { brightness: 100, contrast: 100, saturation: 100, hue: 0, sepia: 0, grayscale: 0, invert: 0, gamma: 1, sharpness: 0, disabled: [] };
+const NEUTRAL = { brightness: 100, contrast: 100, saturation: 100, hue: 0, sepia: 0, grayscale: 0, invert: 0, gamma: 1, sharpness: 0, temperature: 0, tint: 0, exposure: 0, shadows: 0, highlights: 0, disabled: [] };
 const preset = (id, name, values, at = 1000) => ({ ...NEUTRAL, ...values, id, name, at });
 const MINE = preset('pmine001', 'Mine', { brightness: 90 });
 const NIGHT = preset('pnight01', 'Dark room, late night', { brightness: 82, contrast: 94, saturation: 88, sepia: 18, gamma: 1.15 }, 2000);
@@ -132,8 +132,8 @@ const listRows = (page) => page.locator('#ytc-panel .ytc-vf-prow').evaluateAll((
     desc: document.querySelector('#ytc-panel .ytc-desc').textContent,
   }));
   check('built-in: title, breadcrumb and note', (await title(page)) === 'Vivid' && locked.crumb === 'Video Filter › Presets' && locked.desc === 'Built-in preset. It cannot be changed.', show(locked));
-  check('built-in: name and all nine sliders are shown and disabled',
-    locked.name === 'Vivid' && locked.nameOff && locked.ranges === 'brightness=103,contrast=112,saturation=125,hue=0,sepia=0,grayscale=0,invert=0,gamma=1,sharpness=0', show(locked));
+  check('built-in: name and all fourteen sliders are shown and disabled',
+    locked.name === 'Vivid' && locked.nameOff && locked.ranges === 'brightness=103,contrast=112,saturation=125,hue=0,sepia=0,grayscale=0,invert=0,gamma=1,sharpness=0,temperature=0,tint=0,exposure=0,shadows=0,highlights=0', show(locked));
   check('built-in: values stay readable, reset arrows are hidden, only Copy is offered',
     locked.values === '103%,112%,125%' && locked.resets && locked.buttons === 'Copy to a new preset', show(locked));
   check('built-in: same panel size, nothing stored', (await rect(page)) === moduleRect && (await stored(page)) === undefined);

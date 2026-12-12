@@ -119,7 +119,56 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   check('collection: non-neutral gamma chains only url(#ytc-vf-svg-gamma)',
     await page.evaluate(() => {
       const f = document.getElementById('v').style.filter;
-      return f.includes('ytc-vf-svg-gamma') && !f.includes('ytc-vf-svg-sharp');
+      return f.includes('ytc-vf-svg-gamma') && !f.includes('ytc-vf-svg-sharp') && !f.includes('ytc-vf-svg-color') && !f.includes('ytc-vf-svg-tone');
+    }));
+
+  // Lightweight color (temperature/tint/exposure) and tone (shadows/highlights) SVG filters
+  await page.locator('#ytc-vf-popover').getByRole('button', { name: 'More' }).click();
+  await page.waitForTimeout(40);
+  await page.evaluate(() => {
+    for (const [key, val] of [['temperature', '40'], ['tint', '-20'], ['exposure', '0.5']]) {
+      const sl = document.getElementById(`ytc-vf-sl-${key}`);
+      sl.value = val;
+      sl.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await page.waitForTimeout(40);
+  check('collection: temperature/tint/exposure chains url(#ytc-vf-svg-color) without sharp or tone',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      const mat = document.querySelector('#ytc-vf-color')?.getAttribute('values') || '';
+      return f.includes('ytc-vf-svg-color') && !f.includes('ytc-vf-svg-sharp') && !f.includes('ytc-vf-svg-tone') &&
+        mat !== '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0' && mat.split(' ').length === 20;
+    }));
+
+  await page.evaluate(() => {
+    for (const [key, val] of [['shadows', '50'], ['highlights', '-30']]) {
+      const sl = document.getElementById(`ytc-vf-sl-${key}`);
+      sl.value = val;
+      sl.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await page.waitForTimeout(40);
+  check('collection: shadows/highlights chains url(#ytc-vf-svg-tone) with 33-point LUT without sharp',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      const tbl = document.querySelector('#ytc-vf-tone feFuncR')?.getAttribute('tableValues') || '';
+      return f.includes('ytc-vf-svg-tone') && !f.includes('ytc-vf-svg-sharp') && tbl.split(' ').length === 33;
+    }));
+
+  // Reset the 5 new sliders back to neutral before continuing
+  await page.evaluate(() => {
+    for (const key of ['temperature', 'tint', 'exposure', 'shadows', 'highlights']) {
+      const sl = document.getElementById(`ytc-vf-sl-${key}`);
+      sl.value = '0';
+      sl.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await page.waitForTimeout(40);
+  check('collection: resetting color/tone sliders drops url(#ytc-vf-svg-color) and url(#ytc-vf-svg-tone)',
+    await page.evaluate(() => {
+      const f = document.getElementById('v').style.filter;
+      return !f.includes('ytc-vf-svg-color') && !f.includes('ytc-vf-svg-tone');
     }));
 
   // Option 3 in collection
@@ -239,8 +288,8 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   check('popover: row resets and Reset all are greyed out while every slider matches the global filter',
     (await pop.locator('.ytc-vf-row-reset:disabled').count()) === 4 && await page.locator('#ytc-vf-reset').isDisabled());
   await page.click('#ytc-vf-more');
-  check('popover: More shows all nine sliders and turns into Fewer',
-    (await rows()).length === 9 && (await page.locator('#ytc-vf-more').textContent()) === 'Fewer');
+  check('popover: More shows all fourteen sliders and turns into Fewer',
+    (await rows()).length === 14 && (await page.locator('#ytc-vf-more').textContent()) === 'Fewer');
   const list = await pop.locator('.ytc-vf-sliders').evaluate((el) => ({ h: el.clientHeight, sh: el.scrollHeight, oy: getComputedStyle(el).overflowY }));
   check('popover: only the slider list scrolls when all sliders show', list.oy === 'auto' && list.sh > list.h);
   const h1 = await pop.evaluate((el) => el.offsetHeight);
