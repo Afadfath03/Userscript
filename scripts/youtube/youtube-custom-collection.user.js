@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.10
+// @version      8.11
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -362,8 +362,9 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const SUBTITLES = ONOFF;
   const PROMPTS = [['yes', 'Yes'], ['no', 'No'], ['leave', 'Leave as-is']];
   const GRID_COLUMNS = [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']];
-  // Share of the watch page row for the video side; the sidebar gets the rest
-  const WATCH_SPLITS = [[50, '50:50'], [55, '55:45'], [60, '60:40'], [65, '65:35'], [70, '70:30'], [75, '75:25'], [80, '80:20']];
+  // Share of the watch page row for the video side; the sidebar gets the rest. Auto leaves YouTube's own
+  // widths, which are close to 71:29, so it sits between 70:30 and 75:25 and a step from it is a small one
+  const WATCH_SPLITS = [[50, '50:50'], [55, '55:45'], [60, '60:40'], [65, '65:35'], [70, '70:30'], ['auto', 'Auto'], [75, '75:25'], [80, '80:20']];
   // YouTube's own narrowest sidebar: 320px plus its 16px padding
   const WATCH_SIDE_MIN = 336;
   const SHORTS_LAYOUTS = [['off', 'Leave as-is'], ['video', 'Video only'], ['description', 'Video + Description'], ['comments', 'Video + Comments']];
@@ -454,8 +455,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           rows: [
             { key: 'expandDesc', label: 'Auto expand description', type: 'toggle', def: true },
             { key: 'watchSplitOn', label: 'Custom column widths', sub: 'Set how wide the video side and the sidebar are.', type: 'toggle', group: 'Columns', def: false },
-            { key: 'watchSplit', label: 'Video side width', type: 'choice', ui: 'stepper', group: 'Columns', def: 70, options: WATCH_SPLITS, disabled: () => get('watchSplitOn', false) !== true },
-            { key: 'watchSplitFill', label: 'Player fills the video side', sub: 'Can make the player taller than the window.', type: 'toggle', group: 'Columns', def: false, disabled: () => get('watchSplitOn', false) !== true },
+            { key: 'watchSplit', label: 'Video side width', type: 'choice', ui: 'stepper', group: 'Columns', def: 'auto', options: WATCH_SPLITS, disabled: () => get('watchSplitOn', false) !== true },
+            { key: 'watchSplitFill', label: 'Player fills the video side', sub: 'Can make the player taller than the window.', type: 'toggle', group: 'Columns', def: false, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
           ],
           summary: () => {
             const expand = get('expandDesc', true) === true;
@@ -664,6 +665,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietComments', label: 'Hide comments', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietChat', label: 'Hide live chat', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietMerch', label: 'Hide merch shelf', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietTickets', label: 'Hide event tickets', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietDonation', label: 'Hide donation shelves', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietClarification', label: 'Hide info panels', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietInfoPanels', label: 'Hide large info panels', type: 'toggle', group: 'Panels', def: false },
@@ -678,6 +680,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietDescTranscript', label: 'Hide Transcript section', type: 'toggle', group: 'Description', def: false },
             { key: 'quietDescChannelCard', label: 'Hide channel & links card', type: 'toggle', group: 'Description', def: false },
             { key: 'quietDescVideoDetails', label: 'Hide Video details', type: 'toggle', group: 'Description', def: false },
+            { key: 'quietDescMusic', label: 'Hide Music section', type: 'toggle', group: 'Description', def: false },
           ],
           summary: () => {
             const sub = featureById('quiet').subsections[2];
@@ -1675,18 +1678,25 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     const want = read(rowOf('watchSplit'));
     const flexy = location.pathname === '/watch' ? document.querySelector('ytd-watch-flexy') : null;
     const row = flexy?.querySelector('#columns')?.getBoundingClientRect().width || document.documentElement.clientWidth;
+    if (want === 'auto') {
+      // YouTube's own split can only be measured on a watch page that shows two columns
+      const twoColumns = Boolean(flexy?.hasAttribute('is-two-columns_'));
+      const side = twoColumns ? flexy.querySelector('#secondary')?.getBoundingClientRect().width : 0;
+      return { want, auto: true, used: side ? Math.round(100 - (side / row) * 100) : null, oneColumn: Boolean(flexy) && !twoColumns, limited: false };
+    }
     const side = Math.max(WATCH_SIDE_MIN, (row * (100 - want)) / 100);
     const used = Math.round(100 - (side / row) * 100);
     const oneColumn = flexy ? !flexy.hasAttribute('is-two-columns_') : used < WATCH_SPLITS[0][0];
-    return { want, used, oneColumn, limited: used < want };
+    return { want, auto: false, used, oneColumn, limited: used < want };
   }
 
   const splitLabel = (left) => `${left}:${100 - left}`;
 
   function drawSplitPreview(box, note) {
     const on = get('watchSplitOn', false) === true;
-    const { want, used, oneColumn, limited } = watchSplitInUse();
-    const shown = on && !oneColumn ? used : want;
+    const { want, auto, used, oneColumn, limited } = watchSplitInUse();
+    // Auto has no number of its own: YouTube's measured split, or its usual one where it cannot be measured
+    const shown = auto ? used || 71 : on && !oneColumn ? used : want;
     const block = (cls, ...kids) => {
       const el = document.createElement('span');
       el.className = cls;
@@ -1699,6 +1709,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     box.replaceChildren(main, side);
     if (!on) note.textContent = 'Off. YouTube sets the widths.';
     else if (oneColumn) note.textContent = 'Not used. This window shows one column.';
+    else if (auto) note.textContent = used ? `YouTube's own widths, ${splitLabel(used)} here.` : "YouTube's own widths.";
     else if (limited) note.textContent = `Using ${splitLabel(used)}. This window is too narrow for ${splitLabel(want)}.`;
     else note.textContent = `Using ${splitLabel(used)} in this window.`;
   }
@@ -2563,6 +2574,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     const STOP_TAGS = new Set(['BODY', 'YTD-APP', 'YTD-WATCH-FLEXY', 'YTD-WATCH-GRID']);
     const STOP_IDS = new Set(['below', 'primary', 'columns']);
     const squash = (s) => s.replace(/\s+/g, ' ').toLowerCase();
+    // The description's own section for the same people. Its element is shared with other kinds of
+    // sections, so the title has to match as a whole
+    const SECTION = 'yt-video-attributes-section-view-model';
+    const SECTION_TITLES = new Set(['people mentioned', 'orang-orang menyebut']);
 
     const enabled = () => isTop && featureOn('people');
     const hidden = new Set();
@@ -2585,10 +2600,25 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       hidden.clear();
     }
 
+    function hideSections(root) {
+      const found = root.matches(SECTION) ? [root] : [...root.querySelectorAll(SECTION)];
+      // A title that arrives after its section is a mutation inside it
+      const around = root.closest(SECTION);
+      if (around && !found.includes(around)) found.push(around);
+      for (const section of found) {
+        if (hidden.has(section)) continue;
+        const title = section.querySelector('.videoAttributesSectionViewModelTitle');
+        if (!title || !SECTION_TITLES.has(squash(title.textContent).trim())) continue;
+        section.style.setProperty('display', 'none', 'important');
+        hidden.add(section);
+      }
+    }
+
     function scanPage() {
       if (location.pathname !== '/watch' || !document.body) return;
       const target = locate(document.body);
       if (target) hideShelf(target);
+      hideSections(document.body);
     }
 
     function locate(root) {
@@ -2621,6 +2651,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         if (!node.isConnected) continue;
         const target = locate(node);
         if (target) hideShelf(target);
+        hideSections(node);
       }
     }
 
@@ -2781,7 +2812,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
   // ---------- watch column split ----------
 
   {
-    const enabled = () => isTop && moduleOn('playback') && get('watchSplitOn', false) === true;
+    // Auto is YouTube's own layout, so nothing is applied for it
+    const enabled = () => isTop && moduleOn('playback') && get('watchSplitOn', false) === true && read(rowOf('watchSplit')) !== 'auto';
     // YouTube decides when the page has two columns; fullscreen is left alone
     const page = 'html.ytc-watch-split ytd-watch-flexy[is-two-columns_]:not([fullscreen])';
     const style = document.createElement('style');
@@ -4186,6 +4218,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-promos ytd-statement-banner-renderer,' +
       'html.ytc-quiet-promos ytd-banner-promo-renderer{display:none!important}' +
       'html.ytc-quiet-merch #merch-shelf,html.ytc-quiet-merch ytd-merch-shelf-renderer{display:none!important}' +
+      'html.ytc-quiet-tickets #ticket-shelf,html.ytc-quiet-tickets ytd-ticket-shelf-renderer{display:none!important}' +
       'html.ytc-quiet-shorts-entry ytd-guide-entry-renderer:has(a[href="/shorts/"]),' +
       'html.ytc-quiet-shorts-entry ytd-mini-guide-entry-renderer:has(a[href="/shorts/"]){display:none!important}' +
       'html.ytc-quiet-donation ytd-donation-shelf-renderer{display:none!important}' +
@@ -4221,6 +4254,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-desc-transcript ytd-video-description-transcript-section-renderer{display:none!important}' +
       'html.ytc-quiet-desc-channel-card ytd-video-description-infocards-section-renderer{display:none!important}' +
       'html.ytc-quiet-desc-video-details ytd-structured-description-content-renderer ytd-item-section-renderer[section-identifier="video-details-section"]{display:none!important}' +
+      // Only the card list that holds a video's songs; other card lists in the description stay
+      'html.ytc-quiet-desc-music ytd-structured-description-content-renderer ytd-horizontal-card-list-renderer[has-video-attribute-view-models]{display:none!important}' +
       'html.ytc-quiet-shorts-like ytd-shorts like-button-view-model,' +
       'html.ytc-quiet-shorts-like reel-action-bar-view-model like-button-view-model,' +
       'html.ytc-quiet-shorts-like ytd-shorts #like-button{display:none!important}' +
@@ -4315,6 +4350,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-chat', flag('quietChat'));
       root.classList.toggle('ytc-quiet-promos', flag('quietPromos'));
       root.classList.toggle('ytc-quiet-merch', flag('quietMerch'));
+      root.classList.toggle('ytc-quiet-tickets', flag('quietTickets'));
       root.classList.toggle('ytc-quiet-shorts-entry', flag('quietShortsEntry'));
       root.classList.toggle('ytc-quiet-donation', flag('quietDonation'));
       root.classList.toggle('ytc-quiet-chips', flag('quietChips'));
@@ -4336,6 +4372,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-desc-transcript', flag('quietDescTranscript'));
       root.classList.toggle('ytc-quiet-desc-channel-card', flag('quietDescChannelCard'));
       root.classList.toggle('ytc-quiet-desc-video-details', flag('quietDescVideoDetails'));
+      root.classList.toggle('ytc-quiet-desc-music', flag('quietDescMusic'));
       root.classList.toggle('ytc-quiet-shorts-like', flag('quietShortsLike'));
       root.classList.toggle('ytc-quiet-shorts-dislike', flag('quietShortsDislike'));
       root.classList.toggle('ytc-quiet-shorts-comment', flag('quietShortsComment'));
