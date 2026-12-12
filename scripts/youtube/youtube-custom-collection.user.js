@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.11
+// @version      8.12
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -315,7 +315,322 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     delete map[id];
     vfWriteVideos(map);
   }
+  // The user's own presets: looks for any video. A filter saved for one video stays in ytc.vfVideos
+  const VF_PRESET_LIMIT = 16;
+  const VF_PRESET_NAME_MAX = 24;
+  const VF_PRESET_ID = /^p[a-z0-9]{3,15}$/;
+  // Dropdown entries that are not presets, so a preset cannot take their name
+  const VF_RESERVED_NAMES = ['custom', 'default / global', 'this video'];
+  const vfCleanName = (s) => String(s).replace(/\s+/g, ' ').trim();
+  const vfNameKey = (s) => vfCleanName(s).toLowerCase();
+  // Forgiving: a broken entry is dropped and the rest load
+  function vfReadPresets() {
+    const raw = get('vfPresets', []);
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const ids = new Set();
+    const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_RESERVED_NAMES]);
+    for (const entry of raw) {
+      if (out.length >= VF_PRESET_LIMIT) break;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      if (typeof entry.id !== 'string' || !VF_PRESET_ID.test(entry.id) || ids.has(entry.id) || typeof entry.name !== 'string') continue;
+      const name = vfCleanName(entry.name).slice(0, VF_PRESET_NAME_MAX).trim();
+      if (!name || names.has(name.toLowerCase())) continue;
+      ids.add(entry.id);
+      names.add(name.toLowerCase());
+      const at = Number(entry.at);
+      out.push({ ...vfNormalize(entry), id: entry.id, name, at: Number.isFinite(at) ? at : 0 });
+    }
+    return out;
+  }
+  const vfWritePresets = (list) => put('vfPresets', list);
+  // Strict, for Backup Import: one bad entry rejects the list
+  function vfValidPresets(value) {
+    if (!Array.isArray(value) || value.length > VF_PRESET_LIMIT) return false;
+    const ids = new Set();
+    const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_RESERVED_NAMES]);
+    return value.every((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !vfValidFilter(entry)) return false;
+      if (typeof entry.id !== 'string' || !VF_PRESET_ID.test(entry.id) || ids.has(entry.id)) return false;
+      if (typeof entry.name !== 'string' || entry.name !== vfCleanName(entry.name) || !entry.name || entry.name.length > VF_PRESET_NAME_MAX) return false;
+      if (names.has(entry.name.toLowerCase())) return false;
+      if ('at' in entry && !(typeof entry.at === 'number' && Number.isFinite(entry.at))) return false;
+      ids.add(entry.id);
+      names.add(entry.name.toLowerCase());
+      return true;
+    });
+  }
+  // Built-in presets first, then the user's, in one shape
+  const vfAllPresets = () => [
+    ...VF_PRESETS.map((p) => ({ id: p.id, label: p.label, values: vfNormalize({ ...VF_NEUTRAL, ...p.values }), own: false })),
+    ...vfReadPresets().map((p) => ({ id: p.id, label: p.name, values: vfNormalize(p), own: true })),
+  ];
+  // The dropdowns know a preset by its values, so no two presets may share them
+  const vfPresetMatch = (values, skipId = '') => vfAllPresets().find((p) => p.id !== skipId && vfEqual(values, p.values)) || null;
+  // Why a preset cannot be saved under this name with these values. An empty name blocks without a message
+  function vfPresetProblem(name, values, skipId = '') {
+    const key = vfNameKey(name);
+    if (!key) return { block: true, text: '' };
+    const others = vfAllPresets().filter((p) => p.id !== skipId);
+    if (VF_RESERVED_NAMES.includes(key) || others.some((p) => vfNameKey(p.label) === key)) return { block: true, text: 'That name is already used.' };
+    const same = others.find((p) => vfEqual(vfNormalize(values), p.values));
+    if (same) return { block: true, text: `Same values as ${same.label}.` };
+    if (!skipId && vfReadPresets().length >= VF_PRESET_LIMIT) return { block: true, text: `${VF_PRESET_LIMIT} presets reached.` };
+    return { block: false, text: '' };
+  }
+  // Adds a preset, or changes the one with this id. Callers check vfPresetProblem() first
+  function vfStorePreset(id, name, values) {
+    const list = vfReadPresets();
+    const at = list.findIndex((p) => p.id === id);
+    let newId = id;
+    if (at < 0) {
+      do newId = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+      while (list.some((p) => p.id === newId));
+    }
+    const entry = { ...vfNormalize(values), id: newId, name: vfCleanName(name).slice(0, VF_PRESET_NAME_MAX).trim(), at: at < 0 ? Date.now() : list[at].at };
+    if (at < 0) list.push(entry);
+    else list[at] = entry;
+    vfWritePresets(list);
+    return newId;
+  }
+  function vfDeletePreset(id) {
+    const list = vfReadPresets();
+    const next = list.filter((p) => p.id !== id);
+    if (next.length !== list.length) vfWritePresets(next);
+  }
+  // List rows: each changed slider and how far it is from neutral ("Bri +3"); gamma shows its value
+  const VF_SHORT = { brightness: 'Bri', contrast: 'Con', saturation: 'Sat', hue: 'Hue', sepia: 'Sep', grayscale: 'Gray', invert: 'Inv', gamma: 'Gam', sharpness: 'Sharp' };
+  function vfShortSummary(f) {
+    const parts = [];
+    for (const p of VF_PARAMS) {
+      if (vfIsOff(f, p.key) || f[p.key] === p.def) continue;
+      const delta = f[p.key] - p.def;
+      parts.push(p.step < 1 ? `${VF_SHORT[p.key]} ${Number(f[p.key]).toFixed(2)}` : `${VF_SHORT[p.key]} ${delta > 0 ? '+' : ''}${delta}`);
+    }
+    return parts.length ? parts.join(' · ') : 'No changes';
+  }
+  // Fills a Preset dropdown: built-in presets, the user's, then Custom. Group headings appear once the user has presets
+  function vfFillPresetSelect(sel, first = []) {
+    const opt = (value, label) => {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = label;
+      return o;
+    };
+    const group = (label, options) => {
+      const g = document.createElement('optgroup');
+      g.label = label;
+      g.append(...options);
+      return g;
+    };
+    for (const [value, label] of first) sel.append(opt(value, label));
+    const builtIn = VF_PRESETS.map((p) => opt(p.id, p.label));
+    const mine = vfReadPresets().map((p) => opt(p.id, p.name));
+    if (mine.length) sel.append(group('Built-in', builtIn), group('Your presets', mine));
+    else sel.append(...builtIn);
+    sel.append(opt('custom', 'Custom'));
+  }
+  // ---------- Video Filter backup: the global filter, the saved videos and the user's presets ----------
+
+  const vfChangeCount = (f) => {
+    const n = VF_PARAMS.filter((p) => !vfIsOff(f, p.key) && f[p.key] !== p.def).length;
+    return n ? `${n} change${n === 1 ? '' : 's'}` : 'No changes';
+  };
+  const vfPlural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  // Up to twelve video titles on one line
+  function vfTitleList(entries) {
+    const names = entries.slice(0, 12).map(([id, entry]) => entry.title || id);
+    const more = entries.length - names.length;
+    return names.join(' · ') + (more > 0 ? ` · and ${more} more` : '');
+  }
+  // Rows of the Export checklist; a row with heading is a label between rows
+  function vfBackupItems() {
+    const glob = vfReadGlobal();
+    const videos = Object.entries(vfReadVideos());
+    const mine = vfReadPresets();
+    return [
+      { id: 'global', label: 'Global filter', count: vfChangeCount(glob), detail: vfSummarize(glob) },
+      {
+        id: 'videos',
+        label: 'Saved videos',
+        count: videos.length ? vfPlural(videos.length, 'video') : 'None',
+        detail: videos.length ? vfTitleList(videos) : 'No saved videos',
+        off: !videos.length,
+      },
+      { heading: mine.length ? 'Your presets' : 'Your presets: none yet' },
+      ...mine.map((p) => ({ id: p.id, label: p.name, count: vfChangeCount(p), detail: vfSummarize(p) })),
+    ];
+  }
+  function vfBackupExport(selected, format) {
+    const glob = selected.has('global') ? vfReadGlobal() : null;
+    const videos = selected.has('videos') ? vfReadVideos() : null;
+    const presets = vfReadPresets().filter((p) => selected.has(p.id));
+    const stamp = new Date().toISOString();
+    if (format === 'txt') {
+      const lines = [`youtube-custom-collection Video Filter backup (${version()})`, `Exported: ${stamp}`, ''];
+      if (glob) lines.push('[Global filter]', `  ${vfSummarize(glob)}`, '');
+      if (videos) {
+        lines.push('[Saved videos]');
+        for (const [id, entry] of Object.entries(videos)) lines.push(`  ${entry.title || id} (${id}): ${vfSummarize(entry)}`);
+        lines.push('');
+      }
+      if (presets.length) {
+        lines.push('[Presets]');
+        for (const p of presets) lines.push(`  ${p.name}: ${vfSummarize(p)}`);
+        lines.push('');
+      }
+      return lines.join('\n');
+    }
+    const payload = { script: 'youtube-custom-collection', feature: 'videoFilter', version: version(), format: 1, exportedAt: stamp };
+    if (glob) payload.global = glob;
+    if (videos) payload.videos = videos;
+    // A preset gets a new id where it is imported, so the id and the creation time stay behind
+    if (presets.length) payload.presets = presets.map(({ id, at, ...rest }) => rest);
+    return format === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
+  }
+  // Reads a Video Filter backup, or the filters inside a full Custom Collection backup.
+  // Entries that break a rule are counted in skipped and left out
+  function vfBackupParse(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return { error: 'That is not valid JSON.' };
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: 'No filters found in this text.' };
+    const src = typeof data.script === 'string' ? data.script.trim() : '';
+    if (src && src !== 'youtube-custom-collection') return { error: `This export belongs to "${src}".` };
+    const full = data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings) ? data.settings : null;
+    const raw = full ? { global: full.vfGlobal, videos: full.vfVideos, presets: full.vfPresets } : data;
+    const out = { global: null, videos: [], presets: [], skipped: 0 };
+    if (raw.global !== undefined) {
+      if (vfValidFilter(raw.global)) out.global = vfNormalize(raw.global);
+      else out.skipped++;
+    }
+    if (raw.videos !== undefined) {
+      if (raw.videos && typeof raw.videos === 'object' && !Array.isArray(raw.videos)) {
+        for (const [id, entry] of Object.entries(raw.videos)) {
+          if (VIDEO_ID.test(id) && vfValidFilter(entry) && (entry.title === undefined || typeof entry.title === 'string')) {
+            const at = Number(entry.at);
+            out.videos.push([id, { ...vfNormalize(entry), at: Number.isFinite(at) ? at : 0, title: (entry.title || '').slice(0, 120) }]);
+          } else out.skipped++;
+        }
+      } else out.skipped++;
+    }
+    if (raw.presets !== undefined) {
+      if (Array.isArray(raw.presets)) {
+        for (const entry of raw.presets) {
+          const name = vfValidFilter(entry) && typeof entry.name === 'string' ? vfCleanName(entry.name).slice(0, VF_PRESET_NAME_MAX).trim() : '';
+          if (name) out.presets.push({ name, values: vfNormalize(entry) });
+          else out.skipped++;
+        }
+      } else out.skipped++;
+    }
+    if (!out.global && !out.videos.length && !out.presets.length) return { error: 'No filters found in this text.' };
+    return out;
+  }
+  // A preset that cannot keep its name: "Cool (imported)", then "Cool (imported 2)", cut to fit the name limit
+  function vfImportedName(name, taken) {
+    for (let n = 1; ; n++) {
+      const tag = n === 1 ? ' (imported)' : ` (imported ${n})`;
+      const next = `${name.slice(0, VF_PRESET_NAME_MAX - tag.length).trim()}${tag}`;
+      if (!taken.has(vfNameKey(next))) return next;
+    }
+  }
+  // What importing would do, against what is stored now. One row per checklist line.
+  // opts.presets: a preset with the name of one of yours replaces its values instead of being added
+  function vfBackupPlan(parsed, opts = {}) {
+    const rows = [];
+    if (parsed.global) {
+      const same = vfEqual(parsed.global, vfReadGlobal());
+      rows.push({ id: 'global', kind: 'global', label: 'Global filter', off: same, count: same ? 'Same as yours' : 'Replaces yours', lines: same ? ['Your global filter already has these values.'] : [] });
+    }
+    if (parsed.videos.length) {
+      const stored = vfReadVideos();
+      const order = { new: 0, saved: 1, same: 2 };
+      // new: not saved yet; saved: saved with other values; same: saved with these values. Newest first in each group
+      const list = parsed.videos
+        .map(([id, entry]) => ({ id, entry, kind: !stored[id] ? 'new' : vfEqual(vfNormalize(stored[id]), entry) ? 'same' : 'saved' }))
+        .sort((a, b) => order[a.kind] - order[b.kind] || (b.entry.at || 0) - (a.entry.at || 0));
+      rows.push({ id: 'videos', kind: 'videos', label: 'Saved videos', list, free: Math.max(0, VF_LIMIT - Object.keys(stored).length), off: list.every((v) => v.kind === 'same'), count: '', lines: [] });
+    }
+    if (parsed.presets.length) {
+      rows.push({ heading: 'Presets' });
+      // Every preset as it will be once the rows above are placed; id is set for the user's own
+      const known = vfAllPresets().map((p) => ({ label: p.label, values: p.values, id: p.own ? p.id : '' }));
+      const taken = new Set([...known.map((p) => vfNameKey(p.label)), ...VF_RESERVED_NAMES]);
+      parsed.presets.forEach((p, i) => {
+        const row = { id: `p${i}`, kind: 'preset', label: p.name, values: p.values };
+        const key = vfNameKey(p.name);
+        // The Preset menus know a preset by its values, so a second preset with the same values never comes in
+        const twin = known.find((k) => vfEqual(p.values, k.values));
+        if (twin) {
+          rows.push(vfNameKey(twin.label) === key
+            ? { ...row, off: true, count: 'Already here', lines: ['You already have this preset.'] }
+            : { ...row, off: true, count: `Already here as "${twin.label}"`, lines: [`Preset "${twin.label}" already has these values.`] });
+          return;
+        }
+        const values = vfSummarize(p.values);
+        const mine = known.find((k) => k.id && !k.used && vfNameKey(k.label) === key);
+        if (mine) {
+          row.clash = true;
+          if (opts.presets) {
+            // The name and the place in the list stay; only the values change
+            mine.used = true;
+            mine.values = p.values;
+            rows.push({ ...row, mode: 'replace', target: mine.id, name: mine.label, count: 'Replaces yours', lines: [`Replaces the values of your "${mine.label}".`, values] });
+            return;
+          }
+        }
+        if (!taken.has(key)) {
+          taken.add(key);
+          known.push({ label: p.name, values: p.values, id: '' });
+          rows.push({ ...row, mode: 'add', name: p.name, count: 'New', lines: ['Not in your presets yet.', values] });
+          return;
+        }
+        const name = vfImportedName(p.name, taken);
+        taken.add(vfNameKey(name));
+        known.push({ label: name, values: p.values, id: '' });
+        const builtIn = VF_PRESETS.find((b) => vfNameKey(b.label) === key);
+        let why = `Another preset in this file is named "${p.name}", so this one is saved as "${name}".`;
+        if (mine) why = `You already have "${mine.label}" with other values, so this one is saved as "${name}".`;
+        else if (builtIn) why = `"${builtIn.label}" is a built-in preset and cannot be changed, so this one is saved as "${name}".`;
+        else if (VF_RESERVED_NAMES.includes(key)) why = `"${p.name}" is a name the Preset menu uses, so this one is saved as "${name}".`;
+        rows.push({ ...row, mode: 'add', name, count: `As "${name}"`, lines: [why, values] });
+      });
+    }
+    return rows;
+  }
+  // Stores what is checked and says what was imported. picks: the checked video ids;
+  // opts.videos: a checked video you already saved takes the file's values
+  function vfBackupApply(parsed, rows, checked, picks, opts = {}) {
+    const done = [];
+    const global = rows.some((r) => r.kind === 'global' && !r.off && checked.has('global'));
+    if (global) vfWriteGlobal(parsed.global);
+    const vRow = rows.find((r) => r.kind === 'videos');
+    if (vRow) {
+      const fresh = vRow.list.filter((v) => v.kind === 'new' && picks.has(v.id)).slice(0, vRow.free);
+      const swap = opts.videos ? vRow.list.filter((v) => v.kind === 'saved' && picks.has(v.id)) : [];
+      if (fresh.length || swap.length) {
+        const map = vfReadVideos();
+        for (const v of [...fresh, ...swap]) map[v.id] = { ...v.entry, at: v.entry.at || Date.now(), title: v.entry.title || map[v.id]?.title || '' };
+        vfWriteVideos(map);
+        done.push(`${vfPlural(fresh.length + swap.length, 'video')}${swap.length ? ` (${swap.length} replaced)` : ''}`);
+      }
+    }
+    const presets = rows.filter((r) => r.kind === 'preset' && !r.off && checked.has(r.id));
+    for (const r of presets) vfStorePreset(r.mode === 'replace' ? r.target : '', r.name, r.values);
+    if (presets.length) {
+      const swapped = presets.filter((r) => r.mode === 'replace').length;
+      done.push(`${vfPlural(presets.length, 'preset')}${swapped ? ` (${swapped} replaced)` : ''}`);
+    }
+    if (!done.length) return global ? 'Replaced your global filter.' : 'Nothing was imported.';
+    return `Imported ${done.join(' and ')}${global ? ', and replaced your global filter' : ''}.`;
+  }
+
   let vfRefreshAll = () => {};
+  // Set while the Video Filter Import button waits for its second click; Escape calls it to stand down
+  let vfImportDisarm = null;
   const vfPanelFilter = { query: '', sort: 'newest' };
   function vfDetectMode(values, includeGlobal) {
     if (includeGlobal) {
@@ -325,10 +640,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       const glob = vfReadGlobal();
       if (vfEqual(values, glob)) return 'global';
     }
-    for (const preset of VF_PRESETS) {
-      if (vfEqual(values, vfNormalize({ ...VF_NEUTRAL, ...preset.values }))) return preset.id;
-    }
-    return 'custom';
+    return vfPresetMatch(values)?.id || 'custom';
   }
 
   const QUALITY = [
@@ -861,7 +1173,17 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           title: 'Global Default',
           desc: 'Applies to every watch page unless that video has a saved override.',
           rows: [],
-          summary: () => (vfIsNeutral(vfReadGlobal()) ? 'Neutral' : 'Custom'),
+          summary: () => vfPresetMatch(vfReadGlobal())?.label || 'Custom',
+        },
+        {
+          id: 'vf-presets',
+          title: 'Presets',
+          desc: 'Looks you can pick on any video. A filter saved for one video stays in Saved Videos.',
+          rows: [],
+          summary: () => {
+            const mine = vfReadPresets().length;
+            return mine ? `${VF_PRESETS.length} built-in, ${mine} yours` : `${VF_PRESETS.length} built-in`;
+          },
         },
         {
           id: 'vf-videos',
@@ -869,6 +1191,13 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           desc: 'Videos with their own filter. Up to 255.',
           rows: [],
           summary: () => `${Object.keys(vfReadVideos()).length}/${VF_LIMIT}`,
+        },
+        {
+          id: 'vf-backup',
+          title: 'Backup',
+          desc: 'Save your filters to a file, or add filters from one.',
+          rows: [],
+          summary: () => 'File or JSON',
         },
       ],
     },
@@ -1017,7 +1346,26 @@ html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
 #ytc-panel .ytc-vf-vinfo{flex:1 1 auto;min-width:0}
 #ytc-panel .ytc-vf-vtitle{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-vf-vmeta{font-size:11.5px;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ytc-panel .ytc-vf-vrm{width:auto;min-height:30px;padding:0 10px;border-radius:8px;font-size:12px;color:#e05a52}
+#ytc-panel .ytc-vf-prow>span:first-child{flex:0 1 auto;max-width:50%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel .ytc-vf-prow .ytc-value{flex:1 1 0;min-width:0;margin-left:0;padding-left:16px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel .ytc-vf-phead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:8px 20px 2px;font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-vf-phead .ytc-pill.ytc-pill{min-height:32px}
+#ytc-panel .ytc-vf-pbox{padding-bottom:4px}
+#ytc-panel .ytc-vf-pbox .ytc-vf-pinput{display:block;flex:0 1 232px;width:auto;min-width:0;min-height:36px;margin:0;padding:0 12px;border-radius:8px;font-size:14px}
+#ytc-panel .ytc-vf-pbox .ytc-vf-pinput:disabled{opacity:.6}
+#ytc-panel .ytc-vf-srow.is-locked:hover{background:none;box-shadow:none}
+#ytc-panel .ytc-vf-srow.is-locked input[type="range"]{cursor:default;--ytc-fill:rgba(128,128,128,.75)}
+#ytc-panel .ytc-vf-srow.is-locked :is(.ytc-vf-sname,.ytc-vf-sval):disabled{opacity:1;cursor:default}
+#ytc-panel .ytc-vf-srow.is-locked .ytc-vf-srst{visibility:hidden}
+#ytc-panel .ytc-vf-pacts{align-items:center;padding-top:10px}
+#ytc-panel .ytc-vf-pnote{flex:1 1 auto;min-width:0;max-height:32px;overflow:hidden;font-size:12px;line-height:16px;text-align:right;color:#e05a52}
+html:not([dark]) #ytc-panel .ytc-vf-pnote{color:#cc3329}
+#ytc-panel .ytc-vf-pnote.is-ok{color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-pill.ytc-vf-pdel{margin-left:-10px;padding:0 10px;border-color:transparent;color:#e05a52}
+html:not([dark]) #ytc-panel .ytc-pill.ytc-vf-pdel{color:#cc3329}
+#ytc-panel .ytc-pill.ytc-vf-pdel.is-armed{background:rgba(224,90,82,.14);font-weight:600}
+#ytc-panel .ytc-vf-vrm{width:auto;min-height:44px;margin:-7px 0;padding:0 10px;border-radius:8px;font-size:12px;color:#e05a52}
+html:not([dark]) #ytc-panel .ytc-vf-vrm{color:#cc3329}
 #ytc-panel .ytc-bk-card+.ytc-status{min-height:calc(1.4em + 4px);padding-top:0;padding-bottom:4px}
 #ytc-panel .ytc-bk-card{margin:10px 16px;padding:12px 14px;border-radius:12px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.08));border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.18));display:flex;flex-direction:column;gap:10px}
 #ytc-panel .ytc-bk-title{margin:0;font-size:13.5px;font-weight:600}
@@ -1030,7 +1378,7 @@ html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
 #ytc-panel .ytc-bk-list{display:flex;flex-direction:column;gap:4px}
 #ytc-panel .ytc-bk-item:hover{border-color:var(--yt-spec-call-to-action,#065fd4)}
 #ytc-panel .ytc-bk-item{border-radius:8px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.16));background:var(--yt-spec-base-background,rgba(0,0,0,.12))}
-#ytc-panel .ytc-bk-irow{display:flex;align-items:center;gap:8px;padding:6px 10px}
+#ytc-panel .ytc-bk-irow{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;box-sizing:border-box}
 #ytc-panel .ytc-bk-ilabel{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 #ytc-panel input[type="checkbox"].ytc-bk-cb{display:inline-block;flex:0 0 auto;width:16px;height:16px;min-height:16px;margin:0;padding:0;accent-color:var(--yt-spec-call-to-action,#3ea6ff);cursor:pointer}
 #ytc-panel .ytc-bk-cnt{margin-left:auto;font-size:12px;color:var(--yt-spec-text-secondary,#606060);font-variant-numeric:tabular-nums}
@@ -1038,6 +1386,13 @@ html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
 #ytc-panel .ytc-bk-exp[aria-expanded="true"]{transform:rotate(90deg)}
 #ytc-panel .ytc-bk-det{padding:6px 12px 8px 34px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.12));font-size:12px;line-height:1.45;color:var(--yt-spec-text-secondary,#606060);word-break:break-word}
 #ytc-panel .ytc-bk-det[hidden]{display:none}
+#ytc-panel .ytc-bk-sub{margin:6px 2px 0;font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bk-item.is-off .ytc-bk-ilabel{opacity:.55;cursor:not-allowed}
+#ytc-panel input[type="checkbox"].ytc-bk-cb:disabled{cursor:not-allowed}
+#ytc-panel .ytc-bk-head .ytc-bk-link{flex:0 0 auto;white-space:nowrap}
+#ytc-panel .ytc-bk-det > div + div{margin-top:2px}
+#ytc-panel .ytc-bk-item.is-off:hover{border-color:var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
+#ytc-panel .ytc-vf-bk .ytc-bk-ilabel>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-bk-actions{display:flex;gap:8px}
 #ytc-panel .ytc-bk-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:20px;justify-content:center;font-size:13px;font-weight:500;background:var(--yt-spec-10-percent-layer,rgba(128,128,128,.18))}
 #ytc-panel .ytc-bk-btn.is-primary{background:var(--yt-spec-call-to-action,#3ea6ff);color:#0f0f0f}
@@ -1222,6 +1577,46 @@ html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.y
 #ytc-panel .ytc-ra-btn.is-primary:hover{opacity:.92}
 #ytc-panel .ytc-ra-btn.is-primary:active{opacity:.82}
 @media (prefers-reduced-motion:reduce){#ytc-panel .ytc-switch,#ytc-panel .ytc-switch::after,#ytc-panel .ytc-bk-exp{transition:none}}
+html:not([dark]) #ytc-panel button[aria-pressed="false"] .ytc-switch{background:#8f8f8f}
+#ytc-panel .ytc-vf-select,#ytc-panel .ytc-vf-search{border-color:#666}
+html:not([dark]) #ytc-panel .ytc-vf-select,html:not([dark]) #ytc-panel .ytc-vf-search{border-color:#8a8a8a}
+#ytc-panel .ytc-vf-vlabel{flex:0 0 auto;align-self:center;font-size:13px}
+#ytc-panel #ytc-vf-import-preview .ytc-bk-name{flex:0 0 auto;max-width:60%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel #ytc-vf-import-preview .ytc-bk-cnt{flex:1 1 0;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel #ytc-vf-import-hint{min-height:1.4em}
+#ytc-panel .ytc-vf-itoggle{min-height:44px;padding:0 10px 0 12px;border-radius:8px;font-size:12.5px;gap:8px}
+#ytc-panel .ytc-vf-itoggle.is-in{padding-left:34px;border-radius:0;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.12))}
+#ytc-panel .ytc-vf-itoggle-text{flex:1 1 auto;min-width:0}
+#ytc-panel .ytc-bk-det.ytc-vf-idet{padding:0}
+#ytc-panel .ytc-vf-icount{margin:0;padding:7px 12px 7px 34px;font-size:12px;line-height:1.45}
+#ytc-panel .ytc-vf-icount.is-warn{color:#f9ab00}
+html:not([dark]) #ytc-panel .ytc-vf-icount.is-warn{color:#a15c00}
+#ytc-panel .ytc-vf-isearch{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px 4px 34px;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.12))}
+#ytc-panel .ytc-vf-isearch label{flex:0 0 auto;font-size:12.5px;color:var(--yt-spec-text-primary,#0f0f0f)}
+#ytc-panel .ytc-vf-isearch .ytc-vf-search{flex:1 1 auto;min-width:0;width:auto}
+#ytc-panel .ytc-vf-ilist{max-height:220px;overflow:auto;overscroll-behavior:auto;border-top:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.12))}
+#ytc-panel .ytc-vf-ilist.is-fixed{height:220px}
+#ytc-panel .ytc-vf-iv{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 34px;font-size:12.5px;color:var(--yt-spec-text-primary,#0f0f0f);cursor:pointer}
+#ytc-panel .ytc-vf-iv:hover{background:var(--ytc-hover)}
+#ytc-panel .ytc-vf-iv.is-off{opacity:.55;cursor:not-allowed}
+#ytc-panel .ytc-vf-iv.is-off:hover{background:none}
+#ytc-panel .ytc-vf-iv-title{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytc-panel .ytc-vf-iv-st{flex:0 0 auto;font-size:12px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-vf-inone{margin:0;padding:14px 12px 0 34px;font-size:12.5px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-bk-btn.is-primary.is-armed{background:rgba(224,90,82,.14);color:#ff8a80;font-weight:600}
+#ytc-panel .ytc-bk-btn.is-primary.is-armed:hover{background:rgba(224,90,82,.22);filter:none}
+html:not([dark]) #ytc-panel .ytc-bk-btn.is-primary.is-armed{color:#b3261e}
+@media (max-width:454px){
+#ytc-panel #ytc-vf-import-preview .ytc-bk-ilabel{flex-wrap:wrap;row-gap:1px}
+#ytc-panel #ytc-vf-import-preview .ytc-bk-name{flex:1 1 calc(100% - 24px);max-width:none}
+#ytc-panel #ytc-vf-import-preview .ytc-bk-cnt{flex:1 1 calc(100% - 24px);margin-left:24px;text-align:left}
+#ytc-panel .ytc-vf-icount{min-height:calc(2.9em + 14px)}
+#ytc-panel #ytc-vf-import-hint{min-height:2.9em}
+#ytc-panel .ytc-vf-vbar{flex-wrap:wrap}
+#ytc-panel .ytc-vf-vbar .ytc-vf-vlabel{flex:0 0 46px}
+#ytc-panel .ytc-vf-vbar .ytc-vf-search{flex:1 1 calc(100% - 54px)}
+#ytc-panel .ytc-vf-vbar .ytc-vf-select{flex:1 1 calc(100% - 54px);width:auto}
+}
 `;
 
   const REAPPLY_FLOAT_CSS = `
@@ -1317,9 +1712,20 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     if (e.key === 'Escape') {
       if (document.activeElement?.matches('.ytc-vf-snum, .ytc-num')) return;
       e.stopPropagation();
-      const box = document.getElementById('ytc-backup') || document.getElementById('ytc-marks-backup');
+      // An armed Import button goes back to its first step before anything closes
+      if (vfImportDisarm && document.activeElement?.id === 'ytc-vf-import') {
+        vfImportDisarm();
+        return;
+      }
+      const box = document.getElementById('ytc-backup') || document.getElementById('ytc-marks-backup') || document.getElementById('ytc-vf-backup');
       // A pasted export is worth one keystroke of protection
       if (box && document.activeElement === box && box.value.trim()) {
+        document.querySelector('#ytc-panel .ytc-close')?.focus();
+        return;
+      }
+      // So is a search typed over the videos of an import; the field would clear itself on Escape
+      if (document.activeElement?.id === 'ytc-vf-import-search' && document.activeElement.value) {
+        e.preventDefault();
         document.querySelector('#ytc-panel .ytc-close')?.focus();
         return;
       }
@@ -1363,6 +1769,21 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           return;
         }
         closePanel();
+        return;
+      }
+      if (panelState && panelState.view === 'sub' && panelState.vfBackup) {
+        panelState.vfBackup = null;
+        render();
+        return;
+      }
+      if (panelState && panelState.view === 'sub' && panelState.preset) {
+        // In the name field the first Escape only leaves the field, keeping what was typed
+        if (document.activeElement?.id === 'ytc-vf-pr-name') {
+          document.querySelector('#ytc-panel .ytc-close')?.focus();
+          return;
+        }
+        panelState.preset = null;
+        render();
         return;
       }
       if (panelState && panelState.view === 'sub') {
@@ -1806,6 +2227,764 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     button.lastChild.textContent = text;
   }
 
+  // One row per slider: name (click to switch the slider off), range, value (click to type), reset.
+  // o.cur() gives the filter shown, o.commit(next, store) takes a change (store is false while dragging),
+  // o.after() runs once a row has redrawn, and o.locked shows the values without letting them change
+  function vfSliderRows(box, o) {
+    for (const p of VF_PARAMS) {
+      const off = vfIsOff(o.cur(), p.key);
+      const row = document.createElement('div');
+      row.className = off ? 'ytc-vf-srow is-muted' : 'ytc-vf-srow';
+      const nameBtn = document.createElement('button');
+      nameBtn.type = 'button';
+      nameBtn.className = 'ytc-vf-sname';
+      nameBtn.setAttribute('aria-pressed', String(!off));
+      nameBtn.title = `Click to toggle ${p.label}`;
+      nameBtn.textContent = p.label;
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.id = `${o.prefix}${p.key}`;
+      input.min = String(p.min);
+      input.max = String(p.max);
+      input.step = String(p.step);
+      input.value = String(o.cur()[p.key]);
+      vfPaintRange(input);
+      input.setAttribute('aria-label', p.label);
+      const valBtn = document.createElement('button');
+      valBtn.type = 'button';
+      valBtn.className = 'ytc-vf-sval';
+      valBtn.title = `Click to type ${p.label}`;
+      valBtn.textContent = vfFormat(p, o.cur()[p.key]);
+      const rstBtn = document.createElement('button');
+      rstBtn.type = 'button';
+      rstBtn.className = 'ytc-vf-srst';
+      rstBtn.setAttribute('aria-label', `Reset ${p.label}`);
+      rstBtn.title = `Reset ${p.label}`;
+      rstBtn.textContent = '↺';
+      rstBtn.disabled = !off && o.cur()[p.key] === p.def;
+      const syncRow = () => {
+        const muted = vfIsOff(o.cur(), p.key);
+        row.className = muted ? 'ytc-vf-srow is-muted' : 'ytc-vf-srow';
+        nameBtn.setAttribute('aria-pressed', String(!muted));
+        input.value = String(o.cur()[p.key]);
+        vfPaintRange(input);
+        valBtn.textContent = vfFormat(p, o.cur()[p.key]);
+        rstBtn.disabled = !muted && o.cur()[p.key] === p.def;
+        o.after();
+      };
+      const update = (v, store = true) => {
+        const nextDisabled = (o.cur().disabled || []).filter((k) => k !== p.key);
+        o.commit({ ...o.cur(), [p.key]: v, disabled: nextDisabled }, store);
+        syncRow();
+      };
+      nameBtn.addEventListener('click', () => {
+        const nextDisabled = new Set(o.cur().disabled || []);
+        if (nextDisabled.has(p.key)) nextDisabled.delete(p.key);
+        else nextDisabled.add(p.key);
+        o.commit({ ...o.cur(), disabled: [...nextDisabled] });
+        syncRow();
+      });
+      input.addEventListener('input', () => { vfPaintRange(input); update(Number(input.value), false); });
+      input.addEventListener('change', () => update(Number(input.value)));
+      valBtn.addEventListener('click', () => {
+        const numIn = document.createElement('input');
+        numIn.type = 'number';
+        numIn.className = 'ytc-vf-snum';
+        numIn.min = String(p.min);
+        numIn.max = String(p.max);
+        numIn.step = String(p.step);
+        numIn.value = String(o.cur()[p.key]);
+        let done = false;
+        const finish = (commit) => {
+          if (done) return;
+          done = true;
+          const rawVal = numIn.value.trim();
+          const parsed = rawVal === '' ? NaN : Number(rawVal);
+          numIn.replaceWith(valBtn);
+          if (commit && Number.isFinite(parsed)) update(parsed);
+        };
+        numIn.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(true); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+        });
+        numIn.addEventListener('blur', () => finish(true));
+        valBtn.replaceWith(numIn);
+        numIn.focus();
+        numIn.select();
+      });
+      rstBtn.addEventListener('click', () => update(p.def));
+      row.append(nameBtn, input, valBtn, rstBtn);
+      if (o.locked) {
+        row.classList.add('is-locked');
+        nameBtn.title = '';
+        valBtn.title = '';
+        for (const control of [nameBtn, input, valBtn, rstBtn]) control.disabled = true;
+      }
+      box.append(row);
+    }
+  }
+
+  // ---------- Video Filter backup: Export and Import ----------
+
+  // Same cards as the root Backup, holding only the global filter, the saved videos and the user's presets
+  function renderVfBackup(panel, feature) {
+    const back = () => {
+      panelState.vfBackup = null;
+      render();
+      panel.focus({ preventScroll: true });
+    };
+    const el = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text) node.textContent = text;
+      return node;
+    };
+    const button = (id, cls, text) => {
+      const b = el('button', cls, text);
+      b.id = id;
+      b.type = 'button';
+      return b;
+    };
+    const statusLine = () => {
+      const p = el('p', 'ytc-status');
+      p.setAttribute('role', 'status');
+      return p;
+    };
+    const toggleAll = (link, listEl, items, selected, sync) => {
+      const open = items.filter((g) => !g.heading && !g.off);
+      link.addEventListener('click', () => {
+        const checkAll = selected.size !== open.length;
+        selected.clear();
+        if (checkAll) for (const g of open) selected.add(g.id);
+        for (const cb of listEl.querySelectorAll('input[type="checkbox"]:not(:disabled)')) cb.checked = checkAll;
+        sync();
+      });
+      return () => { link.textContent = open.length && selected.size === open.length ? 'Deselect all' : 'Select all'; };
+    };
+    panel.textContent = '';
+
+    if (panelState.vfBackup === 'export') {
+      panel.append(panelHeader('Export', back, `${feature.short} \u203a Backup`));
+      panel.setAttribute('aria-label', 'Export');
+      const items = vfBackupItems();
+      const selected = new Set(items.filter((g) => !g.heading && !g.off).map((g) => g.id));
+      const card = el('div', 'ytc-bk-card ytc-vf-bk');
+
+      const fmtField = el('div', 'ytc-bk-field');
+      const fmtLab = el('span', '', 'Format');
+      fmtLab.id = 'ytc-vf-export-format-label';
+      let format = 'json';
+      const fmtSeg = segmentedControl('ytc-vf-export-format', [['json', 'JSON'], ['compact', 'Compact'], ['txt', 'TXT']], format, (v) => {
+        format = v;
+        sync();
+      });
+      fmtSeg.setAttribute('aria-labelledby', fmtLab.id);
+      fmtField.append(fmtLab, fmtSeg);
+
+      const head = el('div', 'ytc-bk-head');
+      const all = button('ytc-vf-export-all', 'ytc-bk-link', 'Deselect all');
+      head.append(el('span', 'ytc-bk-title', 'Select what to export'), all);
+
+      const actions = el('div', 'ytc-bk-actions');
+      const copyBtn = button('ytc-vf-export-copy', 'ytc-bk-btn', 'Copy');
+      const dlBtn = button('ytc-vf-export-download', 'ytc-bk-btn is-primary', 'Download .json');
+      actions.append(copyBtn, dlBtn);
+      const status = statusLine();
+
+      // Clipboard blocked: the text goes where it can be selected by hand
+      const fbWrap = el('div', 'ytc-bk-fallback');
+      fbWrap.hidden = true;
+      const fbLab = el('label', '', 'Select and copy backup');
+      fbLab.htmlFor = 'ytc-vf-export-fallback';
+      const fbBox = el('textarea');
+      fbBox.id = 'ytc-vf-export-fallback';
+      fbBox.readOnly = true;
+      fbWrap.append(fbLab, fbBox);
+
+      let syncAll = () => {};
+      const sync = () => {
+        syncAll();
+        copyBtn.disabled = selected.size === 0;
+        dlBtn.disabled = selected.size === 0;
+        dlBtn.textContent = format === 'txt' ? 'Download .txt' : 'Download .json';
+        fbWrap.hidden = true;
+        fbBox.value = '';
+      };
+      const listEl = renderChecklist(items, selected, sync, 'ytc-vfexp');
+      syncAll = toggleAll(all, listEl, items, selected, sync);
+
+      let copyTimer = 0;
+      copyBtn.addEventListener('click', async () => {
+        clearTimeout(copyTimer);
+        const content = vfBackupExport(selected, format);
+        try {
+          await navigator.clipboard.writeText(content);
+          copyBtn.textContent = 'Copied';
+          status.textContent = '';
+          copyTimer = setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
+        } catch {
+          status.textContent = 'Clipboard blocked. Select and copy below, or use Download.';
+          fbBox.value = content;
+          fbWrap.hidden = false;
+          fbBox.focus();
+          fbBox.select();
+        }
+      });
+      let dlTimer = 0;
+      dlBtn.addEventListener('click', () => {
+        clearTimeout(dlTimer);
+        const ext = format === 'txt' ? 'txt' : 'json';
+        const blob = new Blob([vfBackupExport(selected, format)], { type: ext === 'txt' ? 'text/plain' : 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `youtube-custom-collection-video-filter-${new Date().toISOString().slice(0, 10)}.${ext}`;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        dlBtn.textContent = 'Downloaded';
+        dlTimer = setTimeout(() => { if (dlBtn.isConnected) sync(); }, 1500);
+      });
+
+      card.append(fmtField, head, listEl, actions, fbWrap);
+      panel.append(card, status);
+      sync();
+      panel.focus({ preventScroll: true });
+      return;
+    }
+
+    panel.append(panelHeader('Import', back, `${feature.short} \u203a Backup`));
+    panel.setAttribute('aria-label', 'Import');
+    panel.append(el('div', 'ytc-bk-warn', 'Import adds what is new. Where the preview says "Replaces yours", Import asks for a second click first.'));
+
+    const srcCard = el('div', 'ytc-bk-card');
+    const fileInput = el('input');
+    fileInput.id = 'ytc-vf-backup-file';
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    fileInput.style.display = 'none';
+    const fileRow = el('div', 'ytc-bk-src');
+    const fileBtn = button('ytc-vf-backup-file-btn', 'ytc-bk-btn', 'Select .json file');
+    const fileName = el('span', 'ytc-bk-file-name');
+    const clearFileBtn = button('ytc-vf-backup-file-clear', 'ytc-bk-link', 'Clear');
+    fileRow.append(fileBtn, fileName, clearFileBtn);
+    const pasteHead = el('div', 'ytc-bk-head');
+    const pasteLab = el('label', '', 'Or paste JSON');
+    pasteLab.htmlFor = 'ytc-vf-backup';
+    pasteLab.style.fontSize = '12px';
+    const clearPasteBtn = button('ytc-vf-backup-paste-clear', 'ytc-bk-link', 'Clear');
+    pasteHead.append(pasteLab, clearPasteBtn);
+    const box = el('textarea', 'ytc-bk-ta');
+    box.id = 'ytc-vf-backup';
+    box.spellcheck = false;
+    box.placeholder = 'Paste exported JSON here';
+    const srcHint = el('p', 'ytc-bk-hint');
+    srcCard.append(el('p', 'ytc-bk-title', 'Choose a backup source'), fileRow, fileInput, pasteHead, box, srcHint);
+
+    const previewWrap = el('div');
+    const status = statusLine();
+    panel.append(srcCard, previewWrap, status);
+
+    let fileText = '';
+    let loadedFileName = '';
+    const errorCard = (text) => {
+      const card = el('div', 'ytc-bk-card');
+      card.append(el('p', 'ytc-bk-err', text));
+      previewWrap.append(card);
+    };
+
+    // Both replace toggles, kept while the same text is previewed so redraws keep them
+    const opts = { videos: false, presets: false };
+    let lastRaw = null;
+    const setLines = (node, lines) => {
+      node.textContent = '';
+      for (const line of lines) node.append(el('div', '', line));
+    };
+
+    // keep: the choices, open details, search, scroll and focus to carry over when a toggle redraws the preview
+    function renderPreview(keep = null) {
+      vfImportDisarm = null;
+      const panelTop = panel.scrollTop;
+      previewWrap.textContent = '';
+      const hasFile = Boolean(loadedFileName);
+      const hasPaste = Boolean(box.value.trim());
+      fileBtn.disabled = hasPaste;
+      clearFileBtn.hidden = !hasFile;
+      fileName.textContent = loadedFileName;
+      box.disabled = hasFile;
+      clearPasteBtn.hidden = !hasPaste;
+      if (hasFile) srcHint.textContent = 'Clear the selected file to paste JSON instead.';
+      else if (hasPaste) srcHint.textContent = 'Clear the pasted JSON to select a file instead.';
+      else srcHint.textContent = 'Also reads the filters inside a full Custom Collection backup.';
+
+      const raw = hasFile ? fileText : box.value;
+      if (raw !== lastRaw) {
+        lastRaw = raw;
+        opts.videos = false;
+        opts.presets = false;
+        keep = null;
+      }
+      if (!raw.trim()) return;
+      const parsed = vfBackupParse(raw);
+      if (parsed.error) {
+        errorCard(parsed.error);
+        return;
+      }
+      const rows = vfBackupPlan(parsed, opts);
+      const gRow = rows.find((r) => r.kind === 'global');
+      const vRow = rows.find((r) => r.kind === 'videos');
+      const vList = vRow ? vRow.list : [];
+      const free = vRow ? vRow.free : 0;
+      const swappable = vList.filter((v) => v.kind === 'saved').length;
+      const presetRows = rows.filter((r) => r.kind === 'preset');
+      // A replaced preset keeps its place, so only added presets need a free one
+      const places = VF_PRESET_LIMIT - vfReadPresets().length;
+      const nothingNew = rows.every((r) => r.heading || r.off);
+      const canPick = (v) => v.kind === 'new' || (opts.videos && v.kind === 'saved');
+      const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+      // The selection the preview opens with, and the one Select all and the Saved videos box go back to:
+      // new videos (newest first) and added presets only as far as free places go
+      const fitPicks = () => {
+        const out = new Set();
+        let room = free;
+        for (const v of vList) if (v.kind === 'new' ? room-- > 0 : canPick(v)) out.add(v.id);
+        return out;
+      };
+      const fitRows = () => {
+        const out = new Set();
+        let room = places;
+        for (const r of rows) {
+          if (r.heading || r.off || r.kind === 'videos') continue;
+          if (r.mode === 'add' && room-- <= 0) continue;
+          out.add(r.id);
+        }
+        return out;
+      };
+      const rowIds = new Set(rows.filter((r) => !r.heading && !r.off && r.kind !== 'videos').map((r) => r.id));
+      const checked = keep ? new Set([...keep.checked].filter((id) => rowIds.has(id))) : fitRows();
+      const picks = keep ? keep.picks : fitPicks();
+      const pickedSet = () => new Set(vList.filter((v) => canPick(v) && picks.has(v.id)).map((v) => v.id));
+      let query = keep ? keep.query : '';
+      const refs = {};
+      let countLine = null;
+      let listBox = null;
+      const vEls = [];
+
+      const card = el('div', 'ytc-bk-card ytc-vf-bk');
+      card.id = 'ytc-vf-import-preview';
+      const head = el('div', 'ytc-bk-head');
+      const all = button('ytc-vf-import-all', 'ytc-bk-link', 'Deselect all');
+      head.append(el('span', 'ytc-bk-title', 'Import preview (not applied yet)'), all);
+      // One fixed slot for why Import is off and for entries that were left out
+      const hint = el('p', 'ytc-bk-hint');
+      hint.id = 'ytc-vf-import-hint';
+      const applyBtn = button('ytc-vf-import', 'ytc-bk-btn is-primary', '');
+      let armed = false;
+
+      const sync = () => {
+        armed = false;
+        vfImportDisarm = null;
+        applyBtn.classList.remove('is-armed');
+        const pickedNew = vList.filter((v) => v.kind === 'new' && picks.has(v.id)).length;
+        const pickedOld = opts.videos ? vList.filter((v) => v.kind === 'saved' && picks.has(v.id)).length : 0;
+        if (pickedNew + pickedOld) checked.add('videos');
+        else checked.delete('videos');
+        const overVideos = pickedNew - free;
+        const overPresets = presetRows.filter((r) => !r.off && r.mode === 'add' && checked.has(r.id)).length - places;
+        if (gRow && !gRow.off && refs.global) {
+          const on = checked.has('global');
+          refs.global.cnt.textContent = on ? 'Replaces yours' : 'Keeps yours';
+          setLines(refs.global.det, on ? ['Replaces your global filter.', vfSummarize(parsed.global)] : ['Your global filter is kept.']);
+        }
+        if (refs.videos) {
+          const v = refs.videos;
+          const open = vList.filter(canPick);
+          const n = open.filter((x) => picks.has(x.id)).length;
+          v.cb.disabled = !open.length;
+          v.cb.checked = n > 0 && n === open.length;
+          v.cb.indeterminate = n > 0 && n < open.length;
+          v.item.classList.toggle('is-off', !open.length);
+          const newTotal = vList.filter((x) => x.kind === 'new').length;
+          const parts = [];
+          if (newTotal) parts.push(pickedNew === newTotal ? `${newTotal} new` : `${pickedNew} of ${newTotal} new`);
+          if (opts.videos && swappable) parts.push(pickedOld === swappable ? `${swappable} replaced` : `${pickedOld} of ${swappable} replaced`);
+          else if (vList.length > newTotal) parts.push(`${vList.length - newTotal} already saved`);
+          v.cnt.textContent = parts.join(', ');
+          countLine.textContent = `${vfPlural(pickedNew, 'new video')} checked, ${vfPlural(free, 'place')} free.${overVideos > 0 ? ` Uncheck ${overVideos}.` : ''}`;
+          countLine.classList.toggle('is-warn', overVideos > 0);
+          for (const [x, cb] of vEls) cb.checked = canPick(x) && picks.has(x.id);
+        }
+        // A status cut short at narrow widths stays readable on hover
+        for (const id of Object.keys(refs)) refs[id].cnt.title = refs[id].cnt.textContent;
+        const count = checked.size;
+        applyBtn.disabled = !count || overVideos > 0 || overPresets > 0;
+        applyBtn.textContent = nothingNew ? 'Nothing new to import' : count ? `Import ${vfPlural(count, 'checked item')}` : 'Select at least one item';
+        if (overVideos > 0) {
+          hint.textContent = free > 0
+            ? `Only ${vfPlural(free, 'video place')} ${free === 1 ? 'is' : 'are'} free. Uncheck ${vfPlural(overVideos, 'video')}.`
+            : `All ${VF_LIMIT} video places are taken. Uncheck ${vfPlural(overVideos, 'video')}.`;
+        } else if (overPresets > 0) {
+          hint.textContent = places > 0
+            ? `Only ${places} of ${VF_PRESET_LIMIT} preset places ${places === 1 ? 'is' : 'are'} free. Uncheck ${vfPlural(overPresets, 'preset')}.`
+            : `All ${VF_PRESET_LIMIT} preset places are taken. Uncheck ${vfPlural(overPresets, 'preset')}.`;
+        } else {
+          hint.textContent = parsed.skipped ? `${parsed.skipped} invalid ${parsed.skipped === 1 ? 'entry' : 'entries'} will be skipped.` : '';
+        }
+        const fitR = fitRows();
+        const fitP = fitPicks();
+        all.disabled = !fitR.size && !fitP.size;
+        const rowsNow = new Set([...checked].filter((id) => id !== 'videos'));
+        all.textContent = !all.disabled && sameSet(rowsNow, fitR) && sameSet(pickedSet(), fitP) ? 'Deselect all' : 'Select all';
+      };
+
+      const switchRow = (id, text, on, inItem, onClick) => {
+        const b = button(id, inItem ? 'ytc-vf-itoggle is-in' : 'ytc-vf-itoggle', '');
+        b.setAttribute('aria-pressed', String(on));
+        const track = el('span', 'ytc-switch');
+        track.setAttribute('aria-hidden', 'true');
+        b.append(el('span', 'ytc-vf-itoggle-text', text), track);
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      // A toggle changes what rows say, so the preview is drawn again with everything else kept
+      const redraw = (focusId) => {
+        const open = new Set(Object.keys(refs).filter((id) => refs[id].exp.getAttribute('aria-expanded') === 'true'));
+        renderPreview({ checked, picks, open, query, scroll: listBox ? listBox.scrollTop : 0, focusId });
+      };
+
+      const vStatus = { new: 'New', saved: opts.videos ? 'Replaces yours' : 'Already saved', same: 'Same as yours' };
+      const drawVideos = () => {
+        listBox.textContent = '';
+        vEls.length = 0;
+        const q = query.trim().toLowerCase();
+        const shown = q ? vList.filter((v) => (v.entry.title || '').toLowerCase().includes(q) || v.id.toLowerCase().includes(q)) : vList;
+        if (!shown.length) {
+          listBox.append(el('p', 'ytc-vf-inone', `No videos match "${query.trim()}".`));
+          return;
+        }
+        for (const v of shown) {
+          const can = canPick(v);
+          const title = v.entry.title || v.id;
+          const row = el('label', can ? 'ytc-vf-iv' : 'ytc-vf-iv is-off');
+          row.title = title;
+          const cb = el('input', 'ytc-bk-cb');
+          cb.type = 'checkbox';
+          cb.id = `ytc-vfimp-v-${v.id}`;
+          cb.disabled = !can;
+          cb.addEventListener('change', () => {
+            if (cb.checked) picks.add(v.id);
+            else picks.delete(v.id);
+            sync();
+          });
+          row.append(cb, el('span', 'ytc-vf-iv-title', title), el('span', 'ytc-vf-iv-st', vStatus[v.kind]));
+          listBox.append(row);
+          vEls.push([v, cb]);
+        }
+      };
+
+      for (const r of rows) {
+        if (r.heading) continue;
+        if (keep && keep.open.has(r.id)) r.open = true;
+        r.decorate = (p) => { refs[r.id] = p; };
+      }
+      if (vRow) {
+        // Partly or not checked: everything that fits. Already everything that fits: nothing
+        vRow.onCheck = () => {
+          const fit = fitPicks();
+          const same = sameSet(pickedSet(), fit);
+          for (const v of vList) picks.delete(v.id);
+          if (!same) for (const id of fit) picks.add(id);
+        };
+        vRow.decorate = (p) => {
+          refs.videos = p;
+          p.det.classList.add('ytc-vf-idet');
+          if (swappable) {
+            p.irow.after(switchRow('ytc-vf-import-rv', 'Replace videos you already saved', opts.videos, true, () => {
+              opts.videos = !opts.videos;
+              for (const v of vList) {
+                if (v.kind !== 'saved') continue;
+                if (opts.videos) picks.add(v.id);
+                else picks.delete(v.id);
+              }
+              redraw('ytc-vf-import-rv');
+            }));
+          }
+          countLine = el('p', 'ytc-vf-icount');
+          p.det.append(countLine);
+          if (vList.length > 5) {
+            const srow = el('div', 'ytc-vf-isearch');
+            const lab = el('label', '', 'Search');
+            lab.htmlFor = 'ytc-vf-import-search';
+            const input = el('input', 'ytc-vf-search');
+            input.type = 'search';
+            input.id = 'ytc-vf-import-search';
+            input.placeholder = 'Title or video ID';
+            input.value = query;
+            input.addEventListener('input', () => {
+              query = input.value;
+              drawVideos();
+              sync();
+            });
+            srow.append(lab, input);
+            p.det.append(srow);
+          }
+          // Over five videos the box keeps one height, so typing a search never moves what is below
+          listBox = el('div', vList.length > 5 ? 'ytc-vf-ilist is-fixed' : 'ytc-vf-ilist');
+          p.det.append(listBox);
+          drawVideos();
+        };
+      }
+      const shown = [];
+      for (const r of rows) {
+        shown.push(r);
+        if (r.heading && presetRows.some((x) => x.clash)) {
+          const wrap = el('div', 'ytc-bk-item ytc-vf-iopt');
+          wrap.append(switchRow('ytc-vf-import-rp', 'Replace your presets that have the same name', opts.presets, false, () => {
+            opts.presets = !opts.presets;
+            redraw('ytc-vf-import-rp');
+          }));
+          shown.push({ node: wrap });
+        }
+      }
+
+      all.addEventListener('click', () => {
+        const clear = all.textContent === 'Deselect all';
+        checked.clear();
+        picks.clear();
+        if (!clear) {
+          for (const id of fitRows()) checked.add(id);
+          for (const id of fitPicks()) picks.add(id);
+        }
+        for (const id of rowIds) if (refs[id]) refs[id].cb.checked = checked.has(id);
+        sync();
+      });
+
+      const swaps = () => (checked.has('global') ? 1 : 0)
+        + (opts.videos ? vList.filter((v) => v.kind === 'saved' && picks.has(v.id)).length : 0)
+        + presetRows.filter((r) => r.mode === 'replace' && !r.off && checked.has(r.id)).length;
+      applyBtn.addEventListener('click', () => {
+        if (applyBtn.disabled) return;
+        // Replacing something of yours takes a second click; adding only does not
+        const n = swaps();
+        if (n && !armed) {
+          armed = true;
+          applyBtn.classList.add('is-armed');
+          applyBtn.textContent = `Click again to replace ${n} of yours`;
+          vfImportDisarm = sync;
+          return;
+        }
+        const message = vfBackupApply(parsed, rows, checked, picks, opts);
+        notifyChange();
+        // Drawn again from what is stored now: what was imported reads as already here
+        renderPreview();
+        status.textContent = message;
+        panel.focus({ preventScroll: true });
+      });
+      applyBtn.addEventListener('blur', () => { if (armed) sync(); });
+
+      const listEl = renderChecklist(shown, checked, sync, 'ytc-vfimp');
+      card.append(head, listEl, hint, applyBtn);
+      previewWrap.append(card);
+      sync();
+      if (keep) {
+        panel.scrollTop = panelTop;
+        if (listBox) listBox.scrollTop = keep.scroll;
+        if (keep.focusId) document.getElementById(keep.focusId)?.focus({ preventScroll: true });
+      }
+    }
+
+    fileBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      if (file.size > BACKUP_MAX_BYTES) {
+        status.textContent = 'File is too large (max 2 MB).';
+        return;
+      }
+      try {
+        fileText = await file.text();
+        loadedFileName = file.name;
+        status.textContent = '';
+        renderPreview();
+      } catch {
+        status.textContent = 'Could not read that file.';
+      }
+    });
+    clearFileBtn.addEventListener('click', () => {
+      fileText = '';
+      loadedFileName = '';
+      status.textContent = '';
+      renderPreview();
+    });
+    clearPasteBtn.addEventListener('click', () => {
+      box.value = '';
+      status.textContent = '';
+      renderPreview();
+    });
+    box.addEventListener('input', () => {
+      status.textContent = '';
+      renderPreview();
+    });
+
+    renderPreview();
+    fileBtn.focus();
+  }
+
+  // ---------- Video Filter presets: one preset ----------
+
+  // The preset open in the panel. Nothing is stored until Save preset
+  let vfDraft = null;
+  // id of a built-in preset or one of the user's; anything else starts a new one, optionally as a copy
+  function vfOpenPreset(id, copyFrom = null) {
+    const hit = vfAllPresets().find((p) => p.id === id);
+    if (hit && !hit.own) vfDraft = { kind: 'builtin', id: hit.id, name: hit.label, values: vfNormalize(hit.values) };
+    else if (hit) vfDraft = { kind: 'own', id: hit.id, name: hit.label, values: vfNormalize(hit.values), baseName: hit.label, baseValues: vfNormalize(hit.values) };
+    else {
+      vfDraft = {
+        kind: 'new',
+        id: '',
+        name: copyFrom ? `${copyFrom.label} copy`.slice(0, VF_PRESET_NAME_MAX) : '',
+        values: vfNormalize(copyFrom ? copyFrom.values : VF_NEUTRAL),
+      };
+    }
+    vfDraft.saved = false;
+    panelState.preset = vfDraft.id || 'new';
+    render();
+    document.getElementById('ytc-panel')?.focus({ preventScroll: true });
+  }
+
+  function renderVfPreset(panel, feature) {
+    const d = vfDraft;
+    const locked = d.kind === 'builtin';
+    const leave = () => {
+      panelState.preset = null;
+      render();
+      panel.focus({ preventScroll: true });
+    };
+    const title = d.kind === 'new' ? 'New preset' : d.kind === 'own' ? d.baseName : d.name;
+    panel.textContent = '';
+    const desc = document.createElement('p');
+    desc.className = 'ytc-desc';
+    desc.textContent = locked
+      ? 'Built-in preset. It cannot be changed.'
+      : d.kind === 'new' ? 'Name it and set the sliders. It joins the Preset menu.' : 'One of your presets. Pick it in the Preset menu.';
+    panel.append(panelHeader(title, leave, `${feature.short} \u203a Presets`), desc, document.createElement('hr'));
+    panel.setAttribute('aria-label', title);
+
+    const box = document.createElement('div');
+    box.className = 'ytc-vf-box ytc-vf-pbox';
+    const nameRow = document.createElement('div');
+    nameRow.className = 'ytc-vf-mode-row';
+    const nameLab = document.createElement('label');
+    nameLab.htmlFor = 'ytc-vf-pr-name';
+    nameLab.textContent = 'Name';
+    const nameIn = document.createElement('input');
+    nameIn.type = 'text';
+    nameIn.id = 'ytc-vf-pr-name';
+    nameIn.className = 'ytc-vf-pinput';
+    nameIn.maxLength = VF_PRESET_NAME_MAX;
+    nameIn.autocomplete = 'off';
+    nameIn.spellcheck = false;
+    nameIn.value = d.name;
+    nameIn.disabled = locked;
+    nameIn.setAttribute('aria-describedby', 'ytc-vf-pr-note');
+    nameRow.append(nameLab, nameIn);
+    box.append(nameRow);
+
+    // One row under the sliders: Delete on the left, the reason Save is off, then Save
+    const acts = document.createElement('div');
+    acts.className = 'ytc-acts ytc-vf-pacts';
+    const note = document.createElement('span');
+    note.id = 'ytc-vf-pr-note';
+    note.className = 'ytc-vf-pnote';
+    note.setAttribute('role', 'status');
+    const pill = (id, text, cls) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.id = id;
+      b.className = cls ? `ytc-pill ${cls}` : 'ytc-pill';
+      const label = document.createElement('span');
+      label.textContent = text;
+      b.append(label);
+      return b;
+    };
+    let sync = () => {};
+    vfSliderRows(box, {
+      prefix: 'ytc-vf-pr-',
+      cur: () => d.values,
+      commit: (next) => {
+        d.values = vfNormalize(next);
+        d.saved = false;
+        sync();
+      },
+      after: () => {},
+      locked,
+    });
+
+    if (locked) {
+      const copy = pill('ytc-vf-pr-copy', 'Copy to a new preset');
+      const full = vfReadPresets().length >= VF_PRESET_LIMIT;
+      copy.disabled = full;
+      if (full) copy.title = `${VF_PRESET_LIMIT} presets reached`;
+      copy.addEventListener('click', () => vfOpenPreset('', { label: d.name, values: d.values }));
+      acts.append(note, copy);
+    } else {
+      const save = pill('ytc-vf-pr-save', 'Save preset', 'is-primary');
+      sync = () => {
+        const problem = vfPresetProblem(d.name, d.values, d.id);
+        const changed = d.kind === 'new' || vfCleanName(d.name) !== d.baseName || !vfEqual(d.values, d.baseValues);
+        save.disabled = problem.block || !changed;
+        note.textContent = d.saved ? 'Saved.' : problem.text;
+        note.classList.toggle('is-ok', d.saved);
+      };
+      save.addEventListener('click', () => {
+        if (save.disabled) return;
+        d.id = vfStorePreset(d.id, d.name, d.values);
+        d.kind = 'own';
+        d.name = vfCleanName(d.name);
+        d.baseName = d.name;
+        d.baseValues = vfNormalize(d.values);
+        d.saved = true;
+        panelState.preset = d.id;
+        notifyChange();
+        render();
+        panel.focus({ preventScroll: true });
+      });
+      nameIn.addEventListener('input', () => {
+        d.name = nameIn.value;
+        d.saved = false;
+        sync();
+      });
+      nameIn.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        save.click();
+      });
+      if (d.kind === 'own') {
+        const del = pill('ytc-vf-pr-del', 'Delete preset', 'ytc-vf-pdel');
+        let armed = false;
+        del.addEventListener('click', () => {
+          if (!armed) {
+            armed = true;
+            del.classList.add('is-armed');
+            del.firstChild.textContent = 'Click again to delete';
+            return;
+          }
+          vfDeletePreset(d.id);
+          notifyChange();
+          leave();
+        });
+        acts.append(del);
+      }
+      acts.append(note, save);
+      sync();
+    }
+    panel.append(box, acts);
+  }
+
   function notifyChange() {
     document.dispatchEvent(new Event('ytc-change'));
   }
@@ -1813,6 +2992,11 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
   function render(preserveFocus = false) {
     const panel = document.getElementById('ytc-panel');
     if (!panel || !panelState) return;
+    if (panelState.view !== 'sub' || panelState.sub !== 'vf-presets' || !panelState.preset) {
+      panelState.preset = null;
+      vfDraft = null;
+    }
+    if (panelState.view !== 'sub' || panelState.sub !== 'vf-backup') panelState.vfBackup = null;
     panel.classList.toggle('ytc-bm-mode', panelState.view === 'list');
     panel.classList.toggle('ytc-ra-mode', panelState.view === 'reapply');
     panel.classList.remove('ytc-foot-mode');
@@ -1854,6 +3038,14 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         render();
         return;
       }
+      if (sub.id === 'vf-presets' && panelState.preset && vfDraft) {
+        renderVfPreset(panel, feature);
+        return;
+      }
+      if (sub.id === 'vf-backup' && panelState.vfBackup) {
+        renderVfBackup(panel, feature);
+        return;
+      }
       panel.textContent = '';
       const bar = panelHeader(sub.title, () => {
         panelState.view = 'settings';
@@ -1885,18 +3077,13 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         modeRow.className = 'ytc-vf-mode-row';
         const modeLab = document.createElement('label');
         modeLab.htmlFor = 'ytc-vf-g-mode';
-        modeLab.textContent = 'Mode';
+        modeLab.textContent = 'Preset';
         const modeSelect = document.createElement('select');
         modeSelect.id = 'ytc-vf-g-mode';
         labelWorksControl(modeLab, modeSelect);
         modeSelect.className = 'ytc-ctl-select';
-        modeSelect.setAttribute('aria-label', 'Global filter mode');
-        for (const [val, label] of [...VF_PRESETS.map((pr) => [pr.id, pr.label]), ['custom', 'Custom']]) {
-          const opt = document.createElement('option');
-          opt.value = val;
-          opt.textContent = label;
-          modeSelect.append(opt);
-        }
+        modeSelect.setAttribute('aria-label', 'Global filter preset');
+        vfFillPresetSelect(modeSelect);
         const syncMode = () => {
           modeSelect.value = vfDetectMode(glob, false);
           modeSelect.classList.toggle('is-changed', modeSelect.value !== 'neutral');
@@ -1905,99 +3092,82 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         holdSelectWidth(modeSelect);
         modeSelect.addEventListener('change', () => {
           if (modeSelect.value === 'custom') return;
-          const preset = VF_PRESETS.find((pr) => pr.id === modeSelect.value);
+          const preset = vfAllPresets().find((pr) => pr.id === modeSelect.value);
           if (!preset) return;
-          commitGlobal({ ...VF_NEUTRAL, ...preset.values });
+          commitGlobal(preset.values);
           render();
         });
         modeRow.append(modeLab, modeSelect);
         box.append(modeRow);
-        for (const p of VF_PARAMS) {
-          const off = vfIsOff(glob, p.key);
-          const row = document.createElement('div');
-          row.className = off ? 'ytc-vf-srow is-muted' : 'ytc-vf-srow';
-          const nameBtn = document.createElement('button');
-          nameBtn.type = 'button';
-          nameBtn.className = 'ytc-vf-sname';
-          nameBtn.setAttribute('aria-pressed', String(!off));
-          nameBtn.title = `Click to toggle ${p.label}`;
-          nameBtn.textContent = p.label;
-          const input = document.createElement('input');
-          input.type = 'range';
-          input.id = `ytc-vf-g-${p.key}`;
-          input.min = String(p.min);
-          input.max = String(p.max);
-          input.step = String(p.step);
-          input.value = String(glob[p.key]);
-          vfPaintRange(input);
-          input.setAttribute('aria-label', p.label);
-          const valBtn = document.createElement('button');
-          valBtn.type = 'button';
-          valBtn.className = 'ytc-vf-sval';
-          valBtn.title = `Click to type ${p.label}`;
-          valBtn.textContent = vfFormat(p, glob[p.key]);
-          const rstBtn = document.createElement('button');
-          rstBtn.type = 'button';
-          rstBtn.className = 'ytc-vf-srst';
-          rstBtn.setAttribute('aria-label', `Reset ${p.label}`);
-          rstBtn.title = `Reset ${p.label}`;
-          rstBtn.textContent = '↺';
-          rstBtn.disabled = !off && glob[p.key] === p.def;
-          const syncRow = () => {
-            const muted = vfIsOff(glob, p.key);
-            row.className = muted ? 'ytc-vf-srow is-muted' : 'ytc-vf-srow';
-            nameBtn.setAttribute('aria-pressed', String(!muted));
-            input.value = String(glob[p.key]);
-            vfPaintRange(input);
-            valBtn.textContent = vfFormat(p, glob[p.key]);
-            rstBtn.disabled = !muted && glob[p.key] === p.def;
-            syncMode();
-          };
-          const update = (v, store = true) => {
-            const nextDisabled = (glob.disabled || []).filter((k) => k !== p.key);
-            commitGlobal({ ...glob, [p.key]: v, disabled: nextDisabled }, store);
-            syncRow();
-          };
-          nameBtn.addEventListener('click', () => {
-            const nextDisabled = new Set(glob.disabled || []);
-            if (nextDisabled.has(p.key)) nextDisabled.delete(p.key);
-            else nextDisabled.add(p.key);
-            commitGlobal({ ...glob, disabled: [...nextDisabled] });
-            syncRow();
-          });
-          input.addEventListener('input', () => { vfPaintRange(input); update(Number(input.value), false); });
-          input.addEventListener('change', () => update(Number(input.value)));
-          valBtn.addEventListener('click', () => {
-            const numIn = document.createElement('input');
-            numIn.type = 'number';
-            numIn.className = 'ytc-vf-snum';
-            numIn.min = String(p.min);
-            numIn.max = String(p.max);
-            numIn.step = String(p.step);
-            numIn.value = String(glob[p.key]);
-            let done = false;
-            const finish = (commit) => {
-              if (done) return;
-              done = true;
-              const rawVal = numIn.value.trim();
-              const parsed = rawVal === '' ? NaN : Number(rawVal);
-              numIn.replaceWith(valBtn);
-              if (commit && Number.isFinite(parsed)) update(parsed);
-            };
-            numIn.addEventListener('keydown', (e) => {
-              if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(true); }
-              else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
-            });
-            numIn.addEventListener('blur', () => finish(true));
-            valBtn.replaceWith(numIn);
-            numIn.focus();
-            numIn.select();
-          });
-          rstBtn.addEventListener('click', () => update(p.def));
-          row.append(nameBtn, input, valBtn, rstBtn);
-          box.append(row);
-        }
+        vfSliderRows(box, { prefix: 'ytc-vf-g-', cur: () => glob, commit: commitGlobal, after: syncMode });
         panel.append(box);
+        return;
+      }
+
+      if (sub.id === 'vf-backup') {
+        const videos = Object.keys(vfReadVideos()).length;
+        const mine = vfReadPresets().length;
+        const holds = [videos ? vfPlural(videos, 'video') : '', mine ? vfPlural(mine, 'preset') : ''].filter(Boolean).join(', ');
+        const nav = (label, value, to) => {
+          const btn = settingRow(label, value, () => {
+            panelState.vfBackup = to;
+            render();
+          });
+          btn.append(chevron());
+          return btn;
+        };
+        const expRow = nav('Export', holds || 'Global filter', 'export');
+        panel.append(expRow, nav('Import', 'File or JSON', 'import'));
+        return;
+      }
+
+      if (sub.id === 'vf-presets') {
+        const mine = vfReadPresets();
+        const section = (text) => {
+          const p = document.createElement('p');
+          p.className = 'ytc-section';
+          p.textContent = text;
+          return p;
+        };
+        // The name keeps up to half the row; the short codes take the rest and end in an ellipsis
+        const presetRow = (id, name, values) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ytc-vf-prow';
+          const label = document.createElement('span');
+          label.textContent = name;
+          const codes = document.createElement('span');
+          codes.className = 'ytc-value';
+          codes.textContent = vfShortSummary(values);
+          btn.title = vfSummarize(values);
+          btn.append(label, codes, chevron());
+          btn.addEventListener('click', () => vfOpenPreset(id));
+          return btn;
+        };
+        panel.append(section('Built-in'));
+        for (const p of VF_PRESETS) panel.append(presetRow(p.id, p.label, vfNormalize({ ...VF_NEUTRAL, ...p.values })));
+        const head = document.createElement('div');
+        head.className = 'ytc-vf-phead';
+        const count = document.createElement('span');
+        count.id = 'ytc-vf-pcount';
+        count.textContent = `Your presets · ${mine.length} of ${VF_PRESET_LIMIT}`;
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.id = 'ytc-vf-pnew';
+        add.className = 'ytc-pill';
+        add.textContent = '+ New preset';
+        add.disabled = mine.length >= VF_PRESET_LIMIT;
+        if (add.disabled) add.title = `${VF_PRESET_LIMIT} presets reached`;
+        add.addEventListener('click', () => vfOpenPreset(''));
+        head.append(count, add);
+        panel.append(head);
+        if (!mine.length) {
+          const none = document.createElement('p');
+          none.className = 'ytc-empty';
+          none.textContent = 'None yet. Make one here, or with Save filter in the player.';
+          panel.append(none);
+        }
+        for (const p of mine) panel.append(presetRow(p.id, p.name, p));
         return;
       }
 
@@ -2015,7 +3185,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           search.type = 'search';
           search.id = 'ytc-vf-vsearch';
           search.className = 'ytc-vf-search';
-          search.placeholder = 'Search title, ID, or filter...';
+          search.placeholder = 'Title, ID, or filter';
           search.setAttribute('aria-label', 'Search saved videos');
           search.value = vfPanelFilter.query;
 
@@ -2035,7 +3205,14 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             sortSel.append(opt);
           }
           sortSel.value = vfPanelFilter.sort;
-          vbar.append(search, sortSel);
+          const fieldLabel = (forId, text) => {
+            const lab = document.createElement('label');
+            lab.className = 'ytc-vf-vlabel';
+            lab.htmlFor = forId;
+            lab.textContent = text;
+            return lab;
+          };
+          vbar.append(fieldLabel(search.id, 'Search'), search, fieldLabel(sortSel.id, 'Sort'), sortSel);
           panel.append(vbar);
 
           const listBox = document.createElement('div');
@@ -4516,6 +5693,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     keys.add('bookmarkMeta');
     keys.add('vfGlobal');
     keys.add('vfVideos');
+    keys.add('vfPresets');
     return keys;
   };
 
@@ -4525,6 +5703,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     if (key === 'bookmarkMeta') return isMarkMetaMap(value);
     if (key === 'vfGlobal') return vfValidFilter(value);
     if (key === 'vfVideos') return vfValidVideos(value);
+    if (key === 'vfPresets') return vfValidPresets(value);
     const row = rowOf(key);
     if (!row) return false;
     if (row.type === 'toggle') return typeof value === 'boolean';
@@ -4546,6 +5725,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     if (moduleId === 'videoFilter') {
       keys.add('vfGlobal');
       keys.add('vfVideos');
+      keys.add('vfPresets');
     }
     return keys;
   }
@@ -4685,7 +5865,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     return format === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
   }
 
-  const BACKUP_LIBRARY_KEYS = new Set(['bookmarks', 'bookmarkMeta', 'vfVideos']);
+  const BACKUP_LIBRARY_KEYS = new Set(['bookmarks', 'bookmarkMeta', 'vfVideos', 'vfPresets']);
 
   function groupParsedImport(parsed) {
     const byId = new Map();
@@ -4729,9 +5909,22 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
   function renderChecklist(groups, selected, onToggle, idPrefix) {
     const list = document.createElement('div');
     list.className = 'ytc-bk-list';
+    // g.node: a ready element; g.lines: details, one per line; g.open: details shown;
+    // g.onCheck(cb): handles the checkbox instead of selected; g.decorate(parts): last changes to the built row
     for (const g of groups) {
+      if (g.node) {
+        list.append(g.node);
+        continue;
+      }
+      if (g.heading) {
+        const sub = document.createElement('p');
+        sub.className = 'ytc-bk-sub';
+        sub.textContent = g.heading;
+        list.append(sub);
+        continue;
+      }
       const item = document.createElement('div');
-      item.className = 'ytc-bk-item';
+      item.className = g.off ? 'ytc-bk-item is-off' : 'ytc-bk-item';
 
       const irow = document.createElement('div');
       irow.className = 'ytc-bk-irow';
@@ -4743,29 +5936,40 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       cb.className = 'ytc-bk-cb';
       cb.id = `${idPrefix}-${g.id}`;
       cb.checked = selected.has(g.id);
+      cb.disabled = !!g.off;
       cb.addEventListener('change', () => {
-        if (cb.checked) selected.add(g.id);
+        if (g.onCheck) g.onCheck(cb);
+        else if (cb.checked) selected.add(g.id);
         else selected.delete(g.id);
         onToggle();
       });
       const name = document.createElement('span');
+      name.className = 'ytc-bk-name';
       name.textContent = g.label;
       const cnt = document.createElement('span');
       cnt.className = 'ytc-bk-cnt';
-      cnt.textContent = g.entries.length ? `${g.entries.length} key${g.entries.length === 1 ? '' : 's'}` : 'Defaults';
+      cnt.textContent = g.count ?? (g.entries.length ? `${g.entries.length} key${g.entries.length === 1 ? '' : 's'}` : 'Defaults');
       label.append(cb, name, cnt);
 
       const det = document.createElement('div');
       det.className = 'ytc-bk-det';
-      det.hidden = true;
-      det.textContent = g.entries.length
-        ? g.entries.map(([k, v]) => `${k}: ${formatBackupValue(v)}`).join(' · ')
-        : 'Using default values';
+      det.hidden = !g.open;
+      if (g.lines) {
+        for (const line of g.lines) {
+          const ln = document.createElement('div');
+          ln.textContent = line;
+          det.append(ln);
+        }
+      } else {
+        det.textContent = g.detail ?? (g.entries.length
+          ? g.entries.map(([k, v]) => `${k}: ${formatBackupValue(v)}`).join(' · ')
+          : 'Using default values');
+      }
 
       const exp = document.createElement('button');
       exp.type = 'button';
       exp.className = 'ytc-bk-exp';
-      exp.setAttribute('aria-expanded', 'false');
+      exp.setAttribute('aria-expanded', String(!!g.open));
       exp.setAttribute('aria-label', `Details for ${g.label}`);
       exp.textContent = '\u203a';
       exp.addEventListener('click', () => {
@@ -4777,6 +5981,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       irow.append(label, exp);
       item.append(irow, det);
       list.append(item);
+      if (g.decorate) g.decorate({ item, irow, cb, cnt, det, exp });
     }
     return list;
   }
@@ -6497,6 +7702,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     reset: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
     video: 'M3 6h18v12H3zM10 9l5 3-5 3z',
     globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+    listAdd: 'M4 6h11M4 12h11M4 18h6M18 14v6M15 17h6',
   };
 
   const sheetCount = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -11849,6 +13055,10 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 #ytc-vf-popover .ytc-vf-menu .ytc-vf-del{color:#ff8a80}
 #ytc-vf-popover .ytc-vf-menu .ytc-vf-del.is-armed{color:#ff6b60}
 #ytc-vf-popover .ytc-vf-menu button:disabled{color:#777}
+#ytc-vf-popover .ytc-vf-state.is-error{min-width:0;overflow:hidden;white-space:nowrap;color:#ff8a80}
+#ytc-vf-popover .ytc-vf-foot.is-naming{gap:6px}
+#ytc-vf-popover .ytc-vf-foot label{flex:0 0 auto;margin-right:2px;color:#e8e8e8;font-size:12px;font-weight:500}
+#ytc-vf-popover .ytc-vf-pname{flex:1 1 auto;min-width:0;height:28px;padding:0 8px;border:1px solid rgba(255,255,255,.18);border-radius:8px;background:#111;color:#f1f1f1;font:400 13px Roboto,Arial,sans-serif}
 #ytc-vf-popover .ytc-vf-menu hr{height:1px;margin:6px 0;border:0;background:rgba(255,255,255,.1)}
 @media (prefers-reduced-motion:reduce){#ytc-vf-popover .ytc-vf-name::before{transition:none}}
 `;
@@ -12051,6 +13261,8 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   }
 
   let vfDeleteArmed = false;
+  // True while a redraw nobody asked for removes the old popover content (see vfRenderPopover)
+  let vfQuietRedraw = false;
 
   function vfCloseNativePlayerPopups(player, ownBtn) {
     if (!player) return;
@@ -12094,6 +13306,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   function vfClosePopover() {
     vfDeleteArmed = false;
     vfMoreOpen = false;
+    vfNaming = null;
     vfSettingsObserver?.disconnect();
     vfSettingsObserver = null;
     document.removeEventListener('pointerdown', vfOutsidePointer, true);
@@ -12120,7 +13333,13 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       if (document.activeElement?.classList.contains('ytc-vf-num')) return;
       e.preventDefault();
       e.stopPropagation();
-      // Escape closes the Save filter menu first, then the popover
+      // Escape leaves the preset name row first, then closes the Save filter menu, then the popover
+      if (vfNaming) {
+        vfNaming = null;
+        vfRenderPopover();
+        document.getElementById('ytc-vf-save')?.focus();
+        return;
+      }
       if (vfMenuOpen()) {
         vfCloseMenu(true);
         return;
@@ -12134,6 +13353,8 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   // from the global filter or are turned off
   const VF_MAIN_KEYS = ['brightness', 'contrast', 'saturation', 'gamma'];
   let vfMoreOpen = false;
+  // Set while Save as new preset is asking for a name: the footer shows a name row instead of Save filter
+  let vfNaming = null;
 
   // A slider "matches" the global filter when its value and its on/off state are the same
   const vfMatchesGlobal = (values, glob, key) => values[key] === glob[key] && vfIsOff(values, key) === vfIsOff(glob, key);
@@ -12159,7 +13380,10 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     if (focusButton) btn?.focus();
   }
 
-  function vfRenderPopover() {
+  // keep: a redraw the user did not ask for (a setting change, the timed refresh) keeps what the
+  // user is in the middle of: the open Save filter menu, an armed Remove, the focus, and a value
+  // being typed. A redraw after an action starts fresh. The preset name row is kept either way.
+  function vfRenderPopover(keep = false) {
     const player = playerEl();
     if (!player) return;
     let pop = document.getElementById('ytc-vf-popover');
@@ -12180,12 +13404,29 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       }, true);
       player.append(pop);
     }
+    const active = document.activeElement;
+    const nameHadFocus = active?.id === 'ytc-vf-pop-name';
+    const nameSel = nameHadFocus ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+    const menuWasOpen = keep && !vfNaming && vfMenuOpen();
+    const wasArmed = menuWasOpen && vfDeleteArmed;
+    // Menu items have no id, so the focused one is found again by its place in the menu
+    const menuFocus = [...pop.querySelectorAll('.ytc-vf-menu button')].indexOf(active);
+    const focusId = keep && pop.contains(active) ? active.id : '';
+    // A value being typed into a slider's text field is opened again with its text, not applied
+    const typing = focusId.startsWith('ytc-vf-num-')
+      ? { key: focusId.slice('ytc-vf-num-'.length), value: active.value, sel: [active.selectionStart, active.selectionEnd] }
+      : null;
+    // Removing a focused text field blurs it, and its blur would apply the half-typed value
+    vfQuietRedraw = keep;
     pop.textContent = '';
+    vfQuietRedraw = false;
     vfDeleteArmed = false;
 
     const st = vfStatus();
     const glob = vfReadGlobal();
     const icon = (name) => sheetIcon(name);
+    // Set by the footer below: sliders redraw in place, and the footer has to follow the new values
+    let syncFoot = () => {};
 
     const head = document.createElement('div');
     head.className = 'ytc-vf-head';
@@ -12214,17 +13455,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     modeSelect.id = 'ytc-vf-mode';
     labelWorksControl(modeLab, modeSelect);
     modeSelect.className = 'ytc-vf-select';
-    for (const [val, label] of [
-      ...(st.hasOverride ? [['video', 'This video']] : []),
-      ['global', 'Default / Global'],
-      ...VF_PRESETS.map((pr) => [pr.id, pr.label]),
-      ['custom', 'Custom'],
-    ]) {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = label;
-      modeSelect.append(opt);
-    }
+    vfFillPresetSelect(modeSelect, [...(st.hasOverride ? [['video', 'This video']] : []), ['global', 'Default / Global']]);
     modeSelect.value = vfDetectMode(vfLive.values, true);
     modeSelect.addEventListener('change', () => {
       const choice = modeSelect.value;
@@ -12237,9 +13468,9 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       } else if (choice === 'global') {
         vfLive.values = vfReadGlobal();
       } else {
-        const preset = VF_PRESETS.find((pr) => pr.id === choice);
+        const preset = vfAllPresets().find((pr) => pr.id === choice);
         if (!preset) return;
-        vfLive.values = vfNormalize({ ...VF_NEUTRAL, ...preset.values });
+        vfLive.values = vfNormalize(preset.values);
       }
       vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
       vfApply();
@@ -12343,6 +13574,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         const nextSt = vfStatus();
         state.textContent = nextSt.text;
         state.className = `ytc-vf-state ${nextSt.cls}`.trim();
+        syncFoot();
         if (throttle) vfScheduleApply();
         else vfApply();
       };
@@ -12364,6 +13596,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         const numIn = document.createElement('input');
         numIn.type = 'text';
         numIn.inputMode = 'decimal';
+        numIn.id = `ytc-vf-num-${p.key}`;
         numIn.className = 'ytc-vf-num';
         numIn.value = String(vfLive.values[p.key]);
         numIn.setAttribute('aria-label', `${p.label} value`);
@@ -12380,7 +13613,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
           if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(true); }
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
         });
-        numIn.addEventListener('blur', () => finish(true));
+        numIn.addEventListener('blur', () => { if (!vfQuietRedraw) finish(true); });
         valBtn.replaceWith(numIn);
         numIn.focus();
         numIn.select();
@@ -12397,8 +13630,8 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       paintRow();
     }
 
-    // Footer: one Save filter button whose menu saves for this video, saves as the global filter,
-    // or removes this video's own filter (greyed out while it has none; second click to remove)
+    // Footer: one Save filter button whose menu saves for this video, saves as the global filter, saves a
+    // new preset, or removes this video's own filter (greyed out while it has none; second click to remove)
     const foot = document.createElement('div');
     foot.className = 'ytc-vf-foot';
     const saveBtn = document.createElement('button');
@@ -12462,7 +13695,29 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     delBtn.className = 'ytc-vf-del';
     delBtn.disabled = !st.hasOverride;
     delBtn.title = st.hasOverride ? '' : 'Nothing is saved for this video';
-    menu.append(saveVid, saveGlob, sep, delBtn);
+    // Only the user stands Remove down; a redraw keeps it armed while there is still a filter to remove
+    if (wasArmed && st.hasOverride) {
+      vfDeleteArmed = true;
+      delBtn.classList.add('is-armed');
+      delBtn.lastChild.textContent = 'Click again to remove';
+    }
+    // A preset is a look for any video; it does not save anything for this video or as the global filter
+    const savePre = menuItem('Save as new preset', 'listAdd', () => {
+      vfNaming = { name: '' };
+      vfRenderPopover();
+      document.getElementById('ytc-vf-pop-name')?.focus();
+    });
+    savePre.id = 'ytc-vf-save-preset';
+    // Greyed out, with the reason as its tooltip, while the values already are a preset or the list is full
+    const syncSavePre = () => {
+      const sameAs = vfPresetMatch(vfLive.values);
+      const presetsFull = vfReadPresets().length >= VF_PRESET_LIMIT;
+      savePre.disabled = !!sameAs || presetsFull;
+      savePre.title = sameAs ? `Already saved as ${sameAs.label}` : presetsFull ? `${VF_PRESET_LIMIT} presets reached` : '';
+    };
+    syncSavePre();
+    syncFoot = syncSavePre;
+    menu.append(saveVid, saveGlob, savePre, sep, delBtn);
 
     const items = () => [...menu.querySelectorAll('button:not(:disabled)')];
     saveBtn.addEventListener('click', () => {
@@ -12488,9 +13743,89 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     menu.addEventListener('focusout', (e) => {
       if (!menu.hidden && !pop.contains(e.relatedTarget)) vfCloseMenu(false);
     });
-    foot.append(menu, saveBtn);
+    if (vfNaming) {
+      foot.classList.add('is-naming');
+      const nameLab = document.createElement('label');
+      nameLab.htmlFor = 'ytc-vf-pop-name';
+      nameLab.textContent = 'Preset name';
+      const nameIn = document.createElement('input');
+      nameIn.type = 'text';
+      nameIn.id = 'ytc-vf-pop-name';
+      nameIn.className = 'ytc-vf-pname';
+      nameIn.maxLength = VF_PRESET_NAME_MAX;
+      nameIn.autocomplete = 'off';
+      nameIn.spellcheck = false;
+      nameIn.value = vfNaming.name;
+      const ok = document.createElement('button');
+      ok.type = 'button';
+      ok.id = 'ytc-vf-pop-save';
+      ok.className = 'ytc-vf-tb is-blue';
+      ok.textContent = 'Save';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.id = 'ytc-vf-pop-cancel';
+      cancel.className = 'ytc-vf-tb';
+      cancel.textContent = 'Cancel';
+      // The reason Save is off shows in the header's status slot, so the popover keeps its height
+      const syncName = () => {
+        const problem = vfPresetProblem(vfNaming.name, vfLive.values);
+        const now = vfStatus();
+        ok.disabled = problem.block;
+        ok.title = problem.text;
+        state.className = problem.text ? 'ytc-vf-state is-error' : `ytc-vf-state ${now.cls}`.trim();
+        state.textContent = problem.text || now.text;
+      };
+      syncFoot = syncName;
+      const done = () => {
+        vfNaming = null;
+        vfRenderPopover();
+        document.getElementById('ytc-vf-save')?.focus();
+      };
+      nameIn.addEventListener('input', () => {
+        vfNaming.name = nameIn.value;
+        syncName();
+      });
+      nameIn.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        ok.click();
+      });
+      ok.addEventListener('click', () => {
+        if (ok.disabled) return;
+        vfStorePreset('', vfNaming.name, vfLive.values);
+        done();
+      });
+      cancel.addEventListener('click', done);
+      foot.append(nameLab, nameIn, ok, cancel);
+      syncName();
+    } else {
+      foot.append(menu, saveBtn);
+    }
 
     pop.append(head, top, sliders, foot);
+    if (menuWasOpen) {
+      menu.hidden = false;
+      saveBtn.setAttribute('aria-expanded', 'true');
+      const again = menu.querySelectorAll('button')[menuFocus];
+      if (again && !again.disabled) again.focus();
+      else if (menuFocus >= 0) (items()[0] || saveBtn).focus();
+    }
+    if (typing) {
+      document.getElementById(`ytc-vf-val-${typing.key}`)?.click();
+      const field = document.getElementById(focusId);
+      if (field) {
+        field.value = typing.value;
+        field.setSelectionRange(...typing.sel);
+      }
+    } else if (focusId && !nameHadFocus) {
+      const again = document.getElementById(focusId);
+      if (again && !again.disabled && !again.closest('[hidden]')) again.focus();
+    }
+    if (vfNaming && nameHadFocus) {
+      const nameIn = document.getElementById('ytc-vf-pop-name');
+      nameIn?.focus();
+      nameIn?.setSelectionRange(...nameSel);
+    }
     vfPositionPopover();
     vfUpdateBtn();
   }
@@ -12634,7 +13969,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     vfSyncButton();
     vfApply();
     vfSyncShorts();
-    if (document.getElementById('ytc-vf-popover')) vfRenderPopover();
+    if (document.getElementById('ytc-vf-popover')) vfRenderPopover(true);
   };
 
   document.addEventListener('yt-navigate-finish', () => {

@@ -53,7 +53,7 @@ const VIEWS = {
   'Playlist Tools': ['Watch Later (WL)', 'Normal Playlists', 'Liked Videos (LL)', 'Watch Page'],
   'Quiet Page': ['Playback', 'Feed & Cards', 'Watch Page', 'Shorts', 'Channel & Player', 'Sidebar'],
   'Shorts Custom': ['Open in Watch', 'Layout', 'Player Bar & Overlay', 'Playback & Hotkeys'],
-  'Video Filter': ['Global Default', 'Saved Videos'],
+  'Video Filter': ['Global Default', 'Saved Videos', 'Presets', 'Backup'],
 };
 
 // 1. Every sub-view keeps the panel size, fits its width, names its controls and never moves a row
@@ -364,11 +364,17 @@ for (const dark of [true, false]) {
   await page.context().close();
 }
 
-// 8. Backup Export fits the panel at full height, message line included
+// 8. Backup Export at full height: the 44px rows may make it scroll, but Copy and Download are in view
 {
   const page = await open({ size: { width: 1440, height: 900 } });
   await goto(page, 'Backup', 'Export');
-  check('Export needs no scrolling', await panel(page).evaluate((el) => el.scrollHeight <= el.clientHeight));
+  check('Export: Copy and Download are in view without scrolling', await panel(page).evaluate((el) => {
+    const p = el.getBoundingClientRect();
+    return el.scrollTop === 0 && ['ytc-export-copy', 'ytc-export-download'].every((id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return r.top >= p.top && r.bottom <= p.bottom;
+    });
+  }));
   await page.context().close();
 }
 

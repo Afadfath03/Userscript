@@ -277,9 +277,9 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   // Save filter menu: Remove greyed out with no saved filter, Escape closes the menu first
   await page.click('#ytc-vf-save');
   const menu = page.locator('#ytc-vf-menu');
-  check('save menu: opens with Save for this video, Save as global filter and Remove this video\'s filter',
+  check('save menu: opens with Save for this video, Save as global filter, Save as new preset and Remove this video\'s filter',
     await menu.isVisible() &&
-    JSON.stringify((await menu.getByRole('menuitem').allTextContents())) === JSON.stringify(['Save for this video', 'Save as global filter', "Remove this video's filter"]) &&
+    JSON.stringify((await menu.getByRole('menuitem').allTextContents())) === JSON.stringify(['Save for this video', 'Save as global filter', 'Save as new preset', "Remove this video's filter"]) &&
     (await page.locator('#ytc-vf-save').getAttribute('aria-expanded')) === 'true');
   check('save menu: Remove is greyed out while the video has no filter of its own', await page.locator('#ytc-vf-del-saved').isDisabled());
   await page.keyboard.press('Escape');
