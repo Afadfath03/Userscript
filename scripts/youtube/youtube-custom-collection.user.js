@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.13
+// @version      8.14
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -672,6 +672,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const DELAYS = [[0, '0s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s']];
   const LIMITS = [[0, 'Off'], [3, '3'], [5, '5'], [10, '10'], [20, '20']];
   const STALL_TIMEOUTS = [[3, '3s'], [5, '5s'], [8, '8s'], [10, '10s'], [15, '15s'], [20, '20s']];
+  const SCREENSHOT_ACTIONS = [['download', 'Download'], ['copy', 'Copy to clipboard']];
+  const SCREENSHOT_FORMATS = [['png', 'PNG'], ['webp', 'WebP'], ['jpeg', 'JPEG']];
   const SPEEDS = [['leave', 'Leave as-is'], [0.75, '0.75x'], [1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [1.75, '1.75x'], [2, '2x']];
   const VOLUMES = [['leave', 'Leave as-is'], [0, '0%'], [10, '10%'], [20, '20%'], [30, '30%'], [40, '40%'], [50, '50%'], [60, '60%'], [70, '70%'], [80, '80%'], [90, '90%'], [100, '100%']];
   const ONOFF = [['leave', 'Leave as-is'], ['on', 'On'], ['off', 'Off']];
@@ -813,6 +815,25 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
               return `Auto (${ok}s)`;
             }
             return get('bufferButton', true) === true ? 'Reload button' : 'Off';
+          },
+        },
+        {
+          id: 'screenshot',
+          title: 'Video Screenshot',
+          desc: 'Captures a clean full-resolution frame from the video on watch pages.',
+          rows: [
+            { key: 'screenshotOn', label: 'Video Screenshot', sub: 'Capture the current video frame on watch pages.', type: 'toggle', def: false },
+            { key: 'screenshotAction', label: 'Action', type: 'choice', def: 'download', options: SCREENSHOT_ACTIONS, disabled: () => get('screenshotOn', false) !== true },
+            { key: 'screenshotFormat', label: 'Format', type: 'choice', def: 'png', options: SCREENSHOT_FORMATS, disabled: () => get('screenshotOn', false) !== true || get('screenshotAction', 'download') === 'copy' },
+            { key: 'screenshotButton', label: 'Show screenshot button on player', type: 'toggle', def: true, disabled: () => get('screenshotOn', false) !== true },
+            { key: 'screenshotHotkey', label: 'Shortcut (Shift+S)', sub: 'Press Shift+S on a video to capture a frame.', type: 'toggle', def: true, disabled: () => get('screenshotOn', false) !== true },
+            { key: 'screenshotFilter', label: 'Include Video Filter', sub: 'Apply active Video Filter effects to the capture.', type: 'toggle', def: false, disabled: () => get('screenshotOn', false) !== true },
+          ],
+          summary: () => {
+            if (get('screenshotOn', false) !== true) return 'Off';
+            if (get('screenshotAction', 'download') === 'copy') return 'Copy to clipboard';
+            const fmt = SCREENSHOT_FORMATS.find(([v]) => v === get('screenshotFormat', 'png'))?.[1] || 'PNG';
+            return `Download (${fmt})`;
           },
         },
       ],
@@ -5142,6 +5163,216 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       bufCooldownUntil = 0;
     });
     scheduleBufferSync();
+  }
+
+  // ---------- video screenshot ----------
+
+  {
+    const SHOT_STYLE_ID = 'ytc-shot-style';
+    const shotEnabled = () => isTop && moduleOn('playback') && get('screenshotOn', false) === true;
+    const shotButtonOn = () => shotEnabled() && get('screenshotButton', true) === true;
+    const shotHotkeyOn = () => shotEnabled() && get('screenshotHotkey', true) === true;
+    const shotFilterOn = () => get('screenshotFilter', false) === true;
+    const shotAction = () => (get('screenshotAction', 'download') === 'copy' ? 'copy' : 'download');
+    const shotFormat = () => {
+      const f = get('screenshotFormat', 'png');
+      if (f === 'webp') return { mime: 'image/webp', ext: 'webp', quality: 0.92 };
+      if (f === 'jpeg') return { mime: 'image/jpeg', ext: 'jpg', quality: 0.92 };
+      return { mime: 'image/png', ext: 'png', quality: undefined };
+    };
+
+    let shotToastTimer = 0;
+    function shotToast(text) {
+      document.getElementById('ytc-shot-toast')?.remove();
+      clearTimeout(shotToastTimer);
+      const box = document.createElement('div');
+      box.id = 'ytc-shot-toast';
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-live', 'polite');
+      box.textContent = text;
+      box.style.cssText =
+        'position:fixed;left:24px;bottom:24px;z-index:2147483647;padding:12px 16px;border-radius:8px;background:#0f0f0f;color:#fff;font:14px Roboto,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none';
+      (document.body || document.documentElement).append(box);
+      shotToastTimer = setTimeout(() => box.remove(), 2000);
+    }
+
+    function ensureShotStyle() {
+      if (document.getElementById(SHOT_STYLE_ID)) return;
+      const st = document.createElement('style');
+      st.id = SHOT_STYLE_ID;
+      st.textContent = [
+        '#ytc-shot-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}',
+        '#ytc-shot-btn:hover{opacity:1}',
+        '#ytc-shot-btn:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-3px;opacity:1}',
+        '#ytc-shot-btn svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}',
+      ].join('\n');
+      (document.head || document.documentElement).append(st);
+    }
+
+    function makeShotSvg() {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      const body = document.createElementNS(NS, 'path');
+      body.setAttribute('d', 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z');
+      const lens = document.createElementNS(NS, 'circle');
+      lens.setAttribute('cx', '12');
+      lens.setAttribute('cy', '13');
+      lens.setAttribute('r', '4');
+      svg.append(body, lens);
+      return svg;
+    }
+
+    function formatShotTime(sec) {
+      const total = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      return h > 0 ? `${pad(h)}-${pad(m)}-${pad(s)}` : `${pad(m)}-${pad(s)}`;
+    }
+
+    function buildShotFilename(video, ext = 'png') {
+      const rawTitle = (document.querySelector('ytd-watch-metadata h1 yt-formatted-string, h1.ytd-watch-metadata')?.textContent || document.title || '')
+        .replace(/\s*-\s*YouTube\s*$/i, '')
+        .trim();
+      const safe = rawTitle.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, '_').slice(0, 80).replace(/^_+|_+$/g, '');
+      const base = safe || videoIdFromUrl() || 'youtube-frame';
+      return `${base}_${formatShotTime(video.currentTime)}.${ext}`;
+    }
+
+    function downloadShotBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+      (document.body || document.documentElement).append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function captureVideoScreenshot() {
+      if (!shotEnabled() || location.pathname !== '/watch') return;
+      const player = document.getElementById('movie_player');
+      if (player?.classList.contains('ad-showing')) {
+        shotToast('Screenshot unavailable during ads');
+        return;
+      }
+      const video = player?.querySelector('video') || document.querySelector('video.html5-main-video');
+      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        shotToast('No video frame ready');
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        shotToast('Screenshot blocked by browser');
+        return;
+      }
+      if (shotFilterOn() && video.style.filter) ctx.filter = video.style.filter;
+      try {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      } catch {
+        shotToast('Screenshot blocked by browser');
+        return;
+      }
+      const wantCopy = shotAction() === 'copy';
+      const fmt = wantCopy ? { mime: 'image/png', ext: 'png', quality: undefined } : shotFormat();
+      const filename = buildShotFilename(video, fmt.ext);
+      try {
+        canvas.toBlob(async (blob) => {
+          if (!blob) {
+            shotToast('Screenshot blocked by browser');
+            return;
+          }
+          if (wantCopy) {
+            try {
+              if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('no-clipboard');
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+              shotToast('Screenshot copied');
+              return;
+            } catch {
+              downloadShotBlob(blob, filename);
+              shotToast('Clipboard blocked, downloaded PNG');
+              return;
+            }
+          }
+          downloadShotBlob(blob, filename);
+          shotToast('Screenshot saved');
+        }, fmt.mime, fmt.quality);
+      } catch {
+        shotToast('Screenshot blocked by browser');
+      }
+    }
+
+    function syncShotButton() {
+      if (!shotButtonOn() || location.pathname !== '/watch' || !videoIdFromUrl()) {
+        document.getElementById('ytc-shot-btn')?.remove();
+        return;
+      }
+      const controls = document.querySelector('#movie_player .ytp-right-controls');
+      if (!controls) return;
+      ensureShotStyle();
+      let btn = document.getElementById('ytc-shot-btn');
+      const tip = shotHotkeyOn() ? 'Take video screenshot (Shift+S)' : 'Take video screenshot';
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'ytc-shot-btn';
+        btn.className = 'ytp-button';
+        btn.setAttribute('aria-label', 'Take video screenshot');
+        btn.append(makeShotSvg());
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          captureVideoScreenshot();
+        });
+      }
+      btn.title = tip;
+      const anchor = controls.querySelector('#ytc-buf-refresh, #ytc-vf-btn, #ytvf-btn, .ytp-settings-button');
+      if (anchor && anchor.parentElement) {
+        if (btn.nextElementSibling !== anchor) anchor.parentElement.insertBefore(btn, anchor);
+      } else if (btn.parentElement !== controls) {
+        controls.prepend(btn);
+      }
+    }
+
+    let shotSyncTimer = 0;
+    let shotSyncTries = 0;
+    function scheduleShotSync() {
+      clearTimeout(shotSyncTimer);
+      shotSyncTimer = 0;
+      shotSyncTries = 0;
+      const tick = () => {
+        syncShotButton();
+        const needsButton = shotButtonOn() && location.pathname === '/watch' && Boolean(videoIdFromUrl());
+        const hasButton = !needsButton || Boolean(document.getElementById('ytc-shot-btn'));
+        if (!needsButton || hasButton || ++shotSyncTries >= 8) return;
+        shotSyncTimer = setTimeout(tick, 400);
+      };
+      tick();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (!shotHotkeyOn() || location.pathname !== '/watch') return;
+      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== 's') return;
+      if (document.getElementById('ytc-panel') || document.getElementById('ytc-vf-popover')) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      captureVideoScreenshot();
+    }, true);
+
+    document.addEventListener('yt-navigate-finish', scheduleShotSync);
+    window.addEventListener('yt-page-data-updated', scheduleShotSync);
+    document.addEventListener('ytc-change', scheduleShotSync);
+    document.addEventListener('ytc-reapply', scheduleShotSync);
+    scheduleShotSync();
   }
 
   // ---------- dismiss paused prompt ----------

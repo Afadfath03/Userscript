@@ -63,7 +63,7 @@ check('hub rows carry chevrons', (await page.locator('#ytc-panel .ytc-chevron').
 await page.getByRole('button', { name: /Playback Custom/ }).click();
 await page.waitForTimeout(80);
 check('module panel opens with centered title and breadcrumb', (await title()) === 'Playback Custom');
-check('module panel has 5 split sub-sections', (await page.locator('#ytc-panel .ytc-group button').count()) === 5);
+check('module panel has 6 split sub-sections', (await page.locator('#ytc-panel .ytc-group button').count()) === 6);
 
 await page.getByRole('button', { name: 'Enabled' }).click();
 await page.waitForTimeout(80);
