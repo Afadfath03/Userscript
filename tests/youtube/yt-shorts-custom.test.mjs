@@ -961,6 +961,109 @@ ytd-engagement-panel-section-list-renderer{display:flex;flex-direction:column;he
   fServer.close();
 }
 
+// 11. Short-to-Short navigation preserves the active panel (Description or closed) when YouTube flips to Comments
+{
+  const NAV_HTML = `<!doctype html>
+<html dark><body>
+<ytd-shorts>
+  <ytd-reel-video-renderer id="reel-a" is-active>
+    <div id="player-container"><div id="shorts-player" class="html5-video-player"><video id="vid-a"></video></div></div>
+    <yt-shorts-video-title-view-model id="title-a">Short A</yt-shorts-video-title-view-model>
+    <reel-action-bar-view-model>
+      <button-view-model><button id="comm-btn-a" aria-label="View 10 comments">10</button></button-view-model>
+    </reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+  <ytd-reel-video-renderer id="reel-b">
+    <div id="player-container"><div id="shorts-player-b" class="html5-video-player"><video id="vid-b"></video></div></div>
+    <yt-shorts-video-title-view-model id="title-b">Short B</yt-shorts-video-title-view-model>
+    <reel-action-bar-view-model>
+      <button-view-model><button id="comm-btn-b" aria-label="View 20 comments">20</button></button-view-model>
+    </reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+  <div id="anchored-panel">
+    <ytd-engagement-panel-section-list-renderer id="s-comm" target-id="engagement-panel-comments-section" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN">
+      <div id="visibility-button"><button id="close-comm">x</button></div>
+    </ytd-engagement-panel-section-list-renderer>
+    <ytd-engagement-panel-section-list-renderer id="s-desc" target-id="engagement-panel-structured-description" visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN">
+      <yt-video-title-header-view-model><button-view-model><button id="close-desc">x</button></button-view-model></yt-video-title-header-view-model>
+    </ytd-engagement-panel-section-list-renderer>
+  </div>
+</ytd-shorts>
+</body></html>`;
+  const nServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(NAV_HTML);
+  });
+  await new Promise((r) => nServer.listen(0, r));
+  for (const layout of ['off', 'video', 'description']) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => check(`nav preserve (${layout}) no page error (${e.message})`, false));
+    await page.addInitScript((ly) => {
+      window.__store = { 'ytc.shortsOn': true, 'ytc.shortsLayout': ly, 'ytc.shortsDescBtn': true };
+      window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+      window.GM_setValue = (k, v) => { window.__store[k] = v; };
+      window.GM_deleteValue = (k) => { delete window.__store[k]; };
+      window.GM_listValues = () => Object.keys(window.__store);
+      window.GM_registerMenuCommand = () => 1;
+      window.GM_unregisterMenuCommand = () => {};
+      window.GM_info = { script: { version: '8.8' } };
+      window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+    }, layout);
+    await page.goto(`http://127.0.0.1:${nServer.address().port}/shorts/shortA12345`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      const set = (id, open) => document.getElementById(id).setAttribute('visibility', open ? 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' : 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+      for (const id of ['comm-btn-a', 'comm-btn-b']) document.getElementById(id).addEventListener('click', () => { set('s-desc', false); set('s-comm', true); });
+      for (const id of ['title-a', 'title-b']) document.getElementById(id).addEventListener('click', () => { set('s-comm', false); set('s-desc', true); });
+      document.getElementById('close-comm').addEventListener('click', () => set('s-comm', false));
+      document.getElementById('close-desc').addEventListener('click', () => set('s-desc', false));
+    });
+    await page.addScriptTag({ content: COLLECTION });
+    await page.waitForTimeout(200);
+    if (layout !== 'description') {
+      await page.locator('[data-ytc-shorts-desc-btn] button').click();
+      await page.waitForTimeout(80);
+    }
+    // Simulate Short A -> Short B where YouTube flips Description to Comments
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('yt-navigate-start'));
+      history.pushState({}, '', '/shorts/shortB67890');
+      document.getElementById('reel-a').removeAttribute('is-active');
+      document.getElementById('reel-b').setAttribute('is-active', '');
+      document.getElementById('s-desc').setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
+      document.getElementById('s-comm').setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    await page.waitForTimeout(350);
+    const afterNav = await page.evaluate(() => ({
+      comm: document.getElementById('s-comm').getAttribute('visibility'),
+      desc: document.getElementById('s-desc').getAttribute('visibility'),
+      pressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+    }));
+    check(`next Short preserves Description panel when shortsLayout=${layout}`,
+      afterNav.comm === 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN' &&
+      afterNav.desc === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' &&
+      afterNav.pressed === 'true');
+
+    // Explicit click on Comments right after navigation cancels preservation
+    if (layout === 'off') {
+      await page.click('#comm-btn-b');
+      await page.waitForTimeout(250);
+      const afterManual = await page.evaluate(() => ({
+        comm: document.getElementById('s-comm').getAttribute('visibility'),
+        desc: document.getElementById('s-desc').getAttribute('visibility'),
+        pressed: document.querySelector('[data-ytc-shorts-desc-btn] button')?.getAttribute('aria-pressed'),
+      }));
+      check('explicit Comments click after next Short overrides preservation',
+        afterManual.comm === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' &&
+        afterManual.desc === 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN' &&
+        afterManual.pressed === 'false');
+    }
+    await ctx.close();
+  }
+  nServer.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');
