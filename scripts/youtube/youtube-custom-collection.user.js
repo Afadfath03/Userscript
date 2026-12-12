@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.8
+// @version      8.9
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -5852,12 +5852,23 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       if (!active) { clearPanelPreserve(); layoutAppliedSession = false; lastAppliedLayoutPreset = null; manualPanelState = null; return; }
       if (forcePreset || !layoutAppliedSession || lastAppliedLayoutPreset !== layout) {
         clearPanelPreserve();
+        const ready = layout === 'description'
+          ? Boolean(shortsPanel(DESC_PANEL))
+          : layout === 'comments'
+            ? Boolean(shortsPanel(COMMENTS_PANEL))
+            : true;
+        if (!ready) {
+          layoutAppliedSession = false;
+          lastAppliedLayoutPreset = layout;
+          return;
+        }
         layoutAppliedSession = true;
         lastAppliedLayoutPreset = layout;
         if (layout === 'video') { manualPanelState = 'none'; applyPanelVisibility('none'); }
         else if (layout === 'description') {
           manualPanelState = 'description';
           applyPanelVisibility('description');
+          syncDescBtnPressed();
           // On a slow load YouTube may not answer the first title click yet; try once more
           setTimeout(() => {
             if (!playerActive() || !isOnShorts() || sChoice('shortsLayout', 'off', SHORTS_LAYOUTS) !== 'description') return;
@@ -6097,9 +6108,12 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
               if (n.nodeType !== 1) continue;
               if (watchRedirect) linkQueue.add(n);
               if (watchPlayer && (
-                n.matches?.('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]') ||
-                n.querySelector?.('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"], [data-comments-panel]')
-              )) panelVisibilityChanged = true;
+                n.matches?.(`${COMMENTS_PANEL}, ${DESC_PANEL}`) ||
+                n.querySelector?.(`${COMMENTS_PANEL}, ${DESC_PANEL}`)
+              )) {
+                panelVisibilityChanged = true;
+                shouldSyncPlayer = true;
+              }
               if (watchPlayer && (
                 n.matches?.('ytd-reel-video-renderer, ytd-reel-player-overlay-renderer, reel-action-bar-view-model, video, #actions, #comments-button') ||
                 n.querySelector?.('ytd-reel-video-renderer, ytd-reel-player-overlay-renderer, reel-action-bar-view-model, video, #actions, #comments-button')
