@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.9
+// @version      8.10
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -362,6 +362,10 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const SUBTITLES = ONOFF;
   const PROMPTS = [['yes', 'Yes'], ['no', 'No'], ['leave', 'Leave as-is']];
   const GRID_COLUMNS = [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']];
+  // Share of the watch page row for the video side; the sidebar gets the rest
+  const WATCH_SPLITS = [[50, '50:50'], [55, '55:45'], [60, '60:40'], [65, '65:35'], [70, '70:30'], [75, '75:25'], [80, '80:20']];
+  // YouTube's own narrowest sidebar: 320px plus its 16px padding
+  const WATCH_SIDE_MIN = 336;
   const SHORTS_LAYOUTS = [['off', 'Leave as-is'], ['video', 'Video only'], ['description', 'Video + Description'], ['comments', 'Video + Comments']];
   const SHORTS_CONTROLS_STYLES = [['floating', 'Floating pill'], ['watch-bar', 'Watch-like bar']];
   const SHORTS_PROGRESS_POS = [['bottom', 'Default (bottom)'], ['below', 'Below video'], ['top', 'Top inside'], ['hidden', 'Hidden']];
@@ -446,9 +450,19 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
         {
           id: 'watch',
           title: 'Watch Page',
-          desc: 'Changes made when a video opens.',
-          rows: [{ key: 'expandDesc', label: 'Auto expand description', type: 'toggle', def: true }],
-          summary: () => (get('expandDesc', true) === true ? 'Expand on' : 'Off'),
+          desc: 'Changes made when a video opens, and how wide the two columns are.',
+          rows: [
+            { key: 'expandDesc', label: 'Auto expand description', type: 'toggle', def: true },
+            { key: 'watchSplitOn', label: 'Custom column widths', sub: 'Set how wide the video side and the sidebar are.', type: 'toggle', group: 'Columns', def: false },
+            { key: 'watchSplit', label: 'Video side width', type: 'choice', ui: 'stepper', group: 'Columns', def: 70, options: WATCH_SPLITS, disabled: () => get('watchSplitOn', false) !== true },
+            { key: 'watchSplitFill', label: 'Player fills the video side', sub: 'Can make the player taller than the window.', type: 'toggle', group: 'Columns', def: false, disabled: () => get('watchSplitOn', false) !== true },
+          ],
+          summary: () => {
+            const expand = get('expandDesc', true) === true;
+            if (get('watchSplitOn', false) !== true) return expand ? 'Expand on' : 'Off';
+            const split = WATCH_SPLITS.find(([v]) => v === read(rowOf('watchSplit')))[1];
+            return expand ? `Expand on, ${split}` : split;
+          },
         },
         {
           id: 'bookmarks',
@@ -1181,6 +1195,14 @@ html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.y
 #ytc-panel .ytc-badge .ytc-num{width:25px;min-height:0;height:100%;margin:0;padding:0 1px 0 0;border:0;background:none;outline:0;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
 #ytc-panel .ytc-num::-webkit-inner-spin-button,#ytc-panel .ytc-num::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
 #ytc-panel .ytc-preview-box.is-grid{display:grid;align-content:start;align-items:start;gap:6px}
+#ytc-panel .ytc-preview-box.is-split{align-items:stretch;justify-content:flex-start;gap:6px}
+#ytc-panel .ytc-pv-main{flex:0 0 70%;min-width:0;display:flex;flex-direction:column;gap:5px}
+#ytc-panel .ytc-pv-player{flex:1 1 auto;border-radius:4px;background:rgba(128,128,128,.42)}
+#ytc-panel .ytc-pv-main .ytc-pv-line{flex:0 0 4px;width:60%}
+#ytc-panel .ytc-pv-main .ytc-pv-line+.ytc-pv-line{width:85%;background:rgba(128,128,128,.28)}
+#ytc-panel .ytc-pv-side{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:5px}
+#ytc-panel .ytc-pv-rel{flex:1 1 0;border-radius:3px;background:linear-gradient(90deg,rgba(128,128,128,.42) 46%,transparent 46% 54%,rgba(128,128,128,.24) 54%)}
+#ytc-panel .ytc-split-note{margin:0;padding:0 20px 8px;height:calc(1.4em + 8px);font-size:12px;line-height:1.4;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-pv-card{aspect-ratio:16/11;border-radius:4px;background:linear-gradient(rgba(128,128,128,.42) 78%,transparent 78% 86%,rgba(128,128,128,.28) 86%)}
 #ytc-panel .ytc-preview-box{margin:6px 20px 10px;height:98px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));background:rgba(128,128,128,.08);display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;position:relative;overflow:hidden}
 #ytc-panel .ytc-pv-panel{width:54px;height:78px;border-radius:6px;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.3);display:flex;flex-direction:column;gap:4px;padding:6px 5px;font-size:9px;color:var(--yt-spec-text-secondary,#aaa)}
@@ -1645,6 +1667,40 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     if (row.type === 'number') return controlRow(id, row.label, sliderControl(id, row, value, save), { stacked: true });
     if (row.ui === 'stepper') return controlRow(id, row.label, stepperControl(id, row.label, row.options, value, row.def, save));
     return controlRow(id, row.label, selectControl(id, row.options, value, row.def, save));
+  }
+
+  // The split the watch page really gets: the sidebar never goes under YouTube's own minimum, and a
+  // window that shows one column is left alone
+  function watchSplitInUse() {
+    const want = read(rowOf('watchSplit'));
+    const flexy = location.pathname === '/watch' ? document.querySelector('ytd-watch-flexy') : null;
+    const row = flexy?.querySelector('#columns')?.getBoundingClientRect().width || document.documentElement.clientWidth;
+    const side = Math.max(WATCH_SIDE_MIN, (row * (100 - want)) / 100);
+    const used = Math.round(100 - (side / row) * 100);
+    const oneColumn = flexy ? !flexy.hasAttribute('is-two-columns_') : used < WATCH_SPLITS[0][0];
+    return { want, used, oneColumn, limited: used < want };
+  }
+
+  const splitLabel = (left) => `${left}:${100 - left}`;
+
+  function drawSplitPreview(box, note) {
+    const on = get('watchSplitOn', false) === true;
+    const { want, used, oneColumn, limited } = watchSplitInUse();
+    const shown = on && !oneColumn ? used : want;
+    const block = (cls, ...kids) => {
+      const el = document.createElement('span');
+      el.className = cls;
+      el.append(...kids);
+      return el;
+    };
+    const main = block('ytc-pv-main', block('ytc-pv-player'), block('ytc-pv-line'), block('ytc-pv-line'));
+    main.style.flexBasis = `${shown}%`;
+    const side = block('ytc-pv-side', ...Array.from({ length: 4 }, () => block('ytc-pv-rel')));
+    box.replaceChildren(main, side);
+    if (!on) note.textContent = 'Off. YouTube sets the widths.';
+    else if (oneColumn) note.textContent = 'Not used. This window shows one column.';
+    else if (limited) note.textContent = `Using ${splitLabel(used)}. This window is too narrow for ${splitLabel(want)}.`;
+    else note.textContent = `Using ${splitLabel(used)} in this window.`;
   }
 
   function drawGridPreview(box, columns) {
@@ -2283,6 +2339,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       const syncDisabled = () => {
         for (const [row, el] of drawn) if (row.disabled) setRowDisabled(el, row.disabled());
       };
+      // The Mini Watch Preview and its status line follow every change on this view and the window width
+      let syncSplit = () => {};
       for (const row of sub.rows) {
         if (row.group && row.group !== group) {
           group = row.group;
@@ -2298,6 +2356,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             el.setAttribute('aria-pressed', String(read(row)));
             syncDisabled();
             notifyChange();
+            syncSplit();
           }, read(row), row.sub);
         } else if (row.type === 'list') {
           el = settingRow(row.label, markCountLabel(), () => {
@@ -2312,10 +2371,27 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             if (row.key === 'gridColumns') drawGridPreview(document.getElementById('ytc-grid-preview'), v);
             syncDisabled();
             notifyChange();
+            syncSplit();
           });
         }
         drawn.push([row, el]);
         panel.append(el);
+        if (row.key === 'watchSplit') {
+          const preview = document.createElement('div');
+          preview.className = 'ytc-preview-box is-split';
+          preview.setAttribute('aria-hidden', 'true');
+          const note = document.createElement('p');
+          note.id = 'ytc-split-note';
+          note.className = 'ytc-split-note';
+          syncSplit = () => drawSplitPreview(preview, note);
+          const onResize = () => {
+            if (note.isConnected) syncSplit();
+            else window.removeEventListener('resize', onResize);
+          };
+          window.addEventListener('resize', onResize);
+          syncSplit();
+          panel.append(preview, note);
+        }
         if (row.key === 'gridColumns') {
           const preview = document.createElement('div');
           preview.id = 'ytc-grid-preview';
@@ -2700,6 +2776,53 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     // Content already present when the script runs never fires a mutation
     if (document.body && enabled()) mark(document.body);
+  }
+
+  // ---------- watch column split ----------
+
+  {
+    const enabled = () => isTop && moduleOn('playback') && get('watchSplitOn', false) === true;
+    // YouTube decides when the page has two columns; fullscreen is left alone
+    const page = 'html.ytc-watch-split ytd-watch-flexy[is-two-columns_]:not([fullscreen])';
+    const style = document.createElement('style');
+    style.id = 'ytc-watch-split';
+    style.textContent =
+      // The row and the video side lose YouTube's height-based caps, so the ratio comes from the whole row
+      `${page} #columns.ytd-watch-flexy{min-width:0!important;max-width:none!important}` +
+      `${page} #primary.ytd-watch-flexy{min-width:0!important;max-width:none!important}` +
+      `${page} #secondary.ytd-watch-flexy{` +
+      `box-sizing:border-box!important;flex:0 0 auto!important;` +
+      `width:max(${WATCH_SIDE_MIN}px,calc((100 - var(--ytc-watch-split,70))*1%))!important;` +
+      `min-width:0!important;max-width:none!important}` +
+      // Without its minimum the player shrinks with a narrow video side instead of sticking out of it
+      `${page}:not([theater]) #player-container-outer.ytd-watch-flexy{min-width:0!important}` +
+      // The player keeps YouTube's fit-the-window cap unless it is told to fill its column
+      `html.ytc-watch-fill ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([theater]) #player-container-outer.ytd-watch-flexy{max-width:none!important}`;
+    document.documentElement.append(style);
+
+    let state = '';
+    let force = false;
+    function apply() {
+      const root = document.documentElement;
+      const on = enabled();
+      const fill = on && get('watchSplitFill', false) === true;
+      const split = read(rowOf('watchSplit'));
+      root.classList.toggle('ytc-watch-split', on);
+      root.classList.toggle('ytc-watch-fill', fill);
+      if (on) root.style.setProperty('--ytc-watch-split', String(split));
+      else root.style.removeProperty('--ytc-watch-split');
+      const next = on ? `${split}|${fill}` : '';
+      if (next === state && !(force && on)) return;
+      state = next;
+      force = false;
+      // YouTube's player only measures its video again when the window reports a resize
+      if (location.pathname === '/watch') window.dispatchEvent(new Event('resize'));
+    }
+
+    // A reapply is followed by ytc-change, which then measures again even with nothing changed
+    document.addEventListener('ytc-reapply', () => { force = true; });
+    document.addEventListener('ytc-change', apply);
+    apply();
   }
 
   // ---------- expand description ----------

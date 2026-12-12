@@ -119,6 +119,13 @@ const groups = [
     await snap('03c-yt-collection-autoplay-dark.png');
 
     await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Watch Page/);
+    // Shown switched on, then switched off again so the later screenshots keep the defaults
+    await clickIn('#ytc-panel', /^Custom column widths/);
+    await snap('03g-yt-collection-watch-page-dark.png');
+    await clickIn('#ytc-panel', /^Custom column widths/);
+
+    await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', /General Custom/);
     await clickIn('#ytc-panel', /^Custom Grid/);
