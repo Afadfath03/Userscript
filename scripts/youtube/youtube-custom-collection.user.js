@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.7
+// @version      8.8
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -5251,6 +5251,9 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     let syncingPanelVisibility = false;
     let stoppedAtEndUntil = 0;
     let stoppedAtEndShortId = null;
+    let preservePanelMode = null;
+    let preservePanelUntil = 0;
+    let preservePanelTimer = 0;
 
     const isOnShorts = () => Boolean(shortIdFromPath(location.pathname));
     const getActiveReel = () => {
@@ -5292,6 +5295,39 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
 
     function isDescOpen() {
       return panelOpen(shortsPanel(DESC_PANEL));
+    }
+
+    function currentPanelState() {
+      if (isCommentsOpen()) return 'comments';
+      if (isDescOpen()) return 'description';
+      return 'none';
+    }
+
+    function clearPanelPreserve() {
+      preservePanelMode = null;
+      preservePanelUntil = 0;
+      if (preservePanelTimer) { clearTimeout(preservePanelTimer); preservePanelTimer = 0; }
+    }
+
+    function schedulePreserveRestore(delay = 140) {
+      if (preservePanelTimer) clearTimeout(preservePanelTimer);
+      preservePanelTimer = setTimeout(() => {
+        preservePanelTimer = 0;
+        if (!playerActive() || !isOnShorts() || !preservePanelMode || Date.now() > preservePanelUntil) return;
+        const want = preservePanelMode;
+        if (currentPanelState() !== want) {
+          manualPanelState = want;
+          applyPanelVisibility(want);
+          syncDescBtnPressed();
+        }
+      }, delay);
+    }
+
+    function armPanelPreserve(mode) {
+      if (mode !== 'description' && mode !== 'none') return;
+      preservePanelMode = mode;
+      preservePanelUntil = Date.now() + 2000;
+      schedulePreserveRestore(150);
     }
 
     function isModalOpen() {
@@ -5739,6 +5775,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         btn.append(sSvg(S_ICONS.desc));
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
+          clearPanelPreserve();
           const descActive = manualPanelState === 'description' && !isCommentsOpen();
           manualPanelState = descActive ? (layout === 'comments' ? 'comments' : 'none') : 'description';
           applyPanelVisibility(manualPanelState);
@@ -5812,8 +5849,9 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       root.classList.toggle(`${NS}-layout-video`, active && layout === 'video');
       root.classList.toggle(`${NS}-layout-description`, active && layout === 'description');
       root.classList.toggle(`${NS}-layout-comments`, active && layout === 'comments');
-      if (!active) { layoutAppliedSession = false; lastAppliedLayoutPreset = null; manualPanelState = null; return; }
+      if (!active) { clearPanelPreserve(); layoutAppliedSession = false; lastAppliedLayoutPreset = null; manualPanelState = null; return; }
       if (forcePreset || !layoutAppliedSession || lastAppliedLayoutPreset !== layout) {
+        clearPanelPreserve();
         layoutAppliedSession = true;
         lastAppliedLayoutPreset = layout;
         if (layout === 'video') { manualPanelState = 'none'; applyPanelVisibility('none'); }
@@ -5915,6 +5953,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
 
     function attachActiveShort(forcePreset = false) {
       if (!playerActive() || !isOnShorts()) {
+        clearPanelPreserve();
         detachVideo(!playerActive());
         removeOverlays();
         clearHud();
@@ -5930,6 +5969,13 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       if (reel) reel.setAttribute(`data-${NS}-active-reel`, '');
       const video = getActiveVideo(reel);
       const id = shortIdFromPath();
+      const switchedShort = !forcePreset && attachedShortId !== null && (id !== attachedShortId || (reel && attachedReel && reel !== attachedReel));
+      if (switchedShort) {
+        const prevPanel = (preservePanelUntil > Date.now() && preservePanelMode)
+          ? preservePanelMode
+          : (manualPanelState || currentPanelState());
+        if (prevPanel === 'description' || prevPanel === 'none') armPanelPreserve(prevPanel);
+      }
       if (video !== attachedVideo || reel !== attachedReel || id !== attachedShortId) {
         detachVideo(false);
         attachedReel = reel; attachedVideo = video; attachedShortId = id;
@@ -5975,9 +6021,16 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
 
     if (isTop) {
       document.addEventListener('click', (e) => {
+        const target = e.target instanceof Element ? e.target : null;
+        if (playerActive() && isOnShorts() && !syncingPanelVisibility && target && !target.closest('#ytc-panel, #ytc-backdrop')) {
+          if (
+            target.closest('#comments-button, reel-action-bar-view-model button[aria-label*="comment" i], reel-action-bar-view-model button[aria-label*="komentar" i], yt-shorts-video-title-view-model, #visibility-button button, yt-video-title-header-view-model button-view-model button, [data-close-comments]')
+          ) {
+            clearPanelPreserve();
+          }
+        }
         if (!redirectOn()) return;
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        const target = e.target instanceof Element ? e.target : null;
         if (!target || target.closest('#ytc-panel, #ytc-backdrop')) return;
         const link = target.closest('a[href]');
         if (!link) return;
@@ -6054,12 +6107,24 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
             }
           }
         }
-        // Follow YouTube's own panels, so the Info button stays right when a panel is opened or closed by YouTube's controls
+        // Follow YouTube's own panels, so the Info button stays right when a panel is opened or closed by YouTube's controls.
+        // During Short-to-Short navigation YouTube resets an open Description panel to Comments; preserve the active panel instead.
         if (panelVisibilityChanged) {
-          if (isCommentsOpen()) manualPanelState = 'comments';
-          else if (isDescOpen()) manualPanelState = 'description';
-          else if (manualPanelState === 'comments' || manualPanelState === 'description') manualPanelState = 'none';
-          syncDescBtnPressed();
+          const idNow = shortIdFromPath();
+          const reelNow = getActiveReel();
+          const shortChanged = Boolean(attachedShortId && idNow && idNow !== attachedShortId) || Boolean(attachedReel && reelNow && reelNow !== attachedReel);
+          if (shortChanged && !preservePanelMode && (manualPanelState === 'description' || manualPanelState === 'none')) {
+            armPanelPreserve(manualPanelState);
+          }
+          if (preservePanelMode && Date.now() <= preservePanelUntil) {
+            if (currentPanelState() !== preservePanelMode) schedulePreserveRestore(120);
+            syncDescBtnPressed();
+          } else {
+            if (isCommentsOpen()) manualPanelState = 'comments';
+            else if (isDescOpen()) manualPanelState = 'description';
+            else if (manualPanelState === 'comments' || manualPanelState === 'description') manualPanelState = 'none';
+            syncDescBtnPressed();
+          }
         }
         if (!linkQueue.size && !shouldSyncPlayer) return;
         if (mutRaf) return;
@@ -6076,7 +6141,11 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
 
     document.addEventListener('yt-navigate-start', () => {
       if (redirectOn()) { rewritePage(); return; }
-      if (!isOnShorts()) { detachVideo(false); removeOverlays(); clearHud(); applyRootClasses(false); }
+      if (playerActive() && isOnShorts()) {
+        const cur = manualPanelState || currentPanelState();
+        if (cur === 'description' || cur === 'none') armPanelPreserve(cur);
+      }
+      if (!isOnShorts()) { clearPanelPreserve(); detachVideo(false); removeOverlays(); clearHud(); applyRootClasses(false); }
     });
     document.addEventListener('yt-navigate-finish', () => syncShorts(false));
     window.addEventListener('popstate', () => syncShorts(false));
