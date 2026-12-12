@@ -12,3 +12,4 @@ node_modules/
 
 # Local agent instructions
 AGENTS.md
+.codegraph/
