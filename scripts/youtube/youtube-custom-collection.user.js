@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.16
+// @version      8.17
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -7252,6 +7252,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     let attachedReel = null;
     let attachedShortId = null;
     let videoLoopObserver = null;
+    let commentLabelObserver = null;
     let settingLoopInternally = false;
     let settingRateInternally = false;
     let lastAdvanceAt = 0;
@@ -7284,7 +7285,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
     const getOverlayHost = (reel = getActiveReel()) => (reel && (reel.querySelector('#player-container') || reel.querySelector('.html5-video-player') || reel.querySelector('#shorts-player') || reel)) || null;
     const getActionsContainer = (reel = getActiveReel()) =>
       (reel && (reel.querySelector('#actions') || reel.querySelector('ytd-reel-player-overlay-renderer #actions') || reel.querySelector('reel-action-bar-view-model') || reel.querySelector('.ytReelPlayerOverlayViewModelActionsContainer'))) ||
-      document.querySelector('ytd-shorts reel-action-bar-view-model') ||
+      (!reel?.matches?.('ytd-reel-video-renderer') ? document.querySelector('ytd-shorts reel-action-bar-view-model') : null) ||
       null;
 
     function isAdShowing(reel = getActiveReel()) {
@@ -7582,11 +7583,40 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       return span;
     }
 
+    function disconnectCommentLabelObserver() {
+      if (commentLabelObserver) { commentLabelObserver.disconnect(); commentLabelObserver = null; }
+    }
+
     function restoreCommentLabels() {
+      disconnectCommentLabelObserver();
       for (const el of document.querySelectorAll(`[data-${NS}-orig-comment]`)) {
         el.textContent = el.getAttribute(`data-${NS}-orig-comment`) || '';
         el.removeAttribute(`data-${NS}-orig-comment`);
       }
+    }
+
+    function applyCommentLabel(reel = attachedReel || getActiveReel()) {
+      if (!playerActive() || !isOnShorts() || isAdShowing(reel) || !sBool('shortsCommentLabel', false) || !reel) return;
+      const labelEl = findCommentLabelEl(reel);
+      if (!labelEl) return;
+      const cur = labelEl.textContent || '';
+      if (cur === 'Comment') return;
+      labelEl.setAttribute(`data-${NS}-orig-comment`, cur);
+      labelEl.textContent = 'Comment';
+      commentLabelObserver?.takeRecords();
+    }
+
+    function observeCommentLabel(reel = attachedReel || getActiveReel()) {
+      disconnectCommentLabelObserver();
+      if (!playerActive() || !isOnShorts() || isAdShowing(reel) || !sBool('shortsCommentLabel', false) || !reel) return;
+      const actions = getActionsContainer(reel);
+      const wrap = findCommentsWrapper(reel);
+      const target = actions && (!wrap || actions.contains(wrap)) ? actions : (wrap || actions);
+      if (!target) return;
+      commentLabelObserver = new MutationObserver(() => {
+        applyCommentLabel(reel);
+      });
+      commentLabelObserver.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] });
     }
 
     function removeOverlays() {
@@ -7634,7 +7664,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       const scope = reel || document;
       return scope.querySelector('#comments-button button') ||
         scope.querySelector('reel-action-bar-view-model button[aria-label*="comment" i], reel-action-bar-view-model button[aria-label*="komentar" i]') ||
-        document.querySelector('ytd-shorts reel-action-bar-view-model button[aria-label*="comment" i], ytd-shorts reel-action-bar-view-model button[aria-label*="komentar" i]') ||
+        (!reel?.matches?.('ytd-reel-video-renderer') ? document.querySelector('ytd-shorts reel-action-bar-view-model button[aria-label*="comment" i], ytd-shorts reel-action-bar-view-model button[aria-label*="komentar" i]') : null) ||
         null;
     }
 
@@ -7837,13 +7867,8 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
 
       syncDescBtnPressed();
 
-      if (sBool('shortsCommentLabel', false) && reel) {
-        const labelEl = findCommentLabelEl(reel);
-        if (labelEl) {
-          if (!labelEl.hasAttribute(`data-${NS}-orig-comment`)) labelEl.setAttribute(`data-${NS}-orig-comment`, labelEl.textContent || '');
-          labelEl.textContent = 'Comment';
-        }
-      }
+      applyCommentLabel(reel);
+      observeCommentLabel(reel);
 
       updateSpeedButtons();
       updateLoopButtons();
@@ -7959,6 +7984,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       if (actionsRetryTimer) { clearTimeout(actionsRetryTimer); actionsRetryTimer = 0; }
       if (transitionSyncTimer) { clearTimeout(transitionSyncTimer); transitionSyncTimer = 0; }
       if (videoLoopObserver) { videoLoopObserver.disconnect(); videoLoopObserver = null; }
+      disconnectCommentLabelObserver();
       if (attachedVideo) {
         attachedVideo.removeEventListener('ended', onVideoEnded);
         attachedVideo.removeEventListener('loadedmetadata', onVideoMetaOrPlay);
