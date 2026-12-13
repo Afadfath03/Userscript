@@ -1126,6 +1126,154 @@ ytd-engagement-panel-section-list-renderer{display:flex;flex-direction:column;he
   lServer.close();
 }
 
+// 13. Replace comment count with "Comment" persists across Short switches, late action-bar hydration,
+//     async count overwrites, inner span replacement, and late aria-label binding
+{
+  const COMM_SWITCH_HTML = `<!doctype html>
+<html dark><body>
+<ytd-shorts>
+  <ytd-reel-video-renderer id="reel-1" is-active>
+    <div id="player-container"><div id="shorts-player" class="html5-video-player"><video id="vid-1"></video></div></div>
+    <reel-action-bar-view-model id="actions-1">
+      <button-view-model>
+        <label class="ytSpecButtonShapeWithLabel">
+          <button type="button" aria-label="View 120 comments">C</button>
+          <div class="ytSpecButtonShapeWithLabelLabel"><span id="count-1" role="text">120</span></div>
+        </label>
+      </button-view-model>
+    </reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+  <ytd-reel-video-renderer id="reel-2">
+    <div id="player-container"><div id="shorts-player-2" class="html5-video-player"><video id="vid-2"></video></div></div>
+    <reel-action-bar-view-model id="actions-2"></reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+  <ytd-reel-video-renderer id="reel-3">
+    <div id="player-container"><div id="shorts-player-3" class="html5-video-player"><video id="vid-3"></video></div></div>
+    <reel-action-bar-view-model id="actions-3">
+      <button-view-model>
+        <label class="ytSpecButtonShapeWithLabel">
+          <button id="btn-3" type="button">C</button>
+          <div class="ytSpecButtonShapeWithLabelLabel"><span id="count-3" role="text">88</span></div>
+        </label>
+      </button-view-model>
+    </reel-action-bar-view-model>
+  </ytd-reel-video-renderer>
+</ytd-shorts>
+</body></html>`;
+  const cServer = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(COMM_SWITCH_HTML);
+  });
+  await new Promise((r) => cServer.listen(0, r));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => check(`comment label switch no page error (${e.message})`, false));
+  await page.addInitScript(() => {
+    window.__store = { 'ytc.shortsOn': true, 'ytc.shortsCommentLabel': true };
+    window.GM_getValue = (k, d) => (k in window.__store ? window.__store[k] : d);
+    window.GM_setValue = (k, v) => { window.__store[k] = v; };
+    window.GM_deleteValue = (k) => { delete window.__store[k]; };
+    window.GM_listValues = () => Object.keys(window.__store);
+    window.GM_registerMenuCommand = () => 1;
+    window.GM_unregisterMenuCommand = () => {};
+    window.GM_info = { script: { version: '8.17' } };
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+  });
+  await page.goto(`http://127.0.0.1:${cServer.address().port}/shorts/commShort001`, { waitUntil: 'domcontentloaded' });
+  await page.addScriptTag({ content: COLLECTION });
+  await page.waitForTimeout(160);
+
+  check('initial Short replaces comment count with "Comment"',
+    await page.evaluate(() => document.getElementById('count-1')?.textContent === 'Comment'));
+
+  // Switch to Short 2 whose action bar is empty at switch time; verify Short 1 is restored (not hijacked)
+  await page.evaluate(() => {
+    history.pushState({}, '', '/shorts/commShort002');
+    document.getElementById('reel-1').removeAttribute('is-active');
+    document.getElementById('reel-2').setAttribute('is-active', '');
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await page.waitForTimeout(320);
+  check('switching to Short 2 restores Short 1 count and does not cross-target Short 1',
+    await page.evaluate(() => document.getElementById('count-1')?.textContent === '120'));
+
+  // Hydrate Short 2's comment button after transitionSyncTimer has already fired
+  await page.evaluate(() => {
+    const bar = document.getElementById('actions-2');
+    const bvm = document.createElement('button-view-model');
+    const lbl = document.createElement('label');
+    lbl.className = 'ytSpecButtonShapeWithLabel';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'View 450 comments');
+    btn.textContent = 'C';
+    const wrap = document.createElement('div');
+    wrap.className = 'ytSpecButtonShapeWithLabelLabel';
+    const sp = document.createElement('span');
+    sp.id = 'count-2';
+    sp.setAttribute('role', 'text');
+    sp.textContent = '450';
+    wrap.append(sp);
+    lbl.append(btn, wrap);
+    bvm.append(lbl);
+    bar.append(bvm);
+  });
+  await page.waitForTimeout(80);
+  check('late-mounted comment button on Short 2 is replaced with "Comment"',
+    await page.evaluate(() => document.getElementById('count-2')?.textContent === 'Comment'));
+
+  // Simulate YouTube overwriting the text node asynchronously (characterData mutation)
+  await page.evaluate(() => {
+    const sp = document.getElementById('count-2');
+    sp.firstChild.nodeValue = '1.4K';
+  });
+  await page.waitForTimeout(80);
+  check('async text-node overwrite by YouTube is immediately replaced back with "Comment"',
+    await page.evaluate(() => document.getElementById('count-2')?.textContent === 'Comment'));
+
+  // Simulate YouTube replacing the inner span with a fresh count node
+  await page.evaluate(() => {
+    const old = document.getElementById('count-2');
+    const fresh = document.createElement('span');
+    fresh.id = 'count-2';
+    fresh.setAttribute('role', 'text');
+    fresh.textContent = '1.5K';
+    old.replaceWith(fresh);
+  });
+  await page.waitForTimeout(80);
+  check('replaced inner span on Short 2 is immediately replaced with "Comment"',
+    await page.evaluate(() => document.getElementById('count-2')?.textContent === 'Comment'));
+
+  // Disabling shortsCommentLabel restores the latest real count (1.5K)
+  await page.evaluate(() => {
+    window.__store['ytc.shortsCommentLabel'] = false;
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+  });
+  await page.waitForTimeout(80);
+  check('disabling shortsCommentLabel restores the latest count after async updates',
+    await page.evaluate(() => document.getElementById('count-2')?.textContent === '1.5K'));
+
+  // Re-enable and switch to Short 3 whose button receives aria-label asynchronously
+  await page.evaluate(() => {
+    window.__store['ytc.shortsCommentLabel'] = true;
+    document.dispatchEvent(new CustomEvent('ytc-change'));
+    history.pushState({}, '', '/shorts/commShort003');
+    document.getElementById('reel-2').removeAttribute('is-active');
+    document.getElementById('reel-3').setAttribute('is-active', '');
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await page.waitForTimeout(320);
+  await page.evaluate(() => {
+    document.getElementById('btn-3').setAttribute('aria-label', 'View 88 comments');
+  });
+  await page.waitForTimeout(80);
+  check('late aria-label binding on Short 3 triggers comment label replacement',
+    await page.evaluate(() => document.getElementById('count-3')?.textContent === 'Comment'));
+
+  await ctx.close();
+  cServer.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');
