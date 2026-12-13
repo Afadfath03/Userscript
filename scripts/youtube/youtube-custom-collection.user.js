@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.17
+// @version      8.18
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -7632,26 +7632,6 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         for (const el of document.querySelectorAll(sel)) el.remove();
       }
       restoreCommentLabels();
-      restoreCommentsButton();
-    }
-
-    function restoreCommentsButton() {
-      for (const el of document.querySelectorAll(`[data-${NS}-comm-hidden]`)) {
-        el.style.display = el.getAttribute(`data-${NS}-comm-prev-display`) || '';
-        el.removeAttribute(`data-${NS}-comm-hidden`);
-        el.removeAttribute(`data-${NS}-comm-prev-display`);
-      }
-      for (const el of document.querySelectorAll(`[data-${NS}-comm-locked]`)) {
-        el.removeAttribute(`data-${NS}-comm-locked`);
-        el.removeAttribute('aria-disabled');
-        el.style.pointerEvents = '';
-        el.style.opacity = '';
-        const innerBtn = el.querySelector('button');
-        if (innerBtn) {
-          innerBtn.disabled = false;
-          innerBtn.removeAttribute('aria-disabled');
-        }
-      }
     }
 
     // YouTube opens its own description panel when the Short's title is clicked
@@ -7830,15 +7810,6 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         const lbl = document.createElement('span'); lbl.className = `${NS}-action-lbl`; lbl.textContent = 'Info';
         wrap.append(btn, lbl);
         actions.append(wrap);
-      }
-
-      if (reel) {
-        const commBtn = findCommentsWrapper(reel);
-        if (commBtn && layout === 'comments') {
-          commBtn.setAttribute(`data-${NS}-comm-prev-display`, commBtn.style.display || '');
-          commBtn.setAttribute(`data-${NS}-comm-hidden`, '1');
-          commBtn.style.display = 'none';
-        }
       }
 
       if (sBool('shortsWatchBtn', true)) {
