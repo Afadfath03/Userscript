@@ -350,7 +350,7 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
   await ctx.close();
 }
 
-// 6. Layout presets: Video + Description opens YouTube's own description panel (no card of our own), Video + Comments hides #comments-button + restore on off
+// 6. Layout presets: Video + Description opens YouTube's own description panel (no card of our own), Video + Comments keeps #comments-button visible and interactive
 {
   const { ctx, page } = await openFixture({
     'ytc.shortsLayout': 'description',
@@ -383,22 +383,25 @@ check('collection has zero innerHTML/outerHTML/insertAdjacentHTML', !/\b(innerHT
     colState.commentLbl === 'Comment' &&
     colState.hideMeta && colState.noAmbient && colState.hideNativeProg);
 
-  // Switch to 'comments' layout -> hides native #comments-button when Desc button active
+  // Switch to 'comments' layout -> keeps native #comments-button visible and interactive
   await page.evaluate(() => {
     window.__store['ytc.shortsLayout'] = 'comments';
     document.dispatchEvent(new CustomEvent('ytc-change'));
   });
   await page.waitForTimeout(80);
-  check('Video + Comments layout hides native #comments-button when Desc is active',
-    await page.evaluate(() => getComputedStyle(document.getElementById('comments-button')).display === 'none'));
+  check('Video + Comments layout keeps native #comments-button visible and interactive',
+    await page.evaluate(() => {
+      const c = document.getElementById('comments-button');
+      return getComputedStyle(c).display !== 'none' && c.getAttribute('aria-disabled') !== 'true';
+    }));
 
-  // Switch back to 'off' -> restores native #comments-button visibility and clears aria-disabled
+  // Switch back to 'off' -> #comments-button stays visible and interactive
   await page.evaluate(() => {
     window.__store['ytc.shortsLayout'] = 'off';
     document.dispatchEvent(new CustomEvent('ytc-change'));
   });
   await page.waitForTimeout(80);
-  check('switching layout back to off restores #comments-button visibility and interactivity',
+  check('switching layout back to off keeps #comments-button visible and interactive',
     await page.evaluate(() => {
       const c = document.getElementById('comments-button');
       return getComputedStyle(c).display !== 'none' && c.getAttribute('aria-disabled') !== 'true';
