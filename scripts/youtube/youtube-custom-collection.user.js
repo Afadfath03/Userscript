@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.18
+// @version      8.19
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -3912,7 +3912,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
   {
     const squash = (s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
     const LABELS = new Set(['members only', 'premium', 'khusus anggota', 'youtube featured']);
-    const BADGE = 'yt-badge-shape, badge-shape, ytd-badge-supported-renderer';
+    const BADGE = 'yt-badge-shape, badge-shape, ytd-badge-supported-renderer, yt-badge-view-model';
     const OUTER_CARD = [
       'ytd-rich-item-renderer',
       'ytd-video-renderer',
@@ -3921,8 +3921,18 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       'ytd-playlist-video-renderer',
       'ytd-playlist-panel-video-renderer',
     ].join(',');
-    // Home feed wraps yt-lockup-view-model inside ytd-rich-item-renderer; prefer the outer wrapper so the grid slot collapses too
-    const cardOf = (el) => el.closest(OUTER_CARD) || el.closest('yt-lockup-view-model');
+    const SHELF = 'ytd-rich-shelf-renderer, ytd-shelf-renderer';
+    // Home feed wraps yt-lockup-view-model inside ytd-rich-item-renderer; prefer the outer wrapper so the grid slot collapses too.
+    // Badges in a shelf header (such as "YouTube featured" on "Top hyped videos this week") hide the shelf, never cards inside #contents.
+    const cardOf = (el) => {
+      const card = el.closest(OUTER_CARD) || el.closest('yt-lockup-view-model');
+      if (card) return card;
+      const shelf = el.closest(SHELF);
+      if (!shelf) return null;
+      const list = el.closest('#contents, #items');
+      if (list && shelf.contains(list) && list !== shelf) return null;
+      return shelf.closest('ytd-rich-section-renderer') || shelf;
+    };
 
     const enabled = () => isTop && featureOn('members');
     const hidden = new Map();
@@ -3954,10 +3964,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       hidden.clear();
     }
 
-    // A card can hold several badges, so the decision is made once per card
+    // A card or shelf can hold several badges, so the decision is made once per target
     function markCard(card) {
-      const shouldHide = [...card.querySelectorAll(BADGE)].some((badge) =>
-        LABELS.has(squash(badge.textContent))
+      const shouldHide = [...card.querySelectorAll(BADGE)].some(
+        (badge) => cardOf(badge) === card && LABELS.has(squash(badge.textContent))
       );
       const id = videoIdOf(card);
       if (shouldHide) hideCard(card, id);
@@ -3979,6 +3989,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     function mark(root) {
       if (!root.isConnected) return;
       const cards = new Set();
+      if (hidden.has(root)) cards.add(root);
       for (const badge of root.querySelectorAll(BADGE)) {
         const card = cardOf(badge);
         if (card) cards.add(card);
@@ -4022,6 +4033,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       for (const mutation of list) {
         if (mutation.type === 'childList') {
           for (const node of mutation.addedNodes) if (node.nodeType === 1) queue.add(node);
+          const badge = mutation.target instanceof Element ? mutation.target.closest(BADGE) : null;
+          if (badge) queue.add(badge);
+          else if (mutation.removedNodes.length && mutation.target instanceof Element) {
+            const c = cardOf(mutation.target);
+            if (c && hidden.has(c)) queue.add(c);
+          }
         } else if (mutation.type === 'characterData') {
           const el = mutation.target.parentElement;
           if (el && el.closest(BADGE)) {
