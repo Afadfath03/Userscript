@@ -234,6 +234,41 @@ try {
       !document.getElementById('ytc-watch-more-btns') &&
       getComputedStyle(document.getElementById('button-shape')).display !== 'none'));
 
+  // 9. Modern Watch action bar (ytSpecButtonShapeNextSizeM + icon-only Save to playlist): skips duplicate Save and uses 40px buttons
+  await page.evaluate(() => {
+    const flex = document.createElement('div');
+    flex.id = 'flexible-item-buttons';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'ytSpecButtonShapeNextHost ytSpecButtonShapeNextSizeM ytSpecButtonShapeNextIconButton';
+    saveBtn.setAttribute('aria-label', 'Save to playlist');
+    flex.append(saveBtn);
+    document.getElementById('watch-menu').insertBefore(flex, document.getElementById('button-shape'));
+    window.__store['ytc.quietActionThanks'] = false;
+    window.__store['ytc.watchExpandActions'] = true;
+    window.__store['ytc.watchExpandActionsStyle'] = 'label';
+    document.dispatchEvent(new Event('ytc-change'));
+  });
+  await page.waitForTimeout(80);
+  check('modern action bar: inline Save to playlist suppresses duplicate Save and matches 40px pill height',
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('#ytc-watch-more-btns .ytc-watch-more-btn')];
+      const labels = btns.map((b) => b.getAttribute('aria-label'));
+      const report = btns.find((b) => b.getAttribute('aria-label') === 'Report');
+      return !labels.includes('Save') && labels.includes('Report') && getComputedStyle(report).height === '40px';
+    }));
+
+  await page.evaluate(() => {
+    window.__store['ytc.watchExpandActionsStyle'] = 'icon';
+    document.dispatchEvent(new Event('ytc-change'));
+  });
+  await page.waitForTimeout(60);
+  check('modern action bar (Icon only): renders 40px circular button',
+    await page.evaluate(() => {
+      const report = document.querySelector('#ytc-watch-more-btns button[aria-label="Report"]');
+      return getComputedStyle(report).width === '40px' && getComputedStyle(report).height === '40px';
+    }));
+
   await ctx.close();
 } finally {
   await browser.close();
