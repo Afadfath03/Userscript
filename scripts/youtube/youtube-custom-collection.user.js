@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.20
+// @version      8.21
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -6123,9 +6123,15 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-sidebar-you ytd-guide-collapsible-section-entry-renderer:has(a[href="/feed/you"],a[href="/feed/history"]),' +
       'html.ytc-quiet-sidebar-you ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href="/feed/history"],a[href="/feed/playlists"]){display:none!important}' +
       'html.ytc-quiet-sidebar-subs ytd-guide-collapsible-section-entry-renderer:has(a[href="/feed/subscriptions"]),' +
+      'html.ytc-quiet-sidebar-subs ytd-guide-section-renderer:has(a[href="/"])>#items>ytd-guide-entry-renderer:has(a[href="/feed/subscriptions"]),' +
       'html.ytc-quiet-sidebar-subs ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href="/feed/channels"],a[href="/feed/subscriptions"]){display:none!important}' +
-      'html.ytc-quiet-sidebar-explore ytd-guide-section-renderer:has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"]){display:none!important}' +
-      'html.ytc-quiet-sidebar-more ytd-guide-section-renderer:has(a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"]){display:none!important}' +
+      'html.ytc-quiet-sidebar-explore ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"],a[href="/playables"],a[href="/channel_memberships"]),' +
+      'html.ytc-quiet-sidebar-explore ytd-guide-collapsible-section-entry-renderer #section-items-wrapper ytd-guide-entry-renderer:has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"],a[href="/playables"],a[href="/channel_memberships"]),' +
+      'html.ytc-quiet-sidebar-explore ytd-guide-collapsible-section-entry-renderer:has(#section-items-wrapper):has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"],a[href="/playables"],a[href="/channel_memberships"]):not(:has(a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"],a[href="/labs"],a[href="/feed/you"],a[href="/feed/history"],a[href="/feed/subscriptions"])){display:none!important}' +
+      'html.ytc-quiet-sidebar-more ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"],a[href="/labs"]),' +
+      'html.ytc-quiet-sidebar-more ytd-guide-collapsible-section-entry-renderer #section-items-wrapper ytd-guide-entry-renderer:has(a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"],a[href="/labs"]),' +
+      'html.ytc-quiet-sidebar-more ytd-guide-collapsible-section-entry-renderer:has(#section-items-wrapper):has(a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"],a[href="/labs"]):not(:has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"],a[href="/playables"],a[href="/channel_memberships"],a[href="/feed/you"],a[href="/feed/history"],a[href="/feed/subscriptions"])){display:none!important}' +
+      'html.ytc-quiet-sidebar-explore.ytc-quiet-sidebar-more ytd-guide-collapsible-section-entry-renderer:has(#section-items-wrapper):has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"],a[href="/playables"],a[href="/channel_memberships"],a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"],a[href="/labs"]):not(:has(a[href="/feed/you"],a[href="/feed/history"],a[href="/feed/subscriptions"])){display:none!important}' +
       'html.ytc-quiet-sidebar-footer ytd-guide-renderer #footer{display:none!important}' +
       'html.ytc-quiet-header-country ytd-masthead #country-code{display:none!important}' +
       'html.ytc-quiet-header-search-btn ytd-masthead button.ytSearchboxComponentSearchButton,' +

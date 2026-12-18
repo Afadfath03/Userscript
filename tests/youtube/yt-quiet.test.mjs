@@ -395,6 +395,85 @@ await set('ytc.quietComments', false);
 await page.waitForTimeout(80);
 check('switching a section off restores it', (await display('#comments')) !== 'none');
 
+// Unified sidebar layout (YouTube new guide: single section holding Home, Shorts, You, Subscriptions, and More collapsible)
+await page.evaluate(() => {
+  const sidebar = document.getElementById('sidebar');
+  const unified = document.createElement('ytd-guide-section-renderer');
+  unified.id = 'sec-unified';
+  unified.innerHTML = '';
+  const mkEntry = (id, href, label) => {
+    const e = document.createElement('ytd-guide-entry-renderer');
+    if (id) e.id = id;
+    const a = document.createElement('a');
+    a.setAttribute('href', href);
+    a.textContent = label;
+    e.append(a);
+    return e;
+  };
+  const items = document.createElement('div');
+  items.id = 'items';
+  items.append(mkEntry('u-home', '/', 'Home'), mkEntry('u-shorts', '/shorts/', 'Shorts'));
+  const you = document.createElement('ytd-guide-collapsible-section-entry-renderer');
+  you.id = 'u-you';
+  you.append(mkEntry('', '/feed/you', 'You'));
+  const subs = document.createElement('ytd-guide-collapsible-section-entry-renderer');
+  subs.id = 'u-subs';
+  subs.append(mkEntry('', '/feed/subscriptions', 'Subscriptions'));
+  const more = document.createElement('ytd-guide-collapsible-section-entry-renderer');
+  more.id = 'u-more';
+  const hdr = document.createElement('div');
+  hdr.id = 'header';
+  hdr.textContent = 'More';
+  const wrap = document.createElement('div');
+  wrap.id = 'section-items-wrapper';
+  wrap.append(
+    mkEntry('u-more-premium', '/premium', 'YouTube Premium'),
+    mkEntry('u-more-labs', '/labs', 'YouTube Labs'),
+    mkEntry('u-exp-gaming', '/gaming', 'Gaming'),
+    mkEntry('u-exp-playables', '/playables', 'Playables'),
+  );
+  more.append(hdr, wrap);
+  items.append(you, subs, more);
+  unified.append(items);
+  sidebar.append(unified);
+});
+await set('ytc.quietSidebarMore', false);
+await set('ytc.quietSidebarExplore', false);
+await set('ytc.quietSidebarYou', false);
+await set('ytc.quietSidebarSubscriptions', false);
+await set('ytc.quietSidebarExplore', true);
+await page.waitForTimeout(80);
+check('unified sidebar: Hide Explore keeps Home, Shorts, You, Subscriptions, More, and Premium visible while hiding Explore items',
+  (await display('#sec-unified')) !== 'none' &&
+  (await display('#u-home')) !== 'none' &&
+  (await display('#u-shorts')) !== 'none' &&
+  (await display('#u-you')) !== 'none' &&
+  (await display('#u-subs')) !== 'none' &&
+  (await display('#u-more')) !== 'none' &&
+  (await display('#u-more-premium')) !== 'none' &&
+  (await display('#u-exp-gaming')) === 'none' &&
+  (await display('#u-exp-playables')) === 'none');
+
+await set('ytc.quietSidebarExplore', false);
+await set('ytc.quietSidebarMore', true);
+await page.waitForTimeout(80);
+check('unified sidebar: Hide More keeps Home, You, Subscriptions, and Explore items visible while hiding More items',
+  (await display('#sec-unified')) !== 'none' &&
+  (await display('#u-home')) !== 'none' &&
+  (await display('#u-more')) !== 'none' &&
+  (await display('#u-more-premium')) === 'none' &&
+  (await display('#u-more-labs')) === 'none' &&
+  (await display('#u-exp-gaming')) !== 'none');
+
+await set('ytc.quietSidebarExplore', true);
+await page.waitForTimeout(80);
+check('unified sidebar: Hide Explore + Hide More hides the More collapsible while keeping Home, You, and Subscriptions visible',
+  (await display('#sec-unified')) !== 'none' &&
+  (await display('#u-home')) !== 'none' &&
+  (await display('#u-you')) !== 'none' &&
+  (await display('#u-subs')) !== 'none' &&
+  (await display('#u-more')) === 'none');
+
 // Feature off clears even the default-on levers
 await set('ytc.quietOn', false);
 await page.waitForTimeout(80);
