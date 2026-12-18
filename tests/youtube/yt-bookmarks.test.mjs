@@ -485,6 +485,55 @@ await page.evaluate(() => {
 await page.waitForTimeout(120);
 check('navigating away closes the dialog', (await page.locator('#ytc-dialog').count()) === 0);
 
+// Delhi player (.ytp-delhi-modern + .ytp-right-controls-left) placement & SVG sizing
+await page.evaluate(() => {
+  const st = document.createElement('style');
+  st.textContent = '#movie_player.ytp-delhi-modern .ytp-chrome-controls .ytp-button svg{width:100%;height:100%;padding:2px;box-sizing:border-box}';
+  document.head.append(st);
+  const mp = document.getElementById('movie_player');
+  mp.className = 'html5-video-player ytp-delhi-modern';
+  const chrome = document.createElement('div');
+  chrome.className = 'ytp-chrome-controls';
+  const controls = mp.querySelector('.ytp-right-controls');
+  controls.textContent = '';
+  const left = document.createElement('div');
+  left.className = 'ytp-right-controls-left';
+  const cc = document.createElement('button');
+  cc.className = 'ytp-button ytp-subtitles-button';
+  const gear = document.createElement('button');
+  gear.className = 'ytp-button ytp-settings-button';
+  left.append(cc, gear);
+  const right = document.createElement('div');
+  right.className = 'ytp-right-controls-right';
+  const fs = document.createElement('button');
+  fs.className = 'ytp-button ytp-fullscreen-button';
+  right.append(fs);
+  controls.append(left, right);
+  chrome.append(controls);
+  mp.append(chrome);
+  window.__store['ytc.screenshotOn'] = true;
+  document.dispatchEvent(new Event('ytc-change'));
+});
+await page.waitForTimeout(120);
+check('delhi player: all 5 custom buttons mount inside .ytp-right-controls-left before Settings with constrained SVG sizes',
+  await page.evaluate(() => {
+    const left = document.querySelector('#movie_player.ytp-delhi-modern .ytp-right-controls-left');
+    if (!left) return false;
+    const ids = [...left.children].map((el) => el.id || el.className);
+    const expected = ['ytc-play-add', 'ytc-play-list', 'ytc-shot-btn', 'ytc-buf-refresh', 'ytc-vf-btn'];
+    const orderOk = expected.every((id) => ids.includes(id)) &&
+      ids.indexOf('ytc-play-add') < ids.indexOf('ytc-play-list') &&
+      ids.indexOf('ytc-play-list') < ids.indexOf('ytc-shot-btn') &&
+      ids.indexOf('ytc-shot-btn') < ids.indexOf('ytc-buf-refresh') &&
+      ids.indexOf('ytc-buf-refresh') < ids.indexOf('ytc-vf-btn') &&
+      ids.indexOf('ytc-vf-btn') < ids.indexOf('ytp-button ytp-settings-button');
+    const svgsOk = expected.every((id) => {
+      const r = document.getElementById(id)?.querySelector('svg')?.getBoundingClientRect();
+      return r && r.width >= 20 && r.width <= 24 && r.height >= 20 && r.height <= 24;
+    });
+    return orderOk && svgsOk;
+  }));
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');

@@ -11,6 +11,8 @@ const FIXTURE = `<!doctype html><html><body>
   <div id="cinematics">ambient glow</div>
   <ytd-reel-shelf-renderer id="shelf">shorts</ytd-reel-shelf-renderer>
   <ytd-rich-section-renderer id="section"><ytd-reel-shelf-renderer>shorts</ytd-reel-shelf-renderer></ytd-rich-section-renderer>
+  <grid-shelf-view-model id="search-shorts-grid"><ytm-shorts-lockup-view-model-v2><a href="/shorts/abc12345678">short</a></ytm-shorts-lockup-view-model-v2></grid-shelf-view-model>
+  <grid-shelf-view-model id="search-regular-grid"><yt-lockup-view-model><a href="/watch?v=reg12345678">video</a></yt-lockup-view-model></grid-shelf-view-model>
   <ytd-rich-section-renderer id="games-section"><div id="content"><ytd-rich-shelf-renderer id="games-shelf"><a href="/gaming/games"><span id="title">Top live games</span></a></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
   <ytd-rich-section-renderer id="news-section"><div id="content"><ytd-rich-shelf-renderer id="news-shelf"><div id="rich-shelf-header"><span id="title">Breaking news</span></div></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
   <ytd-rich-section-renderer id="news-link-section"><div id="content"><ytd-rich-shelf-renderer><a href="/feed/news_destination"><span id="title">Local headlines</span></a></ytd-rich-shelf-renderer></div></ytd-rich-section-renderer>
@@ -182,7 +184,7 @@ check('main player is untouched', (await page.evaluate(() => window.wasPaused('m
 check('end screen hidden by default', (await display('#card')) === 'none');
 check('ambient hidden by default', (await display('#cinematics')) === 'none');
 
-const sections = ['#shelf', '#section', '#games-section', '#news-section', '#news-link-section', '#video-titled-news', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#ticket-shelf', '#guide',
+const sections = ['#shelf', '#section', '#search-shorts-grid', '#search-regular-grid', '#games-section', '#news-section', '#news-link-section', '#video-titled-news', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#ticket-shelf', '#guide',
   '#sec-primary', '#sec-you', '#sec-you-collapsible', '#sec-subs', '#sec-more', '#sec-explore', '#footer',
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
   '#suggested', '#bigpanel', '#miniplayer',
@@ -240,6 +242,8 @@ await set('ytc.quietShorts', true);
 await page.waitForTimeout(80);
 check('shorts shelf hides when switched on', (await display('#shelf')) === 'none');
 check('shorts wrapper hides too', (await display('#section')) === 'none');
+check('search grid-shelf-view-model Shorts shelf hides when switched on', (await display('#search-shorts-grid')) === 'none');
+check('regular grid-shelf-view-model stays visible when Hide Shorts is on', (await display('#search-regular-grid')) !== 'none');
 check('Top live games stays visible when only Shorts is on', (await display('#games-section')) !== 'none');
 
 await set('ytc.quietTopLiveGames', true);

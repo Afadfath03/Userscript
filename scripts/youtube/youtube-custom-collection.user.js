@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.19
+// @version      8.20
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -3921,15 +3921,15 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       'ytd-playlist-video-renderer',
       'ytd-playlist-panel-video-renderer',
     ].join(',');
-    const SHELF = 'ytd-rich-shelf-renderer, ytd-shelf-renderer';
+    const SHELF = 'ytd-rich-shelf-renderer, ytd-shelf-renderer, grid-shelf-view-model';
     // Home feed wraps yt-lockup-view-model inside ytd-rich-item-renderer; prefer the outer wrapper so the grid slot collapses too.
     // Badges in a shelf header (such as "YouTube featured" on "Top hyped videos this week") hide the shelf, never cards inside #contents.
     const cardOf = (el) => {
-      const card = el.closest(OUTER_CARD) || el.closest('yt-lockup-view-model');
+      const card = el.closest(OUTER_CARD) || el.closest('yt-lockup-view-model') || el.closest('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2');
       if (card) return card;
       const shelf = el.closest(SHELF);
       if (!shelf) return null;
-      const list = el.closest('#contents, #items');
+      const list = el.closest('#contents, #items, .ytGridShelfViewModelGridShelfRow');
       if (list && shelf.contains(list) && list !== shelf) return null;
       return shelf.closest('ytd-rich-section-renderer') || shelf;
     };
@@ -4734,9 +4734,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
   {
     const BUF_CSS = `
 #ytc-buf-refresh{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}
+#movie_player.ytp-delhi-modern #ytc-buf-refresh{width:48px;height:40px;padding:0;box-sizing:border-box}
 #ytc-buf-refresh:hover{opacity:1}
 #ytc-buf-refresh:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-3px;opacity:1}
-#ytc-buf-refresh svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytc-buf-refresh svg,#movie_player.ytp-delhi-modern #ytc-buf-refresh svg{display:block;width:20px;height:20px;padding:0;box-sizing:content-box;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ytc-buf-refresh.is-spinning svg{animation:ytcBufSpin 520ms ease-in-out}
 @keyframes ytcBufSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 #ytc-buf-float{position:fixed;right:18px;bottom:18px;z-index:2147483647;width:min(320px,calc(100vw - 24px));border-radius:12px;background:var(--yt-spec-base-background,#181818);color:var(--yt-spec-text-primary,#f1f1f1);border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));box-shadow:0 12px 30px rgba(0,0,0,.44);font-family:Roboto,Arial,sans-serif;overflow:hidden;animation:ytcBufPop 150ms cubic-bezier(.2,.8,.2,1)}
@@ -5247,9 +5248,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       st.id = SHOT_STYLE_ID;
       st.textContent = [
         '#ytc-shot-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}',
+        '#movie_player.ytp-delhi-modern #ytc-shot-btn{width:48px;height:40px;padding:0;box-sizing:border-box}',
         '#ytc-shot-btn:hover{opacity:1}',
         '#ytc-shot-btn:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-3px;opacity:1}',
-        '#ytc-shot-btn svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}',
+        '#ytc-shot-btn svg,#movie_player.ytp-delhi-modern #ytc-shot-btn svg{display:block;width:20px;height:20px;padding:0;box-sizing:content-box;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}',
       ].join('\n');
       (document.head || document.documentElement).append(st);
     }
@@ -5438,7 +5440,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       if (/^(share|bagikan)$/.test(t) || ic === 'SHARE') return 'share';
       if (/^(clip|klip)$/.test(t) || ic.includes('CUT') || ic.includes('CLIP')) return 'clip';
       if (/^(thanks|terima kasih)$/.test(t) || ic.includes('MONEY_HEART') || ic.includes('THANKS')) return 'thanks';
-      if (/^(save|save to playlist|simpan)$/.test(t) || ic.includes('PLAYLIST_ADD') || ic.includes('BOOKMARK')) return 'save';
+      if (/^(save|save to playlist|simpan|simpan ke playlist)$/.test(t) || ic.includes('PLAYLIST_ADD') || ic.includes('BOOKMARK')) return 'save';
       if (/^(report|laporkan)$/.test(t) || ic.includes('FLAG')) return 'report';
       if (/^(show transcript|transcript|tampilkan transkrip|transkrip)$/.test(t) || ic.includes('TRANSCRIPT')) return 'transcript';
       return '';
@@ -5463,6 +5465,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         'html[dark] #ytc-watch-more-btns .ytc-watch-more-btn:focus-visible{outline-color:var(--yt-spec-call-to-action,#3ea6ff)}',
         '#ytc-watch-more-btns .ytc-watch-more-btn svg{width:20px;height:20px;flex:0 0 auto;display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}',
         'html.ytc-watch-expand-icon #ytc-watch-more-btns .ytc-watch-more-btn{width:36px;padding:0}',
+        'ytd-watch-metadata #actions:has(.ytSpecButtonShapeNextSizeM) #ytc-watch-more-btns .ytc-watch-more-btn{height:40px;line-height:40px;border-radius:20px}',
+        'html.ytc-watch-expand-icon ytd-watch-metadata #actions:has(.ytSpecButtonShapeNextSizeM) #ytc-watch-more-btns .ytc-watch-more-btn{width:40px;padding:0}',
         'html.ytc-watch-expand-icon #ytc-watch-more-btns .ytc-watch-more-label{display:none}',
       ].join('\n');
       (document.head || document.documentElement).append(st);
@@ -5536,7 +5540,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     }
 
     function visibleInlineLabels(menu) {
-      const seen = new Set();
+      const labels = new Set();
+      const kinds = new Set();
       for (const container of menu.querySelectorAll('#top-level-buttons-computed, #flexible-item-buttons')) {
         for (const btn of container.querySelectorAll('button')) {
           if (btn.closest(`#${BOX_ID}`)) continue;
@@ -5544,11 +5549,19 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
           if (st.display === 'none' || st.visibility === 'hidden') continue;
           const a = norm(btn.getAttribute('aria-label'));
           const t = norm(btn.textContent);
-          if (a) seen.add(a);
-          if (t) seen.add(t);
+          if (a) {
+            labels.add(a);
+            const ka = watchActionKind(a);
+            if (ka) kinds.add(ka);
+          }
+          if (t) {
+            labels.add(t);
+            const kt = watchActionKind(t);
+            if (kt) kinds.add(kt);
+          }
         }
       }
-      return seen;
+      return { labels, kinds };
     }
 
     function extractMoreItems(menu) {
@@ -5558,9 +5571,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       const PROMO_RE = /^(watch ad-?free|tonton bebas iklan|try premium|coba premium|youtube premium)$/i;
       const push = (label, icon) => {
         const key = norm(label);
-        if (!key || seen.has(key) || inline.has(key) || PROMO_RE.test(key)) return;
+        const kind = watchActionKind(label, icon);
+        if (!key || seen.has(key) || inline.labels.has(key) || (kind && inline.kinds.has(kind)) || PROMO_RE.test(key)) return;
         seen.add(key);
-        out.push({ label: label.trim(), kind: watchActionKind(label, icon) });
+        out.push({ label: label.trim(), kind });
       };
 
       const data = menu.data || menu.__data?.data || menu.polymerController?.data;
@@ -6007,14 +6021,17 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-ambient #cinematics{display:none!important}' +
       'html.ytc-quiet-shorts ytd-reel-shelf-renderer,' +
       'html.ytc-quiet-shorts ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),' +
-      'html.ytc-quiet-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href],a[data-ytsc-shorts-href]){display:none!important}' +
+      'html.ytc-quiet-shorts ytd-rich-section-renderer:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href],a[data-ytsc-shorts-href]),' +
+      'html.ytc-quiet-shorts grid-shelf-view-model:has(a[href*="/shorts/"],a[data-ytc-shorts-href],a[data-ytgc-shorts-href],a[data-ytsc-shorts-href],ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2){display:none!important}' +
       'html.ytc-quiet-top-live-games ytd-rich-section-renderer:has(a[href^="/gaming/games"]),' +
       'html.ytc-quiet-top-live-games ytd-rich-shelf-renderer:has(a[href^="/gaming/games"]),' +
-      'html.ytc-quiet-top-live-games ytd-shelf-renderer:has(a[href^="/gaming/games"]){display:none!important}' +
+      'html.ytc-quiet-top-live-games ytd-shelf-renderer:has(a[href^="/gaming/games"]),' +
+      'html.ytc-quiet-top-live-games grid-shelf-view-model:has(a[href^="/gaming/games"]){display:none!important}' +
       'html.ytc-quiet-news [data-ytc-quiet-news],' +
       'html.ytc-quiet-news ytd-rich-section-renderer:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]),' +
       'html.ytc-quiet-news ytd-rich-shelf-renderer:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]),' +
-      'html.ytc-quiet-news ytd-shelf-renderer:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]){display:none!important}' +
+      'html.ytc-quiet-news ytd-shelf-renderer:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]),' +
+      'html.ytc-quiet-news grid-shelf-view-model:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]){display:none!important}' +
       'html.ytc-quiet-comments ytd-comments#comments{display:none!important}' +
       'html.ytc-quiet-chat ytd-live-chat-frame#chat{display:none!important}' +
       'html.ytc-quiet-promos ytd-mealbar-promo-renderer,' +
@@ -6144,8 +6161,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         for (const el of document.querySelectorAll(`[${NEWS_ATTR}]`)) el.removeAttribute(NEWS_ATTR);
         return;
       }
-      for (const shelf of document.querySelectorAll('ytd-rich-shelf-renderer, ytd-shelf-renderer')) {
-        const titleEl = shelf.querySelector('#rich-shelf-header #title, #title-container #title, #header #title');
+      for (const shelf of document.querySelectorAll('ytd-rich-shelf-renderer, ytd-shelf-renderer, grid-shelf-view-model')) {
+        const titleEl = shelf.querySelector('#rich-shelf-header #title, #title-container #title, #header #title, yt-shelf-header-layout h2, yt-section-header-view-model h2');
         const text = titleEl ? titleEl.textContent.replace(/\s+/g, ' ').trim().toLowerCase() : '';
         const target = shelf.closest('ytd-rich-section-renderer') || shelf;
         if (NEWS_TITLES.has(text)) target.setAttribute(NEWS_ATTR, '');
@@ -13510,12 +13527,15 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   const PLAY_CSS = `
 #ytc-play-add,#ytc-play-list{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:2px;background:none;color:#fff;cursor:pointer;opacity:.92;font-family:Roboto,Arial,sans-serif}
+#movie_player.ytp-delhi-modern #ytc-play-add,#movie_player.ytp-delhi-modern #ytc-play-list{width:48px;height:40px;border-radius:20px;box-sizing:border-box}
 #ytc-play-add::after,#ytc-play-list::after{content:'';position:absolute;inset:-2px}
 #ytc-play-add:hover,#ytc-play-list:hover{background:rgba(255,255,255,.15);opacity:1}
 #ytc-play-add:focus-visible,#ytc-play-list:focus-visible{outline:2px solid #fff;outline-offset:-2px;box-shadow:0 0 0 2px rgba(0,0,0,.65)}
-#ytc-play-add svg,#ytc-play-list svg{display:block;width:24px;height:24px;fill:currentColor}
+#ytc-play-add svg,#ytc-play-list svg,#movie_player.ytp-delhi-modern #ytc-play-add svg,#movie_player.ytp-delhi-modern #ytc-play-list svg{display:block;width:24px;height:24px;padding:0;box-sizing:content-box;fill:currentColor}
 #ytc-play-add .ytc-play-plus{position:absolute;top:2px;right:3px;font-size:13px;font-weight:700;line-height:1}
+#movie_player.ytp-delhi-modern #ytc-play-add .ytc-play-plus{top:4px;right:7px}
 #ytc-play-list .ytc-play-badge{box-sizing:border-box;position:absolute;top:3px;right:2px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:#fff;color:#0f0f0f;font-size:11px;line-height:16px;text-align:center;font-weight:600}
+#movie_player.ytp-delhi-modern #ytc-play-list .ytc-play-badge{top:4px;right:5px}
 #ytc-play-list .ytc-play-badge[hidden]{display:none}
 `;
 
@@ -13577,7 +13597,16 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       list.append(badge);
       list.addEventListener('click', () => openPanel('playback', 'list', { openedFrom: 'player' }));
     }
-    if (add.parentElement !== controls || list.parentElement !== controls) controls.prepend(add, list);
+    const host = controls.querySelector('.ytp-right-controls-left') || controls;
+    const anchor = host.querySelector('#ytc-shot-btn, #ytc-buf-refresh, #ytc-vf-btn, #ytvf-btn, .ytp-settings-button');
+    if (anchor) {
+      if (add.parentElement !== host || list.parentElement !== host || add.nextElementSibling !== list || list.nextElementSibling !== anchor) {
+        host.insertBefore(add, anchor);
+        host.insertBefore(list, anchor);
+      }
+    } else if (add.parentElement !== host || list.parentElement !== host) {
+      host.prepend(add, list);
+    }
 
     const id = videoIdFromUrl();
     const count = marksFor(id).length;
@@ -13640,10 +13669,12 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   const VF_PLAYER_CSS = `
 #ytc-vf-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}
+#movie_player.ytp-delhi-modern #ytc-vf-btn{width:48px;height:40px;padding:0;box-sizing:border-box}
 #ytc-vf-btn:hover,#ytc-vf-btn[aria-expanded="true"]{opacity:1}
 #ytc-vf-btn:focus-visible{outline:2px solid #fff;outline-offset:-4px}
-#ytc-vf-btn svg{width:22px;height:22px;display:block}
+#ytc-vf-btn svg,#movie_player.ytp-delhi-modern #ytc-vf-btn svg{width:22px;height:22px;padding:0;box-sizing:content-box;display:block}
 #ytc-vf-btn .ytc-vf-dot{position:absolute;top:10px;right:10px;width:6px;height:6px;border-radius:50%;background:#3ea6ff;pointer-events:none}
+#movie_player.ytp-delhi-modern #ytc-vf-btn .ytc-vf-dot{top:8px;right:11px}
 #ytc-vf-btn .ytc-vf-dot[hidden]{display:none}
 #ytc-vf-popover,#ytc-vf-popover *{box-sizing:border-box}
 #movie_player:has(#ytc-vf-popover) .ytp-settings-menu{visibility:hidden!important}
