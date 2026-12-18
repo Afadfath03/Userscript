@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.21
+// @version      8.22
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -680,6 +680,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const THEATERS = ONOFF;
   const SUBTITLES = ONOFF;
   const PROMPTS = [['yes', 'Yes'], ['no', 'No'], ['leave', 'Leave as-is']];
+  const HEADER_LOGOS = [['default', 'Show default'], ['static', 'Show static'], ['hidden', 'Hidden']];
   const GRID_COLUMNS = [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']];
   // Share of the watch page row for the video side; the sidebar gets the rest. Auto leaves YouTube's own
   // widths, which are close to 71:29, so it sits between 70:30 and 75:25 and a step from it is a small one
@@ -1097,9 +1098,10 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
         {
           id: 'header',
           title: 'Header',
-          desc: 'Elements in the top bar (logo badge, search controls, and right buttons).',
+          desc: 'Elements in the top bar (logo, search controls, and right buttons).',
           rows: [
-            { key: 'quietHeaderCountry', label: 'Hide country code', sub: 'Hides the country text next to the YouTube logo.', type: 'toggle', def: false },
+            { key: 'quietHeaderLogo', label: 'YouTube logo', sub: 'Show animated doodles, keep the static logo, or hide it.', type: 'choice', def: 'default', options: HEADER_LOGOS },
+            { key: 'quietHeaderCountry', label: 'Hide country code', sub: 'Hides the country text next to the YouTube logo.', type: 'toggle', def: false, disabled: () => get('quietHeaderLogo', 'default') === 'hidden' },
             { key: 'quietHeaderSearchBtn', label: 'Hide search button', sub: 'Keeps only the search input field.', type: 'toggle', def: false },
             { key: 'quietHeaderVoice', label: 'Hide voice search (mic)', type: 'toggle', def: false },
             { key: 'quietHeaderCreate', label: 'Hide Create button', type: 'toggle', def: false },
@@ -1108,7 +1110,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           ],
           summary: () => {
             const sub = featureById('quiet').subsections[6];
-            const active = sub.rows.filter((r) => !(r.disabled && r.disabled()) && get(r.key, r.def) === true).length;
+            const active = sub.rows.filter((r) => !(r.disabled && r.disabled()) && (r.type === 'choice' ? get(r.key, r.def) !== r.def : get(r.key, r.def) === true)).length;
             return `${active} of ${sub.rows.length} on`;
           },
         },
@@ -6133,6 +6135,12 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-sidebar-more ytd-guide-collapsible-section-entry-renderer:has(#section-items-wrapper):has(a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"],a[href="/labs"]):not(:has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"],a[href="/playables"],a[href="/channel_memberships"],a[href="/feed/you"],a[href="/feed/history"],a[href="/feed/subscriptions"])){display:none!important}' +
       'html.ytc-quiet-sidebar-explore.ytc-quiet-sidebar-more ytd-guide-collapsible-section-entry-renderer:has(#section-items-wrapper):has(a[href^="/feed/storefront"],a[href="/gaming"],a[href="/feed/trending"],a[href="/feed/explore"],a[href="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"],a[href="/podcasts"],a[href="/feed/courses_destination"],a[href="/playables"],a[href="/channel_memberships"],a[href^="/premium"],a[href*="music.youtube.com"],a[href*="youtubekids.com"],a[href*="tv.youtube.com"],a[href="/new"],a[href="/labs"]):not(:has(a[href="/feed/you"],a[href="/feed/history"],a[href="/feed/subscriptions"])){display:none!important}' +
       'html.ytc-quiet-sidebar-footer ytd-guide-renderer #footer{display:none!important}' +
+      'html.ytc-quiet-header-logo-static ytd-masthead ytd-topbar-logo-renderer a#logo:has(>div>ytd-logo) ytd-yoodle-renderer{display:none!important}' +
+      'html.ytc-quiet-header-logo-static ytd-masthead ytd-topbar-logo-renderer a#logo>div{display:block!important}' +
+      'html.ytc-quiet-header-logo-static ytd-masthead ytd-topbar-logo-renderer a#logo>div>ytd-logo{display:inline!important}' +
+      'html.ytc-quiet-header-logo-static ytd-masthead ytd-topbar-logo-renderer a#logo:not(:has(>div>ytd-logo)) ytd-yoodle-renderer>:not(ytd-logo){display:none!important}' +
+      'html.ytc-quiet-header-logo-static ytd-masthead ytd-topbar-logo-renderer a#logo:not(:has(>div>ytd-logo)) ytd-yoodle-renderer>ytd-logo{display:inline!important}' +
+      'html.ytc-quiet-header-logo-hidden ytd-masthead ytd-topbar-logo-renderer{display:none!important}' +
       'html.ytc-quiet-header-country ytd-masthead #country-code{display:none!important}' +
       'html.ytc-quiet-header-search-btn ytd-masthead button.ytSearchboxComponentSearchButton,' +
       'html.ytc-quiet-header-search-btn ytd-masthead #search-icon-legacy{display:none!important}' +
@@ -6249,6 +6257,9 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-sidebar-explore', flag('quietSidebarExplore'));
       root.classList.toggle('ytc-quiet-sidebar-more', flag('quietSidebarMore'));
       root.classList.toggle('ytc-quiet-sidebar-footer', flag('quietSidebarFooter'));
+      const logoMode = enabled() ? get('quietHeaderLogo', 'default') : 'default';
+      root.classList.toggle('ytc-quiet-header-logo-static', logoMode === 'static');
+      root.classList.toggle('ytc-quiet-header-logo-hidden', logoMode === 'hidden');
       root.classList.toggle('ytc-quiet-header-country', flag('quietHeaderCountry'));
       root.classList.toggle('ytc-quiet-header-search-btn', flag('quietHeaderSearchBtn'));
       root.classList.toggle('ytc-quiet-header-voice', flag('quietHeaderVoice'));
@@ -14894,9 +14905,11 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   const quietOn = () => {
     const quiet = featureById('quiet');
-    return quiet.rows.filter((row) =>
-      row.type === 'choice' ? get(row.key, row.def) !== 'leave' : get(row.key, row.def === true) === true
-    ).length;
+    return quiet.rows.filter((row) => {
+      if (row.disabled && row.disabled()) return false;
+      if (row.type === 'choice') return get(row.key, row.def) !== (row.key === 'answer' ? 'leave' : row.def);
+      return get(row.key, row.def === true) === true;
+    }).length;
   };
 
   function diagnosticsRows() {

@@ -4,9 +4,15 @@ import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
-const FIXTURE = `<!doctype html><html dark><head><title>Test Video - YouTube</title></head><body>
+const FIXTURE = `<!doctype html><html dark><head><title>Test Video - YouTube</title><style>[hidden]{display:none!important}</style></head><body>
   <ytd-masthead>
-    <div id="logo"><span id="country-code">ID</span></div>
+    <ytd-topbar-logo-renderer id="logo-wrap">
+      <a id="logo" href="/">
+        <div id="static-logo-wrap" hidden><ytd-logo id="static-logo">YouTube</ytd-logo></div>
+        <ytd-yoodle-renderer id="yoodle"><picture><img alt="Yoodle" src="about:blank"></picture><ytd-logo hidden>YouTube</ytd-logo></ytd-yoodle-renderer>
+      </a>
+      <span id="country-code">ID</span>
+    </ytd-topbar-logo-renderer>
     <div id="center">
       <div class="ytSearchboxComponentInputBox" style="border-radius:40px 0 0 40px">Search</div>
       <button type="button" class="ytSearchboxComponentSearchButton" aria-label="Search">Q</button>
@@ -222,6 +228,36 @@ try {
   check('quiet header: Hide notifications hides bell and disables Hide notification badge in place',
     (await page.evaluate(() => getComputedStyle(document.getElementById('notif-wrap')).display === 'none')) &&
     (await page.locator('#ytc-panel').getByRole('button', { name: /Hide notification badge/ }).isDisabled()));
+
+  // 7b. Quiet Page > Header > YouTube logo: Show default, Show static, Hidden
+  check('quiet header logo: defaults to Show default with Yoodle visible and static wrapper hidden',
+    (await page.getByLabel('YouTube logo').inputValue()) === 'default' &&
+    (await page.evaluate(() =>
+      getComputedStyle(document.getElementById('yoodle')).display !== 'none' &&
+      getComputedStyle(document.getElementById('static-logo-wrap')).display === 'none')));
+
+  await page.getByLabel('YouTube logo').selectOption('static');
+  await page.waitForTimeout(60);
+  check('quiet header logo (Show static): hides Yoodle, forces static logo visible, keeps country toggle enabled',
+    (await page.evaluate(() =>
+      getComputedStyle(document.getElementById('yoodle')).display === 'none' &&
+      getComputedStyle(document.getElementById('static-logo-wrap')).display !== 'none' &&
+      getComputedStyle(document.getElementById('static-logo')).display !== 'none')) &&
+    !(await page.locator('#ytc-panel').getByRole('button', { name: /Hide country code/ }).isDisabled()));
+
+  await page.getByLabel('YouTube logo').selectOption('hidden');
+  await page.waitForTimeout(60);
+  check('quiet header logo (Hidden): hides logo + country code and disables Hide country code in place',
+    (await page.evaluate(() => getComputedStyle(document.getElementById('logo-wrap')).display === 'none')) &&
+    (await page.locator('#ytc-panel').getByRole('button', { name: /Hide country code/ }).isDisabled()));
+
+  await page.getByLabel('YouTube logo').selectOption('default');
+  await page.waitForTimeout(60);
+  check('quiet header logo (back to Show default): restores Yoodle and re-enables Hide country code',
+    (await page.evaluate(() =>
+      getComputedStyle(document.getElementById('logo-wrap')).display !== 'none' &&
+      getComputedStyle(document.getElementById('yoodle')).display !== 'none')) &&
+    !(await page.locator('#ytc-panel').getByRole('button', { name: /Hide country code/ }).isDisabled()));
 
   // 8. Disabling Expand More cleans up #ytc-watch-more-btns and restores native ... button
   await page.evaluate(() => {
