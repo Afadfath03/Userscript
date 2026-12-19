@@ -53,6 +53,34 @@ const FIXTURE = `<!doctype html><html><body><div id="feed">
         </ytd-rich-shelf-renderer>
       </div>
     </ytd-rich-section-renderer>
+    <ytd-rich-section-renderer id="brand-featured-section">
+      <div class="ytdRichSectionRendererContent">
+        <ytd-brand-video-shelf-renderer id="brand-featured-shelf">
+          <div id="section-header-container">
+            <yt-section-header-view-model>
+              <h2>Top hyped videos this week</h2>
+              <span class="ytSectionHeaderViewModelBadges">
+                <badge-shape class="ytBadgeShapeHost"><div class="ytBadgeShapeText">YouTube featured</div></badge-shape>
+              </span>
+            </yt-section-header-view-model>
+          </div>
+          <div id="visible-video-container">
+            <yt-lockup-view-model id="brand-hyped-card"><a href="/watch?v=bhyped1">BH1</a><badge-shape>#46 hyped</badge-shape></yt-lockup-view-model>
+          </div>
+        </ytd-brand-video-shelf-renderer>
+      </div>
+    </ytd-rich-section-renderer>
+    <ytd-rich-section-renderer id="brand-regular-section">
+      <div class="ytdRichSectionRendererContent">
+        <ytd-brand-video-shelf-renderer id="brand-regular-shelf">
+          <div id="section-header-container"><yt-section-header-view-model><h2>Recommended shelf</h2></yt-section-header-view-model></div>
+          <div id="visible-video-container">
+            <yt-lockup-view-model id="brand-mem-card"><a href="/watch?v=bmem1">BM</a><badge-shape>Members only</badge-shape></yt-lockup-view-model>
+            <yt-lockup-view-model id="brand-free-card"><a href="/watch?v=bfree1">BF</a></yt-lockup-view-model>
+          </div>
+        </ytd-brand-video-shelf-renderer>
+      </div>
+    </ytd-rich-section-renderer>
   </div>
 </ytd-rich-grid-renderer>
 </body></html>`;
@@ -110,6 +138,10 @@ for (const spec of SCRIPTS) {
         shelfFreeCard: read('shelf-free-card'),
         vmShelf: read('vm-shelf'),
         lateSection: read('late-section'),
+        brandFeaturedSection: read('brand-featured-section'),
+        brandRegularSection: read('brand-regular-section'),
+        brandMemCard: read('brand-mem-card'),
+        brandFreeCard: read('brand-free-card'),
       };
     }, spec.attr);
 
@@ -118,12 +150,27 @@ for (const spec of SCRIPTS) {
   check(`${spec.file}: ordinary badge card kept`, s.b.hidden === false);
   check(`${spec.file}: two-badge members card hidden`, s.c.hidden && s.c.attr === 'ccc');
   check(`${spec.file}: card without a link still hidden`, s.d.hidden && s.d.attr === '');
-  check(`${spec.file}: youtube featured promo hidden`, s.e.hidden);
+  check(`${spec.file}: youtube featured promo visible by default while quietFeatured is off`, s.e.hidden === false);
+  check(`${spec.file}: youtube featured shelves visible by default while quietFeatured is off`,
+    s.featuredSection.hidden === false && s.vmShelf.hidden === false && s.brandFeaturedSection.hidden === false);
+  check(`${spec.file}: regular shelf stays visible when only inner card is members-only`,
+    s.regularSection.hidden === false && s.shelfMemCard.hidden && s.shelfFreeCard.hidden === false);
+  check(`${spec.file}: brand shelf stays visible when only inner lockup card is members-only`,
+    s.brandRegularSection.hidden === false && s.brandMemCard.hidden && s.brandFreeCard.hidden === false);
+
+  // Enabling quietFeatured hides featured promo cards and all shelf variants (including brand-video-shelf)
+  await page.evaluate(() => {
+    window.__store['ytc.quietFeatured'] = true;
+    document.dispatchEvent(new Event('ytc-change'));
+  });
+  await page.waitForTimeout(100);
+  s = await state();
+  check(`${spec.file}: youtube featured promo hidden when quietFeatured is on`, s.e.hidden && s.e.attr === 'eee');
   check(`${spec.file}: other featured badge kept`, s.f.hidden === false);
   check(`${spec.file}: youtube featured shelf header hides section`, s.featuredSection.hidden && s.featuredSection.attr === 'hyped1');
   check(`${spec.file}: yt-badge-view-model shelf header hides ytd-shelf-renderer`, s.vmShelf.hidden && s.vmShelf.attr === 'vms1');
-  check(`${spec.file}: regular shelf stays visible when only inner card is members-only`,
-    s.regularSection.hidden === false && s.shelfMemCard.hidden && s.shelfFreeCard.hidden === false);
+  check(`${spec.file}: brand-video-shelf with yt-section-header-view-model featured badge hides section`,
+    s.brandFeaturedSection.hidden && s.brandFeaturedSection.attr === 'bhyped1');
   check(`${spec.file}: empty shelf badge stays visible before text arrives`, s.lateSection.hidden === false);
 
   // Late text inserted into an already-mounted empty badge hides the shelf
@@ -148,19 +195,26 @@ for (const spec of SCRIPTS) {
   s = await state();
   check(`${spec.file}: removing shelf badge unhides shelf despite inner members card`, s.featuredSection.hidden === false && s.featuredSection.attr === null);
 
-  // Disabling quietMembersOnly restores hidden shelves too
+  // Disabling quietMembersOnly keeps quietFeatured hidden independently
   await page.evaluate(() => {
     window.__store['ytc.quietMembersOnly'] = false;
     document.dispatchEvent(new Event('ytc-change'));
   });
   await page.waitForTimeout(100);
   s = await state();
-  check(`${spec.file}: disabling quietMembersOnly restores hidden shelves`, s.vmShelf.hidden === false && s.lateSection.hidden === false);
+  check(`${spec.file}: disabling quietMembersOnly unhides members cards while keeping featured hidden`,
+    s.a.hidden === false && s.brandMemCard.hidden === false && s.e.hidden && s.vmShelf.hidden && s.brandFeaturedSection.hidden);
+
+  // Re-enabling quietMembersOnly and disabling quietFeatured restores featured items while hiding members
   await page.evaluate(() => {
     delete window.__store['ytc.quietMembersOnly'];
+    window.__store['ytc.quietFeatured'] = false;
     document.dispatchEvent(new Event('ytc-change'));
   });
   await page.waitForTimeout(100);
+  s = await state();
+  check(`${spec.file}: disabling quietFeatured restores featured cards and shelves while keeping members hidden`,
+    s.a.hidden && s.brandMemCard.hidden && s.e.hidden === false && s.vmShelf.hidden === false && s.lateSection.hidden === false && s.brandFeaturedSection.hidden === false);
 
   // Recycle: the hidden card now holds an unrelated, free video
   await page.evaluate(() => {

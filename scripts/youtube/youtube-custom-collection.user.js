@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.22
+// @version      8.23
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -988,6 +988,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           desc: 'Cards and shelves to hide from your feeds.',
           rows: [
             { key: 'quietMembersOnly', label: 'Hide Members-only & Premium', type: 'toggle', group: 'Cards & shelves', def: true },
+            { key: 'quietFeatured', label: 'Hide YouTube featured', type: 'toggle', group: 'Cards & shelves', def: false },
             { key: 'quietPeopleMentioned', label: 'Hide People Mentioned', type: 'toggle', group: 'Cards & shelves', def: true },
             { key: 'quietShorts', label: 'Hide Shorts shelves', type: 'toggle', group: 'Cards & shelves', def: false },
             { key: 'quietTopLiveGames', label: 'Hide Top live games', type: 'toggle', group: 'Cards & shelves', def: false },
@@ -1291,6 +1292,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     if (id === 'playlist') return moduleOn('playlistTools') && get('playlistLength', true) === true;
     if (id === 'paused') return moduleOn('quiet');
     if (id === 'members') return moduleOn('quiet') && get('quietMembersOnly', true) === true;
+    if (id === 'featured') return moduleOn('quiet') && get('quietFeatured', false) === true;
     if (id === 'people') return moduleOn('quiet') && get('quietPeopleMentioned', true) === true;
     return moduleOn(id);
   };
@@ -3909,34 +3911,79 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     if (enabled()) scanPage();
   }
 
-  // ---------- hide members only ----------
+  // ---------- hide members only & youtube featured ----------
 
   {
     const squash = (s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
-    const LABELS = new Set(['members only', 'premium', 'khusus anggota', 'youtube featured']);
-    const BADGE = 'yt-badge-shape, badge-shape, ytd-badge-supported-renderer, yt-badge-view-model';
+    const MEMBER_LABELS = ['members only', 'premium', 'khusus anggota'];
+    const FEATURED_LABELS = ['youtube featured'];
+    const BADGE = [
+      'yt-badge-shape',
+      'badge-shape',
+      '.yt-badge-shape',
+      '.ytBadgeShapeHost',
+      'ytd-badge-supported-renderer',
+      'yt-badge-supported-renderer',
+      'yt-metadata-badge-renderer',
+      'yt-badge-view-model',
+      '.ytd-badge-supported-renderer.badge',
+    ].join(',');
     const OUTER_CARD = [
       'ytd-rich-item-renderer',
+      'ytd-rich-grid-media',
+      'ytd-rich-grid-slim-media',
       'ytd-video-renderer',
       'ytd-compact-video-renderer',
       'ytd-grid-video-renderer',
       'ytd-playlist-video-renderer',
       'ytd-playlist-panel-video-renderer',
+      'yt-sponsorships-channel-upsell-view-model',
     ].join(',');
-    const SHELF = 'ytd-rich-shelf-renderer, ytd-shelf-renderer, grid-shelf-view-model';
+    const SHELF = [
+      'ytd-rich-shelf-renderer',
+      'ytd-shelf-renderer',
+      'ytd-brand-video-shelf-renderer',
+      'grid-shelf-view-model',
+      'yt-horizontal-shelf-view-model',
+      'horizontal-shelf-view-model',
+      'ytd-horizontal-card-list-renderer',
+    ].join(',');
+    const SHELF_HEADER = [
+      '#rich-shelf-header',
+      '#rich-shelf-header-container',
+      '#title-container',
+      '.grid-subheader',
+      '#header',
+      '#section-header-container',
+      'yt-section-header-view-model',
+      'yt-shelf-header-layout',
+      'ytd-rich-list-header-renderer',
+    ].join(',');
+    const SHELF_ITEMS = '#contents, #items, #visible-video-container, #hidden-video-container, .ytGridShelfViewModelGridShelfRow';
     // Home feed wraps yt-lockup-view-model inside ytd-rich-item-renderer; prefer the outer wrapper so the grid slot collapses too.
-    // Badges in a shelf header (such as "YouTube featured" on "Top hyped videos this week") hide the shelf, never cards inside #contents.
+    // Badges in a shelf header (such as "YouTube featured" on "Top hyped videos this week") hide the shelf, never cards inside item containers.
     const cardOf = (el) => {
-      const card = el.closest(OUTER_CARD) || el.closest('yt-lockup-view-model') || el.closest('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2');
+      const card =
+        el.closest(OUTER_CARD) ||
+        el.closest('yt-lockup-view-model') ||
+        el.closest('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2');
       if (card) return card;
-      const shelf = el.closest(SHELF);
+      const shelf = el.closest(SHELF) || (el.closest(SHELF_HEADER) ? el.closest('ytd-rich-section-renderer') : null);
       if (!shelf) return null;
-      const list = el.closest('#contents, #items, .ytGridShelfViewModelGridShelfRow');
+      const list = el.closest(SHELF_ITEMS);
       if (list && shelf.contains(list) && list !== shelf) return null;
       return shelf.closest('ytd-rich-section-renderer') || shelf;
     };
 
-    const enabled = () => isTop && featureOn('members');
+    const membersOn = () => featureOn('members');
+    const featuredOn = () => featureOn('featured');
+    const enabled = () => isTop && (membersOn() || featuredOn());
+    const activeLabels = () => {
+      const set = new Set();
+      if (membersOn()) for (const l of MEMBER_LABELS) set.add(l);
+      if (featuredOn()) for (const l of FEATURED_LABELS) set.add(l);
+      return set;
+    };
     const hidden = new Map();
 
     function videoIdOf(card) {
@@ -3966,11 +4013,17 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       hidden.clear();
     }
 
+    function badgeMatches(badge, card, labels) {
+      if (cardOf(badge) !== card) return false;
+      const hiddenNode = badge.closest('[hidden]');
+      if (hiddenNode && card.contains(hiddenNode) && hiddenNode !== card) return false;
+      const text = squash(badge.textContent || badge.getAttribute('aria-label') || '');
+      return labels.has(text);
+    }
+
     // A card or shelf can hold several badges, so the decision is made once per target
-    function markCard(card) {
-      const shouldHide = [...card.querySelectorAll(BADGE)].some(
-        (badge) => cardOf(badge) === card && LABELS.has(squash(badge.textContent))
-      );
+    function markCard(card, labels = activeLabels()) {
+      const shouldHide = labels.size > 0 && [...card.querySelectorAll(BADGE)].some((badge) => badgeMatches(badge, card, labels));
       const id = videoIdOf(card);
       if (shouldHide) hideCard(card, id);
       else unhideCard(card);
@@ -3978,18 +4031,19 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     // Feed elements get recycled for other videos, so a hidden card whose video
     // changed has to be judged again, not just released
-    function resync() {
+    function resync(labels = activeLabels()) {
       for (const [card, id] of [...hidden]) {
         if (!card.isConnected) {
           hidden.delete(card);
           continue;
         }
-        if (videoIdOf(card) !== id) markCard(card);
+        if (videoIdOf(card) !== id) markCard(card, labels);
       }
     }
 
     function mark(root) {
       if (!root.isConnected) return;
+      const labels = activeLabels();
       const cards = new Set();
       if (hidden.has(root)) cards.add(root);
       for (const badge of root.querySelectorAll(BADGE)) {
@@ -4000,7 +4054,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         const card = cardOf(root);
         if (card) cards.add(card);
       }
-      for (const card of cards) markCard(card);
+      for (const card of cards) markCard(card, labels);
     }
 
     const queue = new Set();
@@ -4020,8 +4074,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         restore();
         return;
       }
-      resync();
-      mark(document.body);
+      const labels = activeLabels();
+      for (const card of [...hidden.keys()]) {
+        if (!card.isConnected) hidden.delete(card);
+        else markCard(card, labels);
+      }
+      if (document.body) mark(document.body);
     });
 
     document.addEventListener('yt-navigate-finish', () => {
@@ -4047,13 +4105,19 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             const c = cardOf(el);
             if (c) queue.add(c);
           }
-        } else if (mutation.type === 'attributes' && mutation.attributeName === 'href') {
+        } else if (mutation.type === 'attributes') {
           const c = mutation.target instanceof Element ? cardOf(mutation.target) : null;
           if (c) queue.add(c);
         }
       }
       if (queue.size && !raf) raf = requestAnimationFrame(flush);
-    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
+    }).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['href', 'hidden', 'aria-label'],
+    });
 
     // Content already present when the script runs never fires a mutation
     if (document.body && enabled()) mark(document.body);
