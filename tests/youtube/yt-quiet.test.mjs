@@ -161,6 +161,15 @@ await page.waitForTimeout(80);
 const subs = await page.locator('#ytc-panel .ytc-group button span:first-child').allTextContents();
 check('panel lists 7 sub-sections (Playback, Feed & Cards, Watch Page, Shorts, Channel & Player, Sidebar, Header)',
   JSON.stringify(subs) === JSON.stringify(['Playback', 'Feed & Cards', 'Watch Page', 'Shorts', 'Channel & Player', 'Sidebar', 'Header']));
+await page.getByRole('button', { name: /Feed & Cards/ }).click();
+await page.waitForTimeout(60);
+const featuredRowDefaultOff = await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('#ytc-panel button')].find((b) => b.textContent.includes('Hide YouTube featured'));
+  return !!btn && btn.getAttribute('aria-pressed') === 'false';
+});
+check('Feed & Cards has Hide YouTube featured toggle off by default', featuredRowDefaultOff);
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(60);
 await page.getByRole('button', { name: /^Shorts/ }).click();
 await page.waitForTimeout(60);
 const infoDisabledOff = await page.evaluate(() => {
