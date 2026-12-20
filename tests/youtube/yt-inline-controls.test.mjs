@@ -48,7 +48,7 @@ const goto = async (page, module, sub) => { await row(page, module); await row(p
 const stored = (page, key) => page.evaluate((k) => window.__store[`ytc.${k}`], key);
 
 const VIEWS = {
-  'General Custom': ['Custom Grid', 'Share Link'],
+  'General Custom': ['Video Grid', 'Shorts Grid', 'Share Link'],
   'Playback Custom': ['Video & Audio', 'Autoplay', 'Watch Page', 'Video Bookmarks', 'Buffer Recovery'],
   'Playlist Tools': ['Watch Later (WL)', 'Normal Playlists', 'Liked Videos (LL)', 'Watch Page'],
   'Quiet Page': ['Playback', 'Feed & Cards', 'Watch Page', 'Shorts', 'Channel & Player', 'Sidebar'],
@@ -138,14 +138,25 @@ for (const [width, height] of [[360, 740], [390, 844], [1440, 900]]) {
   }
 }
 
-// Custom Grid off dims everything that depends on it, in place
+// Video Grid off dims everything that depends on it, in place
 {
   const page = await open({ store: { 'ytc.gridOn': false } });
-  await goto(page, 'General Custom', 'Custom Grid');
+  await goto(page, 'General Custom', 'Video Grid');
   const channel = panel(page).getByRole('button', { name: 'Channel pages' });
   check('grid pages are disabled while the grid is off', await channel.isDisabled());
-  await row(page, 'Enable Custom Grid');
+  await row(page, 'Enable Video Grid');
   check('turning the grid on enables them', await channel.isEnabled());
+  await page.context().close();
+}
+
+// Shorts Grid off dims everything that depends on it, in place
+{
+  const page = await open({ store: { 'ytc.shortsGridOn': false } });
+  await goto(page, 'General Custom', 'Shorts Grid');
+  const search = panel(page).getByRole('button', { name: 'Search results' });
+  check('shorts grid pages are disabled while Shorts Grid is off', await search.isDisabled());
+  await row(page, 'Enable Shorts Grid');
+  check('turning Shorts Grid on enables them', await search.isEnabled());
   await page.context().close();
 }
 
@@ -183,10 +194,10 @@ for (const [width, height] of [[360, 740], [390, 844], [1440, 900]]) {
   await page.context().close();
 }
 
-// 2. Stepper and Mini Grid Preview
+// 2. Stepper and Mini Grid Preview (Video Grid & Shorts Grid)
 {
   const page = await open({ store: { 'ytc.gridColumns': 7 } });
-  await goto(page, 'General Custom', 'Custom Grid');
+  await goto(page, 'General Custom', 'Video Grid');
   const more = page.getByRole('button', { name: 'Increase videos per row' });
   const less = page.getByRole('button', { name: 'Decrease videos per row' });
   const columns = () => page.evaluate(() => getComputedStyle(document.getElementById('ytc-grid-preview')).gridTemplateColumns.split(' ').length);
@@ -197,6 +208,21 @@ for (const [width, height] of [[360, 740], [390, 844], [1440, 900]]) {
   for (let i = 0; i < 6; i++) await less.click();
   check('the decrease button stops at 2', (await stored(page, 'gridColumns')) === 2 && (await less.isDisabled()) && !(await more.isDisabled()));
   check('the preview is hidden from assistive tech', (await page.locator('#ytc-grid-preview').getAttribute('aria-hidden')) === 'true');
+  await page.context().close();
+}
+{
+  const page = await open({ store: { 'ytc.shortsGridColumns': 9 } });
+  await goto(page, 'General Custom', 'Shorts Grid');
+  const more = page.getByRole('button', { name: 'Increase shorts per row' });
+  const less = page.getByRole('button', { name: 'Decrease shorts per row' });
+  const columns = () => page.locator('#ytc-shorts-grid-preview .ytc-pv-short-card').count();
+  check('shorts preview starts at the stored column count', (await columns()) === 9);
+  await more.click();
+  check('shorts stepper stores 10 and redraws the preview', (await stored(page, 'shortsGridColumns')) === 10 && (await columns()) === 10);
+  check('shorts increase stops at 10 and hands focus over', (await more.isDisabled()) && (await less.evaluate((el) => el === document.activeElement)));
+  for (let i = 0; i < 7; i++) await less.click();
+  check('shorts decrease stops at 3', (await stored(page, 'shortsGridColumns')) === 3 && (await less.isDisabled()) && !(await more.isDisabled()));
+  check('shorts preview is hidden from assistive tech', (await page.locator('#ytc-shorts-grid-preview').getAttribute('aria-hidden')) === 'true');
   await page.context().close();
 }
 
@@ -255,7 +281,7 @@ for (const dark of [true, false]) {
 {
   const page = await open({ store: { 'ytc.gridColumns': 5 } });
   const on = (sel) => page.locator(sel).evaluate((el) => el.classList.contains('is-changed'));
-  await goto(page, 'General Custom', 'Custom Grid');
+  await goto(page, 'General Custom', 'Video Grid');
   const before = await on('#ytc-ctl-gridColumns output');
   await page.getByRole('button', { name: 'Decrease videos per row' }).click();
   check('the stepper value is emphasized only when changed', before && !(await on('#ytc-ctl-gridColumns output')));
@@ -418,7 +444,7 @@ for (const dark of [true, false]) {
   check('a disabled row label does nothing', (await page.evaluate(() => window.__picked.length)) === 1);
   await page.locator('#ytc-panel .ytc-back').click();
   await page.locator('#ytc-panel .ytc-back').click();
-  await goto(page, 'General Custom', 'Custom Grid');
+  await goto(page, 'General Custom', 'Video Grid');
   await page.locator('#ytc-panel .ytc-ctl span', { hasText: 'Videos per row' }).first().click();
   check('clicking a stepper label focuses the stepper', await page.evaluate(() => !!document.activeElement?.closest('.ytc-step')));
   await page.locator('#ytc-panel .ytc-back').click();

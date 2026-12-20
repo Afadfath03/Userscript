@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.23
+// @version      8.24
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -682,6 +682,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const PROMPTS = [['yes', 'Yes'], ['no', 'No'], ['leave', 'Leave as-is']];
   const HEADER_LOGOS = [['default', 'Show default'], ['static', 'Show static'], ['hidden', 'Hidden']];
   const GRID_COLUMNS = [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']];
+  const SHORTS_GRID_COLUMNS = [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [9, '9'], [10, '10']];
   // Share of the watch page row for the video side; the sidebar gets the rest. Auto leaves YouTube's own
   // widths, which are close to 71:29, so it sits between 70:30 and 75:25 and a step from it is a small one
   const WATCH_SPLITS = [[50, '50:50'], [55, '55:45'], [60, '60:40'], [65, '65:35'], [70, '70:30'], ['auto', 'Auto'], [75, '75:25'], [80, '80:20']];
@@ -702,14 +703,14 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       def: true,
       title: 'YouTube: General Custom',
       short: 'General Custom',
-      desc: 'Video grid size and clean share links.',
+      desc: 'Video and Shorts grid size, and clean share links.',
       subsections: [
         {
           id: 'grid',
-          title: 'Custom Grid',
+          title: 'Video Grid',
           desc: 'Choose how many videos fit in each row.',
           rows: [
-            { key: 'gridOn', label: 'Enable Custom Grid', type: 'toggle', def: true },
+            { key: 'gridOn', label: 'Enable Video Grid', type: 'toggle', def: true },
             { key: 'gridColumns', label: 'Videos per row', type: 'choice', ui: 'stepper', group: 'Layout', def: 4, options: GRID_COLUMNS, disabled: () => get('gridOn', true) !== true },
             { key: 'gridHome', label: 'Home', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('gridOn', true) !== true },
             { key: 'gridSubscriptions', label: 'Subscriptions', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('gridOn', true) !== true },
@@ -717,6 +718,21 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'gridOther', label: 'Other pages', sub: 'Any other page that shows a video grid.', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('gridOn', true) !== true },
           ],
           summary: () => (get('gridOn', true) === true ? `${read(rowOf('gridColumns'))}/row` : 'Off'),
+        },
+        {
+          id: 'shortsGrid',
+          title: 'Shorts Grid',
+          desc: 'Choose how many Shorts fit in each row.',
+          rows: [
+            { key: 'shortsGridOn', label: 'Enable Shorts Grid', type: 'toggle', def: true },
+            { key: 'shortsGridColumns', label: 'Shorts per row', type: 'choice', ui: 'stepper', group: 'Layout', def: 6, options: SHORTS_GRID_COLUMNS, disabled: () => get('shortsGridOn', true) !== true },
+            { key: 'shortsGridHome', label: 'Home', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('shortsGridOn', true) !== true },
+            { key: 'shortsGridSubscriptions', label: 'Subscriptions', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('shortsGridOn', true) !== true },
+            { key: 'shortsGridChannel', label: 'Channel pages', sub: 'Shorts tab and Shorts shelves on channels.', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('shortsGridOn', true) !== true },
+            { key: 'shortsGridSearch', label: 'Search results', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('shortsGridOn', true) !== true },
+            { key: 'shortsGridOther', label: 'Other pages', sub: 'Any other page that shows Shorts shelves.', type: 'toggle', group: 'Use this grid on', def: true, disabled: () => get('shortsGridOn', true) !== true },
+          ],
+          summary: () => (get('shortsGridOn', true) === true ? `${read(rowOf('shortsGridColumns'))}/row` : 'Off'),
         },
         {
           id: 'share',
@@ -1277,6 +1293,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const featureOn = (id) => {
     if (id === 'general' || id === 'playback' || id === 'quiet') return moduleOn(id);
     if (id === 'grid') return moduleOn('general') && get('gridOn', true) === true;
+    if (id === 'shortsGrid') return moduleOn('general') && get('shortsGridOn', true) === true;
     if (id === 'shorts') return moduleOn('shorts');
     if (id === 'shortsToWatch') return moduleOn('shorts') && get('shortsToWatch', false) === true;
     if (id === 'share') return moduleOn('general') && get('cleanShare', true) === true;
@@ -1611,6 +1628,7 @@ html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.y
 #ytc-panel .ytc-badge .ytc-num{width:25px;min-height:0;height:100%;margin:0;padding:0 1px 0 0;border:0;background:none;outline:0;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
 #ytc-panel .ytc-num::-webkit-inner-spin-button,#ytc-panel .ytc-num::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
 #ytc-panel .ytc-preview-box.is-grid{display:grid;align-content:start;align-items:start;gap:6px}
+#ytc-panel .ytc-preview-box.is-shorts-grid{height:78px;display:grid;align-items:center;justify-items:center;align-content:center;gap:6px}
 #ytc-panel .ytc-preview-box.is-split{align-items:stretch;justify-content:flex-start;gap:6px}
 #ytc-panel .ytc-pv-main{flex:0 0 70%;min-width:0;display:flex;flex-direction:column;gap:5px}
 #ytc-panel .ytc-pv-player{flex:1 1 auto;border-radius:4px;background:rgba(128,128,128,.42)}
@@ -1620,6 +1638,7 @@ html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.y
 #ytc-panel .ytc-pv-rel{flex:1 1 0;border-radius:3px;background:linear-gradient(90deg,rgba(128,128,128,.42) 46%,transparent 46% 54%,rgba(128,128,128,.24) 54%)}
 #ytc-panel .ytc-split-note{margin:0;padding:0 20px 8px;height:calc(1.4em + 8px);font-size:12px;line-height:1.4;color:var(--yt-spec-text-secondary,#606060);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-pv-card{aspect-ratio:16/11;border-radius:4px;background:linear-gradient(rgba(128,128,128,.42) 78%,transparent 78% 86%,rgba(128,128,128,.28) 86%)}
+#ytc-panel .ytc-pv-short-card{height:60px;max-width:100%;aspect-ratio:9/15;border-radius:4px;background:linear-gradient(rgba(128,128,128,.44) 76%,transparent 76% 84%,rgba(128,128,128,.28) 84%)}
 #ytc-panel .ytc-preview-box{margin:6px 20px 10px;height:98px;border-radius:10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.24));background:rgba(128,128,128,.08);display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;position:relative;overflow:hidden}
 #ytc-panel .ytc-pv-panel{width:54px;height:78px;border-radius:6px;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.3);display:flex;flex-direction:column;gap:4px;padding:6px 5px;font-size:9px;color:var(--yt-spec-text-secondary,#aaa)}
 #ytc-panel .ytc-pv-line{height:4px;border-radius:2px;background:rgba(128,128,128,.45)}
@@ -2199,6 +2218,17 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       ...Array.from({ length: columns * 4 }, () => {
         const card = document.createElement('span');
         card.className = 'ytc-pv-card';
+        return card;
+      })
+    );
+  }
+
+  function drawShortsGridPreview(box, columns) {
+    box.style.gridTemplateColumns = `repeat(${columns},1fr)`;
+    box.replaceChildren(
+      ...Array.from({ length: columns }, () => {
+        const card = document.createElement('span');
+        card.className = 'ytc-pv-short-card';
         return card;
       })
     );
@@ -3615,6 +3645,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         } else {
           el = inlineControl(row, (v) => {
             if (row.key === 'gridColumns') drawGridPreview(document.getElementById('ytc-grid-preview'), v);
+            if (row.key === 'shortsGridColumns') drawShortsGridPreview(document.getElementById('ytc-shorts-grid-preview'), v);
             syncDisabled();
             notifyChange();
             syncSplit();
@@ -3644,6 +3675,14 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           preview.className = 'ytc-preview-box is-grid';
           preview.setAttribute('aria-hidden', 'true');
           drawGridPreview(preview, read(row));
+          panel.append(preview);
+        }
+        if (row.key === 'shortsGridColumns') {
+          const preview = document.createElement('div');
+          preview.id = 'ytc-shorts-grid-preview';
+          preview.className = 'ytc-preview-box is-shorts-grid';
+          preview.setAttribute('aria-hidden', 'true');
+          drawShortsGridPreview(preview, read(row));
           panel.append(preview);
         }
       }
@@ -6363,11 +6402,12 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     apply();
   }
 
-  // ---------- custom grid ----------
+  // ---------- video & shorts custom grid ----------
 
   {
-    const enabled = () => isTop && featureOn('grid');
-    const SECTIONS = [
+    const videoEnabled = () => isTop && featureOn('grid');
+    const shortsEnabled = () => isTop && featureOn('shortsGrid');
+    const V_SECTIONS = [
       { key: 'gridHome', cls: 'ytc-grid-home', scope: 'ytd-browse[page-subtype="home"]' },
       { key: 'gridSubscriptions', cls: 'ytc-grid-subs', scope: 'ytd-browse[page-subtype="subscriptions"]' },
       { key: 'gridChannel', cls: 'ytc-grid-channel', scope: 'ytd-browse[page-subtype="channels"]' },
@@ -6377,23 +6417,50 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         scope: 'ytd-browse:not([page-subtype="home"]):not([page-subtype="subscriptions"]):not([page-subtype="channels"])',
       },
     ];
-    const scopes = SECTIONS.map((s) => `html.${s.cls} ${s.scope}`);
-    const sel = (suffix) => scopes.map((s) => `${s} ${suffix}`).join(',');
-    const item = 'ytd-rich-item-renderer:not([is-slim-media]):not([is-post]):not([is-mini-mode])';
+    const S_SECTIONS = [
+      { key: 'shortsGridHome', cls: 'ytc-sgrid-home', scope: 'ytd-browse[page-subtype="home"]' },
+      { key: 'shortsGridSubscriptions', cls: 'ytc-sgrid-subs', scope: 'ytd-browse[page-subtype="subscriptions"]' },
+      { key: 'shortsGridChannel', cls: 'ytc-sgrid-channel', scope: 'ytd-browse[page-subtype="channels"]' },
+      { key: 'shortsGridSearch', cls: 'ytc-sgrid-search', scope: 'ytd-search' },
+      {
+        key: 'shortsGridOther',
+        cls: 'ytc-sgrid-other',
+        scope: 'ytd-browse:not([page-subtype="home"]):not([page-subtype="subscriptions"]):not([page-subtype="channels"])',
+      },
+    ];
+    const SHORTS_LOCKUP = 'ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,ytd-rich-grid-slim-media';
+    const SHORTS_GRID_ATTR = 'data-ytc-shorts-grid';
+    const SHORTS_SHELF_ATTR = 'data-ytc-shorts-shelf';
+    const SHORTS_EXPANDED_ATTR = 'data-ytc-shelf-expanded';
+    const SHORTS_UNHIDE_ATTR = 'data-ytc-shorts-unhide';
+    const SHORTS_OVERFLOW_ATTR = 'data-ytc-shorts-overflow';
+    const SHORTS_NOMORE_ATTR = 'data-ytc-shorts-nomore';
+
+    const vScopes = V_SECTIONS.map((s) => `html.${s.cls} ${s.scope}`);
+    const vSel = (suffix) => vScopes.map((s) => `${s} ${suffix}`).join(',');
+    const sScopes = S_SECTIONS.map((s) => `html.${s.cls} ${s.scope}`);
+    const sSel = (suffix) => sScopes.map((s) => `${s} ${suffix}`).join(',');
+
+    const vGrid = `ytd-rich-grid-renderer:not([is-shorts-grid]):not([${SHORTS_GRID_ATTR}])`;
+    const vItem = `ytd-rich-item-renderer:not([is-slim-media]):not([is-shorts]):not([is-post]):not([is-mini-mode]):not(:has(${SHORTS_LOCKUP},a[href*="/shorts/"],a[data-ytc-shorts-href])):not(ytd-rich-shelf-renderer[is-shorts] *):not([${SHORTS_SHELF_ATTR}] *)`;
+    const sShelf = `ytd-rich-shelf-renderer:is([is-shorts],[${SHORTS_SHELF_ATTR}])`;
+    const sFullGrid = `ytd-rich-grid-renderer:is([is-shorts-grid],[${SHORTS_GRID_ATTR}])`;
+    const sSearchGrid = `grid-shelf-view-model[${SHORTS_SHELF_ATTR}]`;
 
     const EMPTY_ATTR = 'data-ytc-grid-empty';
-    const EMPTY_TARGET = `ytd-rich-section-renderer, ${item}`;
+    const EMPTY_TARGET = `ytd-rich-section-renderer, ${vItem}`;
     const style = document.createElement('style');
     style.id = 'ytc-grid';
     style.textContent =
-      `${sel('ytd-rich-grid-renderer')}{` +
+      // Regular Video Grid (strictly isolated from Shorts)
+      `${vSel(vGrid)}{` +
       `--ytd-rich-grid-items-per-row:var(--ytc-grid-cols)!important;` +
       `--ytd-rich-grid-item-max-width:none!important;` +
       `--ytd-rich-grid-item-min-width:0px!important}` +
-      `${sel('ytd-rich-grid-renderer>#contents')}{` +
+      `${vSel(`${vGrid}>#contents`)}{` +
       `display:flex!important;flex-wrap:wrap!important;align-items:flex-start!important}` +
-      `${sel('ytd-rich-grid-row')},${sel('ytd-rich-grid-row>#contents')}{display:contents!important}` +
-      `${sel(item)}{` +
+      `${vSel(`${vGrid} ytd-rich-grid-row`)},${vSel(`${vGrid} ytd-rich-grid-row>#contents`)}{display:contents!important}` +
+      `${vSel(vItem)}{` +
       `--ytd-rich-grid-items-per-row:var(--ytc-grid-cols)!important;` +
       `box-sizing:border-box!important;` +
       `width:calc(100% / var(--ytc-grid-cols) - var(--ytd-rich-grid-item-margin, 16px) - 0.01px)!important;` +
@@ -6402,49 +6469,214 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       `flex:0 0 calc(100% / var(--ytc-grid-cols) - var(--ytd-rich-grid-item-margin, 16px) - 0.01px)!important;` +
       `margin-left:calc(var(--ytd-rich-grid-item-margin, 16px) / 2)!important;` +
       `margin-right:calc(var(--ytd-rich-grid-item-margin, 16px) / 2)!important}` +
-      `${sel(`${item}>#content`)},${sel(`${item} ytd-rich-grid-media`)},${sel(`${item} yt-lockup-view-model`)}{` +
+      `${vSel(`${vItem}>#content`)},${vSel(`${vItem} ytd-rich-grid-media`)},${vSel(`${vItem} yt-lockup-view-model`)}{` +
       `width:100%!important;max-width:100%!important;min-width:0!important}` +
-      `${sel('ytd-rich-section-renderer')},${sel('ytd-continuation-item-renderer')}{` +
+      `${vSel('ytd-rich-section-renderer')},${vSel('ytd-continuation-item-renderer')}{` +
       `width:100%!important;flex:0 0 100%!important}` +
-      `${sel('ytd-rich-item-renderer:has(ytd-ad-slot-renderer)')},${sel(`[${EMPTY_ATTR}]`)}{display:none!important}`;
+      `${vSel('ytd-rich-item-renderer:has(ytd-ad-slot-renderer)')},${vSel(`[${EMPTY_ATTR}]`)}{display:none!important}` +
+      // Shorts Grid: Feed shelves (1-row locked when collapsed)
+      `${sSel(sShelf)}{` +
+      `--ytd-rich-grid-slim-items-per-row:var(--ytc-shorts-cols)!important;` +
+      `--ytd-rich-shelf-items-count:var(--ytc-shorts-cols)!important}` +
+      `${sSel(`${sShelf}>#contents`)}{` +
+      `display:flex!important;flex-wrap:wrap!important;align-items:flex-start!important}` +
+      `${sSel(`${sShelf}>#contents>ytd-rich-item-renderer`)},${sSel(`${sFullGrid} ytd-rich-item-renderer`)}{` +
+      `--ytd-rich-grid-items-per-row:var(--ytc-shorts-cols)!important;` +
+      `--ytd-rich-grid-slim-items-per-row:var(--ytc-shorts-cols)!important;` +
+      `box-sizing:border-box!important;` +
+      `width:calc(100% / var(--ytc-shorts-cols) - var(--ytd-rich-grid-item-margin, 16px) - 0.01px)!important;` +
+      `max-width:calc(100% / var(--ytc-shorts-cols) - var(--ytd-rich-grid-item-margin, 16px) - 0.01px)!important;` +
+      `min-width:0!important;` +
+      `flex:0 0 calc(100% / var(--ytc-shorts-cols) - var(--ytd-rich-grid-item-margin, 16px) - 0.01px)!important;` +
+      `margin-left:calc(var(--ytd-rich-grid-item-margin, 16px) / 2)!important;` +
+      `margin-right:calc(var(--ytd-rich-grid-item-margin, 16px) / 2)!important}` +
+      `${sSel(`${sShelf}>#contents>ytd-rich-item-renderer>#content`)},${sSel(`${sShelf} ytd-rich-grid-slim-media`)},${sSel(`${sShelf} ytm-shorts-lockup-view-model`)},${sSel(`${sShelf} ytm-shorts-lockup-view-model-v2`)},` +
+      `${sSel(`${sFullGrid} ytd-rich-item-renderer>#content`)},${sSel(`${sFullGrid} ytd-rich-grid-slim-media`)},${sSel(`${sFullGrid} ytm-shorts-lockup-view-model`)},${sSel(`${sFullGrid} ytm-shorts-lockup-view-model-v2`)}{` +
+      `width:100%!important;max-width:100%!important;min-width:0!important}` +
+      // Shorts Grid: Full-page Channel / Hashtag /shorts grids (multi-row)
+      `${sSel(sFullGrid)}{` +
+      `--ytd-rich-grid-items-per-row:var(--ytc-shorts-cols)!important;` +
+      `--ytd-rich-grid-slim-items-per-row:var(--ytc-shorts-cols)!important;` +
+      `--ytd-rich-grid-item-max-width:none!important;` +
+      `--ytd-rich-grid-item-min-width:0px!important}` +
+      `${sSel(`${sFullGrid}>#contents`)}{display:flex!important;flex-wrap:wrap!important;align-items:flex-start!important}` +
+      `${sSel(`${sFullGrid} ytd-rich-grid-row`)},${sSel(`${sFullGrid} ytd-rich-grid-row>#contents`)}{display:contents!important}` +
+      // Shorts Grid: Search / ViewModel shelves
+      `${sSel(`${sSearchGrid} .ytGridShelfViewModelGridShelfRow`)}{` +
+      `display:grid!important;grid-template-columns:repeat(var(--ytc-shorts-cols),minmax(0,1fr))!important;gap:16px 8px!important;align-items:start!important}` +
+      `${sSel(`${sSearchGrid} .ytGridShelfViewModelGridShelfRow>*`)},${sSel(`${sSearchGrid} .ytGridShelfViewModelGridShelfItem`)},${sSel(`${sSearchGrid} ytm-shorts-lockup-view-model`)},${sSel(`${sSearchGrid} ytm-shorts-lockup-view-model-v2`)}{` +
+      `width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box!important}` +
+      // Non-destructive 1-row clamp markers (never override Quiet Page [data-ytc-off])
+      `html:not(.ytc-quiet-shorts) [hidden][${SHORTS_UNHIDE_ATTR}]:not([data-ytc-off]){display:block!important}` +
+      `[${SHORTS_OVERFLOW_ATTR}],[${SHORTS_NOMORE_ATTR}]{display:none!important}`;
     document.documentElement.append(style);
 
-    let emptyRaf = 0;
-    function syncEmpty() {
-      emptyRaf = 0;
-      const nodes = document.querySelectorAll(EMPTY_TARGET);
-      if (!enabled()) {
-        for (const el of nodes) el.removeAttribute(EMPTY_ATTR);
+    const hasShortsContent = (node) =>
+      Boolean(node.querySelector(`${SHORTS_LOCKUP}, a[href*="/shorts/"], a[data-ytc-shorts-href]`));
+
+    const activeShortsScope = (node) =>
+      S_SECTIONS.some((s) => document.documentElement.classList.contains(s.cls) && node.closest(s.scope));
+
+    const isShelfExpanded = (shelf) => {
+      if (shelf.hasAttribute('is-expanded') || shelf.hasAttribute(SHORTS_EXPANDED_ATTR)) return true;
+      const less = shelf.querySelector('#less-button, #show-less-button, button[aria-expanded="true"]');
+      return Boolean(less && !less.closest('[hidden]') && getComputedStyle(less).display !== 'none');
+    };
+
+    const clearShelfMarks = (root = document) => {
+      for (const el of root.querySelectorAll(`[${SHORTS_UNHIDE_ATTR}],[${SHORTS_OVERFLOW_ATTR}],[${SHORTS_NOMORE_ATTR}]`)) {
+        el.removeAttribute(SHORTS_UNHIDE_ATTR);
+        el.removeAttribute(SHORTS_OVERFLOW_ATTR);
+        el.removeAttribute(SHORTS_NOMORE_ATTR);
+      }
+    };
+
+    const syncShelfRowLock = (shelf, items, cols) => {
+      const expanded = isShelfExpanded(shelf);
+      let visibleCount = 0;
+      for (const item of items) {
+        if (item.hasAttribute('data-ytc-off') || item.hasAttribute(EMPTY_ATTR)) {
+          item.removeAttribute(SHORTS_UNHIDE_ATTR);
+          item.removeAttribute(SHORTS_OVERFLOW_ATTR);
+          continue;
+        }
+        if (expanded) {
+          item.removeAttribute(SHORTS_UNHIDE_ATTR);
+          item.removeAttribute(SHORTS_OVERFLOW_ATTR);
+          visibleCount++;
+          continue;
+        }
+        if (visibleCount < cols) {
+          item.removeAttribute(SHORTS_OVERFLOW_ATTR);
+          if (item.hasAttribute('hidden')) item.setAttribute(SHORTS_UNHIDE_ATTR, '');
+          else item.removeAttribute(SHORTS_UNHIDE_ATTR);
+        } else {
+          item.removeAttribute(SHORTS_UNHIDE_ATTR);
+          item.setAttribute(SHORTS_OVERFLOW_ATTR, '');
+        }
+        visibleCount++;
+      }
+      const more = shelf.querySelector('#more-button, #show-more-button');
+      if (more) {
+        if (!expanded && visibleCount <= cols) more.setAttribute(SHORTS_NOMORE_ATTR, '');
+        else more.removeAttribute(SHORTS_NOMORE_ATTR);
+      }
+    };
+
+    let syncRaf = 0;
+    function syncGrids() {
+      syncRaf = 0;
+      const vOn = videoEnabled();
+      const sOn = shortsEnabled();
+      const sCols = read(rowOf('shortsGridColumns'));
+
+      // 1. Classify full-page Shorts grids vs regular video grids (never match Home's outer grid via shelf children)
+      for (const grid of document.querySelectorAll('ytd-rich-grid-renderer')) {
+        if (grid.hasAttribute('is-shorts-grid')) {
+          grid.setAttribute(SHORTS_GRID_ATTR, '');
+          continue;
+        }
+        const directItem = grid.querySelector(
+          `:scope>#contents>ytd-rich-item-renderer, :scope>#contents>ytd-rich-grid-row>#contents>ytd-rich-item-renderer`
+        );
+        const isShortsOnly = Boolean(
+          directItem &&
+            hasShortsContent(directItem) &&
+            !grid.querySelector(':scope>#contents>ytd-rich-item-renderer ytd-rich-grid-media, :scope>#contents>ytd-rich-grid-row>#contents>ytd-rich-item-renderer ytd-rich-grid-media, :scope>#contents>ytd-rich-item-renderer yt-lockup-view-model, :scope>#contents>ytd-rich-grid-row>#contents>ytd-rich-item-renderer yt-lockup-view-model')
+        );
+        if (isShortsOnly) grid.setAttribute(SHORTS_GRID_ATTR, '');
+        else grid.removeAttribute(SHORTS_GRID_ATTR);
+      }
+
+      // 2. Collapse empty slots in Video Grid
+      const emptyNodes = document.querySelectorAll(EMPTY_TARGET);
+      if (!vOn) {
+        for (const el of emptyNodes) el.removeAttribute(EMPTY_ATTR);
+      } else {
+        for (const el of emptyNodes) {
+          if (el.closest('[hidden]')) continue;
+          if (el.hasAttribute(EMPTY_ATTR)) el.removeAttribute(EMPTY_ATTR);
+          if (getComputedStyle(el).display === 'none') continue;
+          if (el.getBoundingClientRect().height < 1) el.setAttribute(EMPTY_ATTR, '');
+        }
+      }
+
+      // 3. Classify Shorts shelves and enforce 1-row lock when Shorts Grid is enabled
+      for (const shelf of document.querySelectorAll('ytd-rich-shelf-renderer')) {
+        if (shelf.hasAttribute('is-shorts') || hasShortsContent(shelf)) shelf.setAttribute(SHORTS_SHELF_ATTR, '');
+        else shelf.removeAttribute(SHORTS_SHELF_ATTR);
+      }
+      for (const shelf of document.querySelectorAll('grid-shelf-view-model')) {
+        if (hasShortsContent(shelf)) shelf.setAttribute(SHORTS_SHELF_ATTR, '');
+        else shelf.removeAttribute(SHORTS_SHELF_ATTR);
+      }
+
+      if (!sOn) {
+        clearShelfMarks();
         return;
       }
-      for (const el of nodes) {
-        if (el.closest('[hidden]')) continue;
-        if (el.hasAttribute(EMPTY_ATTR)) el.removeAttribute(EMPTY_ATTR);
-        if (getComputedStyle(el).display === 'none') continue;
-        if (el.getBoundingClientRect().height < 1) el.setAttribute(EMPTY_ATTR, '');
+
+      for (const shelf of document.querySelectorAll(`ytd-rich-shelf-renderer[${SHORTS_SHELF_ATTR}]`)) {
+        const items = [...shelf.querySelectorAll(':scope>#contents>ytd-rich-item-renderer')];
+        if (activeShortsScope(shelf)) syncShelfRowLock(shelf, items, sCols);
+        else clearShelfMarks(shelf);
+      }
+      for (const shelf of document.querySelectorAll(`grid-shelf-view-model[${SHORTS_SHELF_ATTR}]`)) {
+        const items = [...shelf.querySelectorAll('.ytGridShelfViewModelGridShelfRow>*')];
+        if (activeShortsScope(shelf)) syncShelfRowLock(shelf, items, sCols);
+        else clearShelfMarks(shelf);
       }
     }
-    const scheduleEmpty = () => {
-      if (!emptyRaf) emptyRaf = requestAnimationFrame(syncEmpty);
+    const scheduleSync = () => {
+      if (!syncRaf) syncRaf = requestAnimationFrame(syncGrids);
     };
 
     function apply() {
       const root = document.documentElement;
-      const on = enabled();
-      const cols = read(rowOf('gridColumns'));
-      if (on) root.style.setProperty('--ytc-grid-cols', String(cols));
+      const vOn = videoEnabled();
+      const sOn = shortsEnabled();
+      const vCols = read(rowOf('gridColumns'));
+      const sCols = read(rowOf('shortsGridColumns'));
+      if (vOn) root.style.setProperty('--ytc-grid-cols', String(vCols));
       else root.style.removeProperty('--ytc-grid-cols');
-      for (const s of SECTIONS) {
-        root.classList.toggle(s.cls, on && get(s.key, true) === true);
-      }
-      scheduleEmpty();
+      if (sOn) root.style.setProperty('--ytc-shorts-cols', String(sCols));
+      else root.style.removeProperty('--ytc-shorts-cols');
+      for (const s of V_SECTIONS) root.classList.toggle(s.cls, vOn && get(s.key, true) === true);
+      for (const s of S_SECTIONS) root.classList.toggle(s.cls, sOn && get(s.key, true) === true);
+      scheduleSync();
     }
 
+    document.addEventListener('click', (e) => {
+      if (!shortsEnabled() || !(e.target instanceof Element)) return;
+      const shelf = e.target.closest(`[${SHORTS_SHELF_ATTR}]`);
+      if (!shelf) return;
+      const more = e.target.closest('#more-button, #show-more-button, .ytGridShelfViewModelGridShelfShowMoreButton button');
+      const less = e.target.closest('#less-button, #show-less-button');
+      if (more) {
+        shelf.setAttribute(SHORTS_EXPANDED_ATTR, '');
+        scheduleSync();
+      } else if (less) {
+        shelf.removeAttribute(SHORTS_EXPANDED_ATTR);
+        scheduleSync();
+      }
+    }, true);
+
     new MutationObserver(() => {
-      if (enabled()) scheduleEmpty();
-    }).observe(document.documentElement, { childList: true, subtree: true });
-    document.addEventListener('yt-navigate-finish', scheduleEmpty);
+      if (videoEnabled() || shortsEnabled()) scheduleSync();
+    }).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'is-expanded', 'aria-expanded', 'data-ytc-off'],
+    });
+    document.addEventListener('yt-navigate-finish', () => {
+      for (const el of document.querySelectorAll(`[${SHORTS_EXPANDED_ATTR}]`)) el.removeAttribute(SHORTS_EXPANDED_ATTR);
+      scheduleSync();
+    });
     document.addEventListener('ytc-change', apply);
+    window.addEventListener('resize', () => {
+      if (videoEnabled() || shortsEnabled()) scheduleSync();
+    });
     apply();
   }
 
@@ -14859,7 +15091,12 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   function featureSummary(feature) {
     if (feature.id === 'general') {
-      return get('gridOn', true) === true ? `${read(rowOf('gridColumns'))}/row` : 'On';
+      const vOn = get('gridOn', true) === true;
+      const sOn = get('shortsGridOn', true) === true;
+      if (vOn && sOn) return `${read(rowOf('gridColumns'))}/row \u00b7 ${read(rowOf('shortsGridColumns'))} Shorts`;
+      if (vOn) return `${read(rowOf('gridColumns'))}/row`;
+      if (sOn) return `${read(rowOf('shortsGridColumns'))} Shorts`;
+      return 'On';
     }
     if (feature.id === 'playback') {
       const q = QUALITY.find(([value]) => value === get('quality', 'auto'));

@@ -128,8 +128,11 @@ const groups = [
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', /General Custom/);
-    await clickIn('#ytc-panel', /^Custom Grid/);
+    await clickIn('#ytc-panel', /^Video Grid/);
     await snap('03d-yt-collection-custom-grid-dark.png');
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Shorts Grid/);
+    await snap('03h-yt-collection-shorts-grid-dark.png');
   },
   async ({ page, loadPreview, clickIn, snap }) => {
     await loadPreview('dark');

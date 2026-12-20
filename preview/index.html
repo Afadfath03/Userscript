@@ -715,6 +715,11 @@
       width: calc(100% / var(--ytd-rich-grid-items-per-row) - 12px);
       margin: 0 6px 14px;
     }
+    ytd-rich-item-renderer[hidden] { display: none; }
+    ytd-rich-section-renderer { display: block; width: 100%; flex: 0 0 100%; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+    ytd-rich-shelf-renderer { display: block; }
+    ytd-rich-shelf-renderer > #contents { display: flex; flex-wrap: wrap; margin: 8px -6px 0; }
+    ytd-rich-shelf-renderer .short-thumb { aspect-ratio: 9 / 16; border-radius: 10px; padding: 6px; display: flex; align-items: flex-end; justify-content: flex-end; }
     .thumb {
       position: relative;
       aspect-ratio: 16 / 9;
@@ -1395,7 +1400,7 @@
       <div class="stage" id="stage-grid" data-site="youtube">
         <div class="stage-head-copy">
           <h3>YouTube Home Grid</h3>
-          <p class="stage-note">Open General Custom or Custom Collection -&gt; Custom Grid to change columns live.</p>
+          <p class="stage-note">Open Custom Collection -&gt; General Custom -&gt; Video Grid or Shorts Grid to change columns live.</p>
         </div>
         <ytd-browse page-subtype="home">
           <ytd-rich-grid-renderer>
@@ -1602,7 +1607,8 @@
           ['03-yt-collection-playback-dark.png', 'Collection -> Playback Custom'],
           ['03b-yt-collection-video-audio-dark.png', 'Collection -> Playback Custom -> Video & Audio'],
           ['03c-yt-collection-autoplay-dark.png', 'Collection -> Playback Custom -> Autoplay'],
-          ['03d-yt-collection-custom-grid-dark.png', 'Collection -> General Custom -> Custom Grid'],
+          ['03d-yt-collection-custom-grid-dark.png', 'Collection -> General Custom -> Video Grid'],
+          ['03h-yt-collection-shorts-grid-dark.png', 'Collection -> General Custom -> Shorts Grid'],
           ['03e-yt-collection-bookmarks-dark.png', 'Collection -> Playback Custom -> Video Bookmarks'],
           ['03f-yt-collection-buffer-recovery-dark.png', 'Collection -> Playback Custom -> Buffer Recovery'],
           ['03g-yt-collection-watch-page-dark.png', 'Collection -> Playback Custom -> Watch Page'],
@@ -1778,6 +1784,33 @@
         </div>`;
       grid.append(el);
     }
+
+    const SHORTS_SAMPLES = [
+      ['Keyboard Mod Sound Test', '420K views', 'linear-gradient(160deg,#7c3aed,#db2777)'],
+      ['60s CSS Grid Trick', '180K views', 'linear-gradient(160deg,#0284c7,#4f46e5)'],
+      ['Hidden DevTools Shortcut', '95K views', 'linear-gradient(160deg,#0f766e,#1e293b)'],
+      ['Retro Handheld Teardown', '310K views', 'linear-gradient(160deg,#b45309,#1e293b)'],
+      ['Desk Setup Cable Guide', '64K views', 'linear-gradient(160deg,#be123c,#312e81)'],
+      ['1-Minute Espresso Pull', '210K views', 'linear-gradient(160deg,#15803d,#0f172a)'],
+      ['Compact Vim Motions', '88K views', 'linear-gradient(160deg,#4338ca,#0f172a)'],
+      ['Quick Color Grading Tip', '145K views', 'linear-gradient(160deg,#c2410c,#18181b)'],
+    ];
+    const shelfSec = document.createElement('ytd-rich-section-renderer');
+    const shelfEl = document.createElement('ytd-rich-shelf-renderer');
+    shelfEl.setAttribute('is-shorts', '');
+    const shelfHead = document.createElement('strong');
+    shelfHead.textContent = 'Shorts';
+    const shelfList = document.createElement('div');
+    shelfList.id = 'contents';
+    SHORTS_SAMPLES.forEach(([title, views, bg], i) => {
+      const card = document.createElement('ytd-rich-item-renderer');
+      if (i >= 5) card.setAttribute('hidden', '');
+      card.innerHTML = `<div id="content"><ytm-shorts-lockup-view-model-v2><div class="short-thumb" style="background:${bg}"><span class="thumb-dur">SHORTS</span></div><div class="meta"><div class="meta-text"><strong>${title}</strong><span>${views}</span></div></div></ytm-shorts-lockup-view-model-v2></div>`;
+      shelfList.append(card);
+    });
+    shelfEl.append(shelfHead, shelfList);
+    shelfSec.append(shelfEl);
+    grid.append(shelfSec);
 
     // Sidebar toggle (desktop collapse + mobile drawer) & scroll-spy
     const sidebarToggle = document.getElementById('sidebar-toggle');
