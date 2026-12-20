@@ -85,7 +85,7 @@ for (const dark of [false, true]) {
 // 3. Stepper and expander use allowed symbols, the expander rotates when open
 {
   const { ctx, page } = await setup();
-  await go(page, 'General Custom', 'Custom Grid');
+  await go(page, 'General Custom', 'Video Grid');
   check('stepper decrease shows an ASCII hyphen', (await page.getByRole('button', { name: 'Decrease videos per row' }).textContent()) === '-');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -138,7 +138,7 @@ for (const dark of [false, true]) {
   check('navigation and toggle rows keep the hand cursor', toggle === 'pointer');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(80);
-  await go(page, 'General Custom', 'Custom Grid');
+  await go(page, 'General Custom', 'Video Grid');
   check('stepper label uses the hand cursor', await page.locator('#ytc-panel .ytc-ctl > .ytc-ctl-text', { hasText: 'Videos per row' }).evaluate((el) => getComputedStyle(el.firstChild).cursor === 'pointer'));
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
