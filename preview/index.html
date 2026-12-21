@@ -1460,7 +1460,7 @@
       <div class="stage" id="stage-timer" data-site="youtube">
         <div class="stage-head-copy">
           <h3>Timer Tamer Status</h3>
-          <p class="stage-note">Runs with @grant none and aligns timers to animation frames while a video ticks.</p>
+          <p class="stage-note">Runs with @grant none and lines timers up on a shared 25 ms grid while a video ticks.</p>
         </div>
         <div class="status-line" id="yttm-status">Checking window.__yttm...</div>
         <div class="chip-row">
@@ -1576,7 +1576,7 @@
         kind: 'No-UI',
         name: 'YouTube: Timer Tamer',
         file: '../scripts/youtube/youtube-timer-tamer.user.js',
-        desc: 'Batches page timers onto the next animation frame while a video plays to cut idle CPU.',
+        desc: 'Lines page timers up on a shared 25 ms grid while a video plays, so they wake the page together.',
       },
       {
         id: 'ytm-collection',
@@ -2310,12 +2310,13 @@
       const times = [];
       for (let i = 0; i < 5; i++) {
         setTimeout(() => {
-          times.push(Math.round(performance.now()));
+          times.push(performance.now());
           if (times.length === 5) {
-            const spread = Math.max(...times) - Math.min(...times);
-            status.textContent = `window.__yttm = ${Boolean(window.__yttm)} | 5 timers flushed within ${spread}ms on one animation frame.`;
+            // Timers that ran within 2 ms of the one before shared its wake-up
+            const wakeups = times.filter((t, n) => n === 0 || t - times[n - 1] > 2).length;
+            status.textContent = `window.__yttm = ${Boolean(window.__yttm)} | 5 timers ran in ${wakeups} wake-up${wakeups === 1 ? '' : 's'} on the 25 ms grid.`;
           }
-        }, i * 3);
+        }, 40 + i * 3);
       }
     });
 

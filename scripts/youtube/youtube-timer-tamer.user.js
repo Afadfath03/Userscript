@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube: Timer Tamer
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      1.4
-// @description  Batches the page's timers onto the next animation frame to cut idle CPU; install it alone, a second timer tamer would stack delays
+// @version      2.0
+// @description  Lines the page's timers up on a shared 25 ms grid while a video plays, so they wake the page together; install it alone, a second timer tamer would stack delays
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
 // @supportURL   https://github.com/Afadfath03/Userscript/issues
@@ -26,94 +26,109 @@
     setTimeout: window.setTimeout.bind(window),
     setInterval: window.setInterval.bind(window),
     clearTimeout: window.clearTimeout.bind(window),
-    clearInterval: window.clearInterval.bind(window),
   };
 
-  const FRAME_GRACE = 250;   // a frame that has not arrived by now counts as missing
+  const GRID = 25;           // ms between shared wake-ups, the pace of the player's fastest interval
+  const MIN_DELAY = 4;       // a shorter timeout is a yield and keeps its own timing
   const VIDEO_GRACE = 1500;  // align only while a video has ticked recently
-  const MAX_QUEUE = 200;
+  const FIRST_ID = 2 ** 30;  // own ids start far above any id the browser hands out
 
-  let frame = 0;
-  let watchdog = 0;
   let lastTick = -VIDEO_GRACE;
-  const queue = [];
-  const ran = new Set();
-  const dropped = new Set();
+  let nextId = FIRST_ID;
+  const tasks = new Map(); // id -> timer that has not been cleared or finished
+  const lines = new Map(); // grid line -> tasks due on it, in creation order
 
   // timeupdate does not bubble, hence the capture phase
   document.addEventListener('timeupdate', () => { lastTick = performance.now(); }, true);
 
-  function fire(fn, args) {
+  // A hidden tab is left alone: the browser throttles it, or it plays audio and needs its timing
+  const aligning = (now) => !document.hidden && now - lastTick <= VIDEO_GRACE;
+
+  // Like an uncaught error in a native timer: the page's error handlers still see it
+  const report = typeof window.reportError === 'function'
+    ? (error) => window.reportError(error)
+    : (error) => native.setTimeout(() => { throw error; }, 0);
+
+  // One real timer per grid line wakes the page for every task due before that line
+  function queue(task, now) {
+    const line = Math.ceil(task.due / GRID) * GRID;
+    let batch = lines.get(line);
+    if (!batch) {
+      batch = [];
+      lines.set(line, batch);
+      native.setTimeout(runLine, Math.ceil(line - now), line);
+    }
+    batch.push(task);
+  }
+
+  function runLine(line) {
+    const batch = lines.get(line);
+    lines.delete(line);
+    // Deadline order, as the real timers would run them; the sort keeps creation order for ties
+    if (batch.length > 1) batch.sort((a, b) => a.due - b.due);
+    for (const task of batch) run(task);
+  }
+
+  function run(task) {
+    if (!tasks.has(task.id)) return; // cleared while it waited
+    // An interval is armed before its callback, so a clear from inside the callback stops it
+    if (task.period < 0) tasks.delete(task.id);
+    else arm(task);
     try {
-      fn.apply(window, args);
+      task.fn.apply(window, task.args);
     } catch (error) {
-      // Native timers report and let the rest of the page continue
-      console.error(error);
+      report(error);
     }
   }
 
-  function flush() {
-    if (watchdog) {
-      native.clearTimeout(watchdog);
-      watchdog = 0;
+  // Schedules an interval's next tick, on the grid or on a real timer of its own
+  function arm(task) {
+    const now = performance.now();
+    // Counted from the planned time, not the actual one, so a late tick does not slow the pace
+    task.due = Math.max(task.due + task.period, now);
+    if (aligning(now)) {
+      task.timer = 0;
+      queue(task, now);
+    } else {
+      task.timer = native.setTimeout(run, Math.ceil(task.due - now), task);
     }
-    if (frame) {
-      window.cancelAnimationFrame(frame);
-      frame = 0;
-    }
-    ran.clear();
-    for (const task of queue.splice(0)) {
-      if (dropped.has(task.id)) continue;
-      if (ran.has(task.id)) continue; // one run per id per frame
-      ran.add(task.id);
-      fire(task.fn, task.args);
-    }
-    dropped.clear();
   }
 
-  function requestFrame() {
-    if (frame) return;
-    frame = window.requestAnimationFrame(flush);
-    // A hidden or stalled page stops painting, so a timer drains the queue instead
-    watchdog = native.setTimeout(() => {
-      watchdog = 0;
-      flush();
-    }, FRAME_GRACE);
-  }
+  window.setTimeout = function (fn, delay, ...args) {
+    const ms = Number(delay) || 0;
+    if (typeof fn === 'function' && ms >= MIN_DELAY) {
+      const now = performance.now();
+      if (aligning(now)) {
+        const task = { id: nextId++, fn, args, due: now + ms, period: -1, timer: 0 };
+        tasks.set(task.id, task);
+        queue(task, now);
+        return task.id;
+      }
+    }
+    return native.setTimeout(fn, delay, ...args);
+  };
 
-  function enqueue(id, fn, args) {
-    if (document.hidden || queue.length >= MAX_QUEUE || performance.now() - lastTick > VIDEO_GRACE) {
-      fire(fn, args);
+  // Every interval is a task, so one made before playback can join the grid later
+  window.setInterval = function (fn, delay, ...args) {
+    if (typeof fn !== 'function') return native.setInterval(fn, delay, ...args);
+    const period = Math.max(Number(delay) || 0, 0);
+    const task = { id: nextId++, fn, args, due: performance.now(), period, timer: 0 };
+    tasks.set(task.id, task);
+    arm(task);
+    return task.id;
+  };
+
+  // Timeouts and intervals share one id pool, so either clear stops either kind
+  function clear(id) {
+    const task = tasks.get(Number(id));
+    if (!task) {
+      native.clearTimeout(id);
       return;
     }
-    queue.push({ id, fn, args });
-    requestFrame();
+    tasks.delete(task.id);
+    if (task.timer) native.clearTimeout(task.timer);
   }
 
-  // Ids stay native, so clearTimeout and clearInterval work even for callers holding a real id
-  window.setTimeout = function (fn, delay = 0, ...args) {
-    if (typeof fn !== 'function') return native.setTimeout(fn, delay, ...args);
-    const id = native.setTimeout(() => enqueue(id, fn, args), delay);
-    return id;
-  };
-
-  window.setInterval = function (fn, delay = 0, ...args) {
-    if (typeof fn !== 'function') return native.setInterval(fn, delay, ...args);
-    const id = native.setInterval(() => enqueue(id, fn, args), delay);
-    return id;
-  };
-
-  function drop(id) {
-    const numId = Number(id);
-    if (Number.isFinite(numId) && numId > 0) dropped.add(numId);
-    // Nothing is waiting for a frame, so the set holds no live entry
-    if (!queue.length && dropped.size > 256) dropped.clear();
-  }
-
-  window.clearTimeout = function (id) { drop(id); native.clearTimeout(id); };
-  window.clearInterval = function (id) { drop(id); native.clearInterval(id); };
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && queue.length) flush();
-  });
+  window.clearTimeout = clear;
+  window.clearInterval = clear;
 })();
