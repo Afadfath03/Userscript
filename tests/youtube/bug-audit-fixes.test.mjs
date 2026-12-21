@@ -146,27 +146,24 @@ for (const [label, script, seed, key] of [
   await ctx.close();
 }
 
-// 4. Timer Tamer: cleared interval with >=2 queued ticks does not fire on flush
+// 4. Timer Tamer: an interval faster than the grid stops for good once it is cleared
 {
   const { ctx, page } = await openPage(null, {}, '/watch?v=tt', '<!doctype html><html><body><video id="v"></video></body></html>');
-  await page.evaluate(() => {
-    window.__realSetTimeout = window.setTimeout.bind(window);
-    window.__rafQueue = [];
-    window.requestAnimationFrame = (cb) => { window.__rafQueue.push(cb); return window.__rafQueue.length; };
-    window.cancelAnimationFrame = () => {};
-  });
+  await page.evaluate(() => { window.__realSetTimeout = window.setTimeout.bind(window); });
   await page.addScriptTag({ content: TIMER_TAMER });
-  await page.evaluate(async () => {
+  const out = await page.evaluate(async () => {
     window.__fired = 0;
-    // Activate rAF batching (timer tamer stays passive until playback ticks)
+    // The timer tamer stays passive until playback ticks
     document.getElementById('v').dispatchEvent(new Event('timeupdate', { bubbles: true }));
     const id = setInterval(() => { window.__fired++; }, 10);
-    await new Promise((r) => window.__realSetTimeout(r, 45));
+    await new Promise((r) => window.__realSetTimeout(r, 90));
     clearInterval(id);
-    for (const cb of window.__rafQueue.splice(0)) cb(performance.now());
+    const before = window.__fired;
+    await new Promise((r) => window.__realSetTimeout(r, 120));
+    return { before, after: window.__fired - before };
   });
-  check('timer tamer: cleared interval with multiple queued ticks never fires',
-    (await page.evaluate(() => window.__fired)) === 0);
+  check('timer tamer: a fast interval ticks before it is cleared', out.before >= 1);
+  check('timer tamer: a cleared interval never fires again', out.after === 0);
   await ctx.close();
 }
 
