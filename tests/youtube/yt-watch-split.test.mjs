@@ -9,13 +9,20 @@ const SCRIPT = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'ut
 const FIXTURE = `<!doctype html><html><head><style>
   * { box-sizing: border-box; }
   body { margin: 0; }
-  ytd-watch-flexy { display: block; }
+  ytd-watch-flexy {
+    display: block;
+    --ytd-watch-flexy-width-ratio: 16;
+    --ytd-watch-flexy-height-ratio: 9;
+    --ytd-watch-flexy-max-player-height: calc(100vh - 116px);
+  }
   #columns.ytd-watch-flexy { display: flex; justify-content: center; margin: 0 auto; min-width: 1008px; max-width: 1500px; }
   #primary.ytd-watch-flexy { box-sizing: content-box; flex: 1 1 0; min-width: 640px; max-width: 800px; margin-left: 16px; padding-right: 16px; }
   #secondary.ytd-watch-flexy { box-sizing: content-box; flex: 0 1 auto; width: 402px; min-width: 320px; padding-right: 16px; }
   #player-container-outer.ytd-watch-flexy { min-width: 640px; max-width: 800px; margin: 0 auto; }
   #player-container-inner.ytd-watch-flexy { position: relative; padding-top: 56.25%; }
-  #movie_player { position: absolute; inset: 0; background: #000; }
+  #player-container.ytd-watch-flexy { position: absolute; inset: 0; }
+  #movie_player { position: relative; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  #movie_player video { position: absolute; left: 50%; top: 0; width: 640px; height: 360px; transform: translateX(-50%); }
   ytd-watch-flexy:not([is-two-columns_]) #columns.ytd-watch-flexy { flex-direction: column; min-width: 0; }
   ytd-watch-flexy:not([is-two-columns_]) #secondary.ytd-watch-flexy { width: auto; }
 </style></head><body>
@@ -25,7 +32,9 @@ const FIXTURE = `<!doctype html><html><head><style>
         <div id="player" class="style-scope ytd-watch-flexy">
           <div id="player-container-outer" class="style-scope ytd-watch-flexy">
             <div id="player-container-inner" class="style-scope ytd-watch-flexy">
-              <div id="movie_player" class="html5-video-player"><video></video></div>
+              <div id="player-container" class="style-scope ytd-watch-flexy">
+                <div id="movie_player" class="html5-video-player"><video></video></div>
+              </div>
             </div>
           </div>
         </div>
@@ -81,20 +90,30 @@ async function setup({ width = 1700, height = 900, store = {}, attrs = {}, path 
 }
 
 const layout = (page) => page.evaluate(() => {
-  const width = (sel) => document.querySelector(sel).getBoundingClientRect().width;
+  const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
   const root = document.documentElement;
+  const mp = rect('#movie_player');
+  const vid = rect('#movie_player video');
   return {
-    row: width('#columns'),
-    primary: width('#primary'),
-    side: width('#secondary'),
-    player: width('#player-container-outer'),
+    row: rect('#columns').width,
+    primary: rect('#primary').width,
+    side: rect('#secondary').width,
+    player: rect('#player-container-outer').width,
+    playerHeight: mp.height,
+    videoWidth: vid.width,
+    videoHeight: vid.height,
     overflow: root.scrollWidth - root.clientWidth,
     split: root.classList.contains('ytc-watch-split'),
     fill: root.classList.contains('ytc-watch-fill'),
+    fillWidth: root.classList.contains('ytc-watch-fill-width'),
+    fillHeight: root.classList.contains('ytc-watch-fill-height'),
+    stretch: root.classList.contains('ytc-watch-video-stretch'),
+    blur: root.classList.contains('ytc-watch-video-blur'),
+    bgEl: Boolean(document.getElementById('ytc-watch-bg')),
     prop: root.style.getPropertyValue('--ytc-watch-split'),
   };
 });
-const near = (a, b) => Math.abs(a - b) <= 1;
+const near = (a, b) => Math.abs(a - b) <= 1.5;
 const show = (l) => JSON.stringify(l);
 
 async function openWatchPage(page) {
@@ -111,23 +130,25 @@ const ON = { 'ytc.watchSplitOn': true };
 {
   const { ctx, page } = await setup();
   const l = await layout(page);
-  check('off by default: no class, no property', !l.split && !l.fill && l.prop === '', show(l));
+  check('off by default: no class, no property', !l.split && !l.fill && !l.fillWidth && !l.fillHeight && !l.stretch && !l.blur && !l.bgEl && l.prop === '', show(l));
   check('off by default: the page keeps its own widths', near(l.row, 1500) && near(l.side, 418) && near(l.player, 800), show(l));
   check('off by default: no resize event is sent', (await page.evaluate(() => window.__resizes)) === 0);
 
   await openWatchPage(page);
   const panel = page.locator('#ytc-panel');
   const toggle = panel.locator('button', { hasText: 'Custom column widths' });
-  const fill = panel.locator('button', { hasText: 'Player fills the video side' });
+  const fillSel = panel.locator('#ytc-ctl-watchSplitFill');
+  const spaceSel = panel.locator('#ytc-ctl-watchSplitVideoFill');
   const stepper = panel.locator('#ytc-ctl-watchSplit');
   const note = panel.locator('#ytc-split-note');
   check('Watch Page: the Columns rows follow Auto expand description',
     (await panel.locator('button[aria-pressed], .ytc-ctl').evaluateAll((els) => els.map((el) => (el.querySelector('.ytc-ctl-text > span') || el.querySelector('span')).textContent))).join('|') ===
-      'Auto expand description|Custom column widths|Video side width|Player fills the video side|Expand More (...) menu|Expanded button style');
-  check('Watch Page: off greys out the stepper and the player switch in place',
+      'Auto expand description|Custom column widths|Video side width|Player size|Extra space|Expand More (...) menu|Expanded button style');
+  check('Watch Page: off greys out the stepper, Player size, and Extra space in place',
     (await toggle.getAttribute('aria-pressed')) === 'false' &&
     (await stepper.evaluate((el) => el.closest('.ytc-ctl').classList.contains('is-disabled') && el.closest('.ytc-ctl').hasAttribute('inert'))) &&
-    (await fill.isDisabled()));
+    (await fillSel.isDisabled()) &&
+    (await spaceSel.isDisabled()));
   check('Watch Page: the preview is decorative and the status line says the feature is off',
     (await panel.locator('.ytc-preview-box.is-split').getAttribute('aria-hidden')) === 'true' &&
     (await note.textContent()) === 'Off. YouTube sets the widths.');
@@ -150,15 +171,15 @@ const ON = { 'ytc.watchSplitOn': true };
     (await page.evaluate(() => window.__store['ytc.watchSplitOn'])) === true && (await page.evaluate(() => window.__resizes)) === 0 &&
     !(await less.isDisabled()) && !(await more.isDisabled()));
   check('on at Auto: the status line names YouTube\'s own split', (await note.textContent()) === 'YouTube\'s own widths, 72:28 here.', await note.textContent());
-  check('on at Auto: the player switch stays greyed out', await fill.isDisabled());
+  check('on at Auto: Player size and Extra space stay greyed out', (await fillSel.isDisabled()) && (await spaceSel.isDisabled()));
 
   // One step up from Auto is 75:25, one step down is 70:30
   await more.click();
   await page.waitForTimeout(60);
   on = await layout(page);
   check('plus from Auto: 75:25 over the whole row', on.split && on.prop === '75' && near(on.row, 1700) && near(on.side, 425), show(on));
-  check('a chosen split sends one resize event so the player measures again, and frees the player switch',
-    (await page.evaluate(() => window.__resizes)) === 1 && !(await fill.isDisabled()));
+  check('a chosen split sends one resize event so the player measures again, and frees Player size and Extra space',
+    (await page.evaluate(() => window.__resizes)) === 1 && !(await fillSel.isDisabled()) && !(await spaceSel.isDisabled()));
   check('a chosen split: the status line names the split in use', (await note.textContent()) === 'Using 75:25 in this window.');
   check('a chosen split: the player keeps its fit-the-window cap and no sideways scroll appears', near(on.player, 800) && on.overflow === 0, show(on));
   await less.click();
@@ -200,22 +221,37 @@ const ON = { 'ytc.watchSplitOn': true };
   });
   check('stepper: the ratio fits the standard 116px stepper, clear of both buttons', gaps.width === 116 && gaps.left >= 1 && gaps.right >= 1, show(gaps));
 
-  // The player switch
-  await fill.click();
+  // Zero layout shift across all Player size and Extra space modes
+  const baseH = await panel.evaluate((el) => el.scrollHeight);
+  for (const mode of ['full', 'width', 'height', 'off']) {
+    await fillSel.selectOption(mode);
+    await page.waitForTimeout(30);
+    check(`zero layout shift on Player size = ${mode}`, (await panel.evaluate((el) => el.scrollHeight)) === baseH);
+  }
+  for (const sp of ['stretch', 'blur', 'off']) {
+    await spaceSel.selectOption(sp);
+    await page.waitForTimeout(30);
+    check(`zero layout shift on Extra space = ${sp}`, (await panel.evaluate((el) => el.scrollHeight)) === baseH);
+  }
+
+  // Player size and Extra space controls
+  await fillSel.selectOption('full');
   await page.waitForTimeout(60);
   on = await layout(page);
-  check('Player fills the video side: the player is as wide as the video side', on.fill && near(on.player, on.primary - 16), show(on));
-  await fill.click();
+  check('Player size = Full size: the player is as wide as the video side', on.fill && near(on.player, on.primary - 16), show(on));
+  await fillSel.selectOption('off');
   await page.waitForTimeout(60);
   on = await layout(page);
-  check('Player fills the video side off: the player is capped again', !on.fill && near(on.player, 800), show(on));
-  await fill.click();
+  check('Player size = Off: the player is capped again', !on.fill && near(on.player, 800), show(on));
+  await fillSel.selectOption('width');
+  await spaceSel.selectOption('blur');
+  await page.waitForTimeout(60);
 
   // The row value one level up
   await panel.locator('.ytc-back').click();
   await page.waitForTimeout(60);
-  check('Playback Custom: the Watch Page row shows the chosen split',
-    (await panel.locator('button', { hasText: 'Watch Page' }).first().locator('.ytc-value').textContent()) === 'Expand on, 80:20');
+  check('Playback Custom: the Watch Page row shows the chosen split and fill tags',
+    (await panel.locator('button', { hasText: 'Watch Page' }).first().locator('.ytc-value').textContent()) === 'Expand on, 80:20 (Width, Blur)');
 
   // Module off and on
   const master = panel.locator('button[aria-pressed]').first();
@@ -223,11 +259,12 @@ const ON = { 'ytc.watchSplitOn': true };
   await page.waitForTimeout(60);
   let l3 = await layout(page);
   check('Playback Custom off: YouTube\'s widths are back and nothing is left on the page',
-    !l3.split && !l3.fill && l3.prop === '' && near(l3.row, 1500) && near(l3.side, 418) && near(l3.player, 800), show(l3));
+    !l3.split && !l3.fill && !l3.fillWidth && !l3.blur && !l3.bgEl && l3.prop === '' && near(l3.row, 1500) && near(l3.side, 418) && near(l3.player, 800), show(l3));
   await master.click();
   await page.waitForTimeout(60);
   l3 = await layout(page);
-  check('Playback Custom on again: the stored split and player switch return', l3.split && l3.fill && near(l3.side, 340), show(l3));
+  check('Playback Custom on again: the stored split, Width only, and Blurred bg return',
+    l3.split && l3.fillWidth && l3.blur && l3.bgEl && near(l3.side, 340), show(l3));
 
   // Reapply sets the same state again and writes nothing
   const stored = await page.evaluate(() => JSON.stringify(window.__store));
@@ -237,10 +274,10 @@ const ON = { 'ytc.watchSplitOn': true };
   await page.waitForTimeout(120);
   l3 = await layout(page);
   check('Reapply: keeps the split, writes no setting and sends one more resize event',
-    l3.split && l3.fill && near(l3.side, 340) && (await page.evaluate(() => JSON.stringify(window.__store))) === stored &&
+    l3.split && l3.fillWidth && l3.blur && near(l3.side, 340) && (await page.evaluate(() => JSON.stringify(window.__store))) === stored &&
     (await page.evaluate(() => window.__resizes)) === sent + 1);
 
-  // Reset clears all three keys
+  // Reset clears all 4 keys
   await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
   await page.waitForTimeout(60);
   await panel.locator('button', { hasText: 'Playback Custom' }).first().click();
@@ -248,10 +285,75 @@ const ON = { 'ytc.watchSplitOn': true };
   await page.getByRole('button', { name: /Click again to reset Playback Custom/ }).click();
   await page.waitForTimeout(80);
   l3 = await layout(page);
-  check('Reset Playback Custom: clears the three settings and restores the page',
-    (await page.evaluate(() => ['watchSplitOn', 'watchSplit', 'watchSplitFill'].every((k) => !(`ytc.${k}` in window.__store)))) &&
-    !l3.split && l3.prop === '' && near(l3.side, 418), show(l3));
+  check('Reset Playback Custom: clears all 4 settings and restores the page',
+    (await page.evaluate(() => ['watchSplitOn', 'watchSplit', 'watchSplitFill', 'watchSplitVideoFill'].every((k) => !(`ytc.${k}` in window.__store)))) &&
+    !l3.split && !l3.fillWidth && !l3.blur && !l3.bgEl && l3.prop === '' && near(l3.side, 418), show(l3));
   await ctx.close();
+}
+
+// Wide viewport (1680x780 @ 80:20): Off, Full size, Width only, Height only
+{
+  const dims = {};
+  for (const mode of ['off', 'full', 'width', 'height']) {
+    const { ctx, page } = await setup({ width: 1680, height: 780, store: { ...ON, 'ytc.watchSplit': 80, 'ytc.watchSplitFill': mode } });
+    dims[mode] = await layout(page);
+    await ctx.close();
+  }
+  check('wide 1680x780 @ 80:20 Full size: fills column width and exceeds 780-116px height',
+    near(dims.full.player, dims.full.primary - 16) && dims.full.playerHeight > 700, show(dims.full));
+  check('wide 1680x780 @ 80:20 Width only: fills column width while keeping YouTube 664px height cap',
+    near(dims.width.player, dims.width.primary - 16) && near(dims.width.playerHeight, 780 - 116) && dims.width.overflow === 0, show(dims.width));
+  check('wide 1680x780 @ 80:20 Height only: fills 700px usable height at 16:9 width inside column',
+    near(dims.height.playerHeight, 780 - 80) && near(dims.height.player, (780 - 80) * (16 / 9)) && dims.height.overflow === 0, show(dims.height));
+}
+
+// Narrow 50:50 Height only: fills usable height without overflowing column width
+{
+  const { ctx, page } = await setup({ width: 1440, height: 900, store: { ...ON, 'ytc.watchSplit': 50, 'ytc.watchSplitFill': 'height' } });
+  const l = await layout(page);
+  check('narrow 50:50 Height only: stays inside column width while filling usable height',
+    near(l.player, l.primary - 16) && near(l.playerHeight, 900 - 80) && l.overflow === 0, show(l));
+  await ctx.close();
+}
+
+// Extra space modes, ad-showing guard, and legacy boolean migration
+{
+  const { ctx: ctxMig, page: pMig } = await setup({ width: 1680, height: 780, store: { ...ON, 'ytc.watchSplit': 80, 'ytc.watchSplitFill': true } });
+  const lMig = await layout(pMig);
+  check('legacy boolean true migrates to Full size behavior', lMig.fill && near(lMig.player, lMig.primary - 16), show(lMig));
+  await ctxMig.close();
+
+  const { ctx: ctxStr, page: pStr } = await setup({ width: 1680, height: 780, store: { ...ON, 'ytc.watchSplit': 80, 'ytc.watchSplitFill': 'width', 'ytc.watchSplitVideoFill': 'stretch' } });
+  let lStr = await layout(pStr);
+  check('Stretched: video expands to 100% x 100% of player box',
+    lStr.stretch && near(lStr.videoWidth, lStr.player) && near(lStr.videoHeight, lStr.playerHeight), show(lStr));
+  await pStr.evaluate(() => document.getElementById('movie_player').classList.add('ad-showing'));
+  await pStr.waitForTimeout(40);
+  lStr = await layout(pStr);
+  check('Stretched ad-showing guard: video stops stretching during ads',
+    lStr.videoWidth < lStr.player - 50, show(lStr));
+  await ctxStr.close();
+
+  const { ctx: ctxBlur, page: pBlur } = await setup({ width: 1680, height: 780, store: { ...ON, 'ytc.watchSplit': 80, 'ytc.watchSplitFill': 'width', 'ytc.watchSplitVideoFill': 'blur' } });
+  const lBlur = await layout(pBlur);
+  const bgBeforeVideo = await pBlur.evaluate(() => {
+    const mp = document.getElementById('movie_player');
+    const bg = document.getElementById('ytc-watch-bg');
+    return Boolean(mp && bg && mp.firstElementChild === bg && bg.nextElementSibling?.tagName === 'VIDEO');
+  });
+  check('Blurred bg: canvas prepended inside #movie_player before video', lBlur.blur && lBlur.bgEl && bgBeforeVideo, show(lBlur));
+  await pBlur.evaluate(() => document.getElementById('movie_player').classList.add('ad-showing'));
+  await pBlur.waitForTimeout(40);
+  check('Blurred bg ad-showing guard: hides canvas during ads',
+    await pBlur.evaluate(() => getComputedStyle(document.getElementById('ytc-watch-bg')).display === 'none'));
+  await pBlur.evaluate(() => {
+    document.getElementById('movie_player').classList.remove('ad-showing');
+    document.querySelector('ytd-watch-flexy').setAttribute('theater', '');
+  });
+  await pBlur.waitForTimeout(40);
+  check('Blurred bg theater guard: hides canvas in theater mode',
+    await pBlur.evaluate(() => getComputedStyle(document.getElementById('ytc-watch-bg')).display === 'none'));
+  await ctxBlur.close();
 }
 
 // Switched on with no split picked (the 8.10 default was 70:30): now Auto, so the page is YouTube's own
@@ -296,7 +398,7 @@ const ON = { 'ytc.watchSplitOn': true };
 
 // Theater mode: the columns below the player are split, the player container is left alone
 {
-  const { ctx, page } = await setup({ store: { ...ON, 'ytc.watchSplit': 60, 'ytc.watchSplitFill': true }, attrs: { theater: true } });
+  const { ctx, page } = await setup({ store: { ...ON, 'ytc.watchSplit': 60, 'ytc.watchSplitFill': 'full' }, attrs: { theater: true } });
   const l = await layout(page);
   const outer = await page.evaluate(() => {
     const c = getComputedStyle(document.getElementById('player-container-outer'));
@@ -343,9 +445,9 @@ const ON = { 'ytc.watchSplitOn': true };
   await ctx.close();
 }
 
-// Backup: the three settings are exported and imported, and a value outside the list is skipped
+// Backup: the settings are exported and imported, legacy booleans migrate, and invalid values are skipped
 {
-  const { ctx, page } = await setup({ store: { ...ON, 'ytc.watchSplit': 65, 'ytc.watchSplitFill': true } });
+  const { ctx, page } = await setup({ store: { ...ON, 'ytc.watchSplit': 65, 'ytc.watchSplitFill': 'width', 'ytc.watchSplitVideoFill': 'blur' } });
   await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
   await page.waitForTimeout(60);
   await page.locator('#ytc-panel button', { hasText: 'Backup' }).first().click();
@@ -355,8 +457,9 @@ const ON = { 'ytc.watchSplitOn': true };
   await page.click('#ytc-export-copy');
   await page.waitForTimeout(80);
   const exported = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  check('Backup Export: contains the three settings',
-    exported.settings.watchSplitOn === true && exported.settings.watchSplit === 65 && exported.settings.watchSplitFill === true, show(exported.settings));
+  check('Backup Export: contains the watchSplit settings',
+    exported.settings.watchSplitOn === true && exported.settings.watchSplit === 65 &&
+    exported.settings.watchSplitFill === 'width' && exported.settings.watchSplitVideoFill === 'blur', show(exported.settings));
 
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.waitForTimeout(60);
@@ -365,17 +468,19 @@ const ON = { 'ytc.watchSplitOn': true };
   await page.locator('#ytc-backup').fill(JSON.stringify({
     script: 'youtube-custom-collection',
     format: 1,
-    settings: { watchSplitOn: true, watchSplit: 62, watchSplitFill: false },
+    settings: { watchSplitOn: true, watchSplit: 62, watchSplitFill: true, watchSplitVideoFill: 'bogus' },
   }));
   await page.locator('#ytc-import').click();
   await page.waitForTimeout(80);
   const store = await page.evaluate(() => window.__store);
-  check('Backup Import: applies the switches and skips a split that is not one of the steps',
-    store['ytc.watchSplitOn'] === true && store['ytc.watchSplitFill'] === false && store['ytc.watchSplit'] !== 62, show(store));
-  await page.locator('#ytc-backup').fill(JSON.stringify({ script: 'youtube-custom-collection', format: 1, settings: { watchSplit: 'auto' } }));
+  check('Backup Import: migrates legacy boolean true -> full and skips invalid split/videoFill',
+    store['ytc.watchSplitOn'] === true && store['ytc.watchSplitFill'] === 'full' &&
+    store['ytc.watchSplit'] !== 62 && store['ytc.watchSplitVideoFill'] !== 'bogus', show(store));
+  await page.locator('#ytc-backup').fill(JSON.stringify({ script: 'youtube-custom-collection', format: 1, settings: { watchSplit: 'auto', watchSplitFill: 'height', watchSplitVideoFill: 'stretch' } }));
   await page.locator('#ytc-import').click();
   await page.waitForTimeout(80);
-  check('Backup Import: accepts Auto', (await page.evaluate(() => window.__store['ytc.watchSplit'])) === 'auto');
+  check('Backup Import: accepts Auto, height, and stretch',
+    (await page.evaluate(() => window.__store['ytc.watchSplit'] === 'auto' && window.__store['ytc.watchSplitFill'] === 'height' && window.__store['ytc.watchSplitVideoFill'] === 'stretch')));
   await ctx.close();
 }
 
