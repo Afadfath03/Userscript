@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.24
+// @version      8.25
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -686,6 +686,20 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   // Share of the watch page row for the video side; the sidebar gets the rest. Auto leaves YouTube's own
   // widths, which are close to 71:29, so it sits between 70:30 and 75:25 and a step from it is a small one
   const WATCH_SPLITS = [[50, '50:50'], [55, '55:45'], [60, '60:40'], [65, '65:35'], [70, '70:30'], ['auto', 'Auto'], [75, '75:25'], [80, '80:20']];
+  const WATCH_FILL_MODES = [['off', 'Off'], ['full', 'Full size'], ['width', 'Width only'], ['height', 'Height only']];
+  const WATCH_FILL_NOTES = {
+    off: "YouTube's fit-the-window size.",
+    full: 'Fills column width; can exceed window.',
+    width: 'Fills width; keeps YouTube height.',
+    height: 'Fills window height; fits column.',
+  };
+  const WATCH_VIDEO_FILL_MODES = [['off', 'Off'], ['stretch', 'Stretched'], ['blur', 'Blurred bg']];
+  const WATCH_VIDEO_FILL_NOTES = {
+    off: 'Black bars around video.',
+    stretch: 'Stretches video to fill player.',
+    blur: 'Blurred video fills empty bars.',
+  };
+  const migrateWatchFill = (v) => (v === true ? 'full' : v === false ? 'off' : v);
   const WATCH_ACTION_STYLES = [['label', 'Icon + text'], ['icon', 'Icon only']];
   // YouTube's own narrowest sidebar: 320px plus its 16px padding
   const WATCH_SIDE_MIN = 336;
@@ -793,7 +807,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'expandDesc', label: 'Auto expand description', type: 'toggle', def: true },
             { key: 'watchSplitOn', label: 'Custom column widths', sub: 'Set how wide the video side and the sidebar are.', type: 'toggle', group: 'Columns', def: false },
             { key: 'watchSplit', label: 'Video side width', type: 'choice', ui: 'stepper', group: 'Columns', def: 'auto', options: WATCH_SPLITS, disabled: () => get('watchSplitOn', false) !== true },
-            { key: 'watchSplitFill', label: 'Player fills the video side', sub: 'Can make the player taller than the window.', type: 'toggle', group: 'Columns', def: false, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
+            { key: 'watchSplitFill', label: 'Player size', sub: () => WATCH_FILL_NOTES[read(rowOf('watchSplitFill'))], fixedSub: true, type: 'choice', group: 'Columns', def: 'off', options: WATCH_FILL_MODES, migrate: migrateWatchFill, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
+            { key: 'watchSplitVideoFill', label: 'Extra space', sub: () => WATCH_VIDEO_FILL_NOTES[read(rowOf('watchSplitVideoFill'))], fixedSub: true, type: 'choice', group: 'Columns', def: 'off', options: WATCH_VIDEO_FILL_MODES, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
             { key: 'watchExpandActions', label: 'Expand More (...) menu', sub: 'Move More menu items into the action bar.', type: 'toggle', group: 'Action bar', def: false },
             { key: 'watchExpandActionsStyle', label: 'Expanded button style', type: 'choice', group: 'Action bar', def: 'label', options: WATCH_ACTION_STYLES, disabled: () => get('watchExpandActions', false) !== true },
           ],
@@ -801,7 +816,18 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             const parts = [];
             if (get('expandDesc', true) === true) parts.push('Expand on');
             if (get('watchSplitOn', false) === true) {
-              parts.push(WATCH_SPLITS.find(([v]) => v === read(rowOf('watchSplit')))[1]);
+              const splitKey = read(rowOf('watchSplit'));
+              const splitText = WATCH_SPLITS.find(([v]) => v === splitKey)[1];
+              if (splitKey === 'auto') {
+                parts.push(splitText);
+              } else {
+                const tags = [];
+                const pf = read(rowOf('watchSplitFill'));
+                const vf = read(rowOf('watchSplitVideoFill'));
+                if (pf !== 'off') tags.push({ full: 'Full', width: 'Width', height: 'Height' }[pf]);
+                if (vf !== 'off') tags.push({ stretch: 'Stretch', blur: 'Blur' }[vf]);
+                parts.push(tags.length ? `${splitText} (${tags.join(', ')})` : splitText);
+              }
             }
             if (get('watchExpandActions', false) === true) parts.push('Expand actions');
             return parts.length ? parts.join(', ') : 'Off';
@@ -1321,7 +1347,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     if (row.type === 'toggle') return v === true;
     if (row.type === 'list') return v && typeof v === 'object' && !Array.isArray(v) ? v : row.def;
     if (row.type === 'number') return Number.isInteger(v) && v >= row.min && v <= row.max ? v : row.def;
-    return row.options.some(([value]) => value === v) ? v : row.def;
+    const norm = row.migrate ? row.migrate(v) : v;
+    return row.options.some(([value]) => value === norm) ? norm : row.def;
   }
 
   function markCountLabel() {
@@ -1599,6 +1626,7 @@ html:not([dark]) #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#137333
 #ytc-panel .ytc-ctl-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35;text-align:left}
 #ytc-panel .ytc-ctl>.ytc-ctl-text,#ytc-panel .ytc-vf-mode-row>label{cursor:pointer;user-select:none}
 #ytc-panel .ytc-ctl-sub{display:block;font-size:12px;line-height:1.35;min-height:16px;color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-ctl-sub.is-fixed{min-height:2.7em}
 #ytc-panel button>.ytc-ctl-text{padding:6px 0}
 #ytc-panel select{color-scheme:light dark}
 html[dark] #ytc-panel select{color-scheme:dark}
@@ -1894,7 +1922,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
   }
 
   // Label with an optional one-line note under it
-  function rowText(tag, label, sub) {
+  function rowText(tag, label, sub, fixedSub = false) {
     const text = document.createElement(tag);
     text.className = 'ytc-ctl-text';
     const main = document.createElement('span');
@@ -1902,7 +1930,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     text.append(main);
     if (sub !== undefined) {
       const note = document.createElement('span');
-      note.className = 'ytc-ctl-sub';
+      note.className = fixedSub ? 'ytc-ctl-sub is-fixed' : 'ytc-ctl-sub';
       note.textContent = sub;
       text.append(note);
     }
@@ -1969,12 +1997,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     });
   }
 
-  function controlRow(id, label, control, { sub, stacked = false } = {}) {
+  function controlRow(id, label, control, { sub, fixedSub = false, stacked = false } = {}) {
     const row = document.createElement('div');
     row.className = stacked ? 'ytc-ctl is-stacked' : 'ytc-ctl';
     // Grouped buttons are named by aria-labelledby, native controls by <label for>
     const grouped = control.hasAttribute('role');
-    const text = rowText(grouped ? 'span' : 'label', label, sub);
+    const text = rowText(grouped ? 'span' : 'label', label, sub, fixedSub);
     if (grouped) {
       text.firstChild.id = `${id}-label`;
       control.setAttribute('aria-labelledby', `${id}-label`);
@@ -2161,13 +2189,18 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
   function inlineControl(row, onChange) {
     const id = `ytc-ctl-${row.key}`;
     const value = read(row);
+    let ctlRow = null;
+    const subText = () => (typeof row.sub === 'function' ? row.sub() : row.sub);
     const save = (v) => {
       put(row.key, v);
+      const subEl = ctlRow?.querySelector('.ytc-ctl-sub');
+      if (subEl && typeof row.sub === 'function') subEl.textContent = row.sub();
       onChange(v);
     };
-    if (row.type === 'number') return controlRow(id, row.label, sliderControl(id, row, value, save), { stacked: true });
-    if (row.ui === 'stepper') return controlRow(id, row.label, stepperControl(id, row.label, row.options, value, row.def, save));
-    return controlRow(id, row.label, selectControl(id, row.options, value, row.def, save));
+    if (row.type === 'number') ctlRow = controlRow(id, row.label, sliderControl(id, row, value, save), { sub: subText(), fixedSub: Boolean(row.fixedSub), stacked: true });
+    else if (row.ui === 'stepper') ctlRow = controlRow(id, row.label, stepperControl(id, row.label, row.options, value, row.def, save), { sub: subText(), fixedSub: Boolean(row.fixedSub) });
+    else ctlRow = controlRow(id, row.label, selectControl(id, row.options, value, row.def, save), { sub: subText(), fixedSub: Boolean(row.fixedSub) });
+    return ctlRow;
   }
 
   // The split the watch page really gets: the sidebar never goes under YouTube's own minimum, and a
@@ -2201,7 +2234,21 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       el.append(...kids);
       return el;
     };
-    const main = block('ytc-pv-main', block('ytc-pv-player'), block('ytc-pv-line'), block('ytc-pv-line'));
+    const player = block('ytc-pv-player');
+    const fillMode = on && !auto && !oneColumn ? read(rowOf('watchSplitFill')) : 'off';
+    if (fillMode === 'off') {
+      player.style.width = '76%';
+      player.style.margin = '0 auto';
+    } else if (fillMode === 'width') {
+      player.style.width = '100%';
+      player.style.flex = '0 0 40px';
+      player.style.margin = 'auto 0';
+    } else if (fillMode === 'height') {
+      player.style.width = '76%';
+      player.style.margin = '0 auto';
+      player.style.flex = '1 1 auto';
+    }
+    const main = block('ytc-pv-main', player, block('ytc-pv-line'), block('ytc-pv-line'));
     main.style.flexBasis = `${shown}%`;
     const side = block('ytc-pv-side', ...Array.from({ length: 4 }, () => block('ytc-pv-rel')));
     box.replaceChildren(main, side);
@@ -4169,6 +4216,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     const enabled = () => isTop && moduleOn('playback') && get('watchSplitOn', false) === true && read(rowOf('watchSplit')) !== 'auto';
     // YouTube decides when the page has two columns; fullscreen is left alone
     const page = 'html.ytc-watch-split ytd-watch-flexy[is-two-columns_]:not([fullscreen])';
+    const playerScope = 'ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([theater])';
     const style = document.createElement('style');
     style.id = 'ytc-watch-split';
     style.textContent =
@@ -4181,29 +4229,167 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       `min-width:0!important;max-width:none!important}` +
       // Without its minimum the player shrinks with a narrow video side instead of sticking out of it
       `${page}:not([theater]) #player-container-outer.ytd-watch-flexy{min-width:0!important}` +
-      // The player keeps YouTube's fit-the-window cap unless it is told to fill its column
-      `html.ytc-watch-fill ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([theater]) #player-container-outer.ytd-watch-flexy{max-width:none!important}`;
+      // Full size: fills video side width, height scales proportionally
+      `html.ytc-watch-fill ${playerScope} #player-container-outer.ytd-watch-flexy{max-width:none!important}` +
+      // Width only: fills video side width while keeping YouTube's fit-the-window height cap
+      `html.ytc-watch-fill-width ${playerScope} #player-container-outer.ytd-watch-flexy{max-width:none!important}` +
+      `html.ytc-watch-fill-width ${playerScope} #player-container-inner.ytd-watch-flexy{padding-top:0!important;width:100%!important;height:auto!important;aspect-ratio:var(--ytd-watch-flexy-width-ratio,16)/var(--ytd-watch-flexy-height-ratio,9)!important;max-height:var(--ytd-watch-flexy-max-player-height,calc(100vh - 116px))!important}` +
+      // Height only: fills usable window height while staying inside column width
+      `html.ytc-watch-fill-height ${playerScope} #player-container-outer.ytd-watch-flexy{max-width:min(100%,calc(max(240px,calc(100vh - 80px)) * var(--ytd-watch-flexy-width-ratio,16) / var(--ytd-watch-flexy-height-ratio,9)))!important}` +
+      `html.ytc-watch-fill-height ${playerScope} #player-container-inner.ytd-watch-flexy{padding-top:0!important;width:100%!important;height:max(240px,calc(100vh - 80px))!important}` +
+      // Extra space: stretch video or paint live blurred canvas behind it (skip ads)
+      `html.ytc-watch-video-stretch ${playerScope} #movie_player:not(.ad-showing) .html5-video-container{width:100%!important;height:100%!important}` +
+      `html.ytc-watch-video-stretch ${playerScope} #movie_player:not(.ad-showing) video{width:100%!important;height:100%!important;left:0!important;top:0!important;transform:none!important;object-fit:fill!important}` +
+      `#ytc-watch-bg{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;filter:blur(28px) saturate(1.25) brightness(0.62)!important;transform:scale(1.12)!important;pointer-events:none!important;display:block!important}` +
+      `html.ytc-watch-video-blur ${playerScope} #movie_player.ad-showing #ytc-watch-bg,ytd-watch-flexy:is([fullscreen],[theater]) #ytc-watch-bg,ytd-watch-flexy:not([is-two-columns_]) #ytc-watch-bg{display:none!important}`;
     document.documentElement.append(style);
 
     let state = '';
     let force = false;
+    let bgRaf = 0;
+    let bgTimer = 0;
+    let bgObs = null;
+    let boundVideo = null;
+    let taintedSrc = '';
+
+    function stopBgLoop() {
+      clearTimeout(bgTimer);
+      bgTimer = 0;
+      cancelAnimationFrame(bgRaf);
+      bgRaf = 0;
+    }
+
+    function teardownBg() {
+      stopBgLoop();
+      bgObs?.disconnect();
+      bgObs = null;
+      boundVideo = null;
+      document.getElementById('ytc-watch-bg')?.remove();
+    }
+
+    function bgAllowed() {
+      if (!enabled() || read(rowOf('watchSplitVideoFill')) !== 'blur' || location.pathname !== '/watch') return false;
+      const flexy = document.querySelector('ytd-watch-flexy');
+      if (!flexy || !flexy.hasAttribute('is-two-columns_') || flexy.hasAttribute('fullscreen') || flexy.hasAttribute('theater')) return false;
+      const mp = playerEl();
+      return Boolean(mp && !mp.classList.contains('ad-showing'));
+    }
+
+    function drawBgFrame() {
+      if (!bgAllowed()) {
+        stopBgLoop();
+        return;
+      }
+      const mp = playerEl();
+      const video = mp?.querySelector('video');
+      if (!mp || !video) return;
+      const src = video.currentSrc || video.src || '';
+      if (taintedSrc && taintedSrc === src) {
+        document.getElementById('ytc-watch-bg')?.remove();
+        stopBgLoop();
+        return;
+      }
+      let canvas = document.getElementById('ytc-watch-bg');
+      if (!canvas || canvas.parentElement !== mp) {
+        canvas?.remove();
+        canvas = document.createElement('canvas');
+        canvas.id = 'ytc-watch-bg';
+        canvas.width = 64;
+        canvas.height = 36;
+        canvas.setAttribute('aria-hidden', 'true');
+        mp.prepend(canvas);
+      }
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          try {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          } catch {
+            taintedSrc = src || 'tainted';
+            canvas.remove();
+            stopBgLoop();
+            return;
+          }
+        }
+      }
+      if (!video.paused && !video.ended && !document.hidden) {
+        stopBgLoop();
+        bgTimer = setTimeout(() => {
+          bgRaf = requestAnimationFrame(drawBgFrame);
+        }, 66);
+      }
+    }
+
+    function syncBg() {
+      const wantBlur = enabled() && read(rowOf('watchSplitVideoFill')) === 'blur' && location.pathname === '/watch';
+      if (!wantBlur) {
+        teardownBg();
+        return;
+      }
+      const flexy = document.querySelector('ytd-watch-flexy');
+      const mp = playerEl();
+      if (!flexy || !mp) return;
+      if (!bgObs) {
+        bgObs = new MutationObserver(() => {
+          if (bgAllowed()) drawBgFrame();
+          else stopBgLoop();
+        });
+        bgObs.observe(flexy, { attributes: true, attributeFilter: ['is-two-columns_', 'fullscreen', 'theater'] });
+        bgObs.observe(mp, { attributes: true, attributeFilter: ['class'] });
+      }
+      const video = mp.querySelector('video');
+      if (video && video !== boundVideo) {
+        boundVideo = video;
+        const onVideoEvt = () => {
+          if (bgAllowed()) drawBgFrame();
+        };
+        const onStopEvt = () => stopBgLoop();
+        video.addEventListener('loadeddata', onVideoEvt);
+        video.addEventListener('seeked', onVideoEvt);
+        video.addEventListener('play', onVideoEvt);
+        video.addEventListener('pause', onStopEvt);
+        video.addEventListener('ended', onStopEvt);
+      }
+      if (bgAllowed()) drawBgFrame();
+      else stopBgLoop();
+    }
+
     function apply() {
       const root = document.documentElement;
       const on = enabled();
-      const fill = on && get('watchSplitFill', false) === true;
+      const fill = on ? read(rowOf('watchSplitFill')) : 'off';
+      const videoFill = on ? read(rowOf('watchSplitVideoFill')) : 'off';
       const split = read(rowOf('watchSplit'));
       root.classList.toggle('ytc-watch-split', on);
-      root.classList.toggle('ytc-watch-fill', fill);
+      root.classList.toggle('ytc-watch-fill', on && fill === 'full');
+      root.classList.toggle('ytc-watch-fill-width', on && fill === 'width');
+      root.classList.toggle('ytc-watch-fill-height', on && fill === 'height');
+      root.classList.toggle('ytc-watch-video-stretch', on && videoFill === 'stretch');
+      root.classList.toggle('ytc-watch-video-blur', on && videoFill === 'blur');
       if (on) root.style.setProperty('--ytc-watch-split', String(split));
       else root.style.removeProperty('--ytc-watch-split');
-      const next = on ? `${split}|${fill}` : '';
+      syncBg();
+      const next = on ? `${split}|${fill}|${videoFill}` : '';
       if (next === state && !(force && on)) return;
       state = next;
       force = false;
       // YouTube's player only measures its video again when the window reports a resize
-      if (location.pathname === '/watch') window.dispatchEvent(new Event('resize'));
+      if (location.pathname === '/watch') {
+        window.dispatchEvent(new Event('resize'));
+        if (on && videoFill === 'blur') drawBgFrame();
+      }
     }
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopBgLoop();
+      else if (bgAllowed()) drawBgFrame();
+    });
+    document.addEventListener('yt-navigate-finish', () => {
+      taintedSrc = '';
+      teardownBg();
+      syncBg();
+    });
+    document.addEventListener('yt-page-data-updated', syncBg);
     // A reapply is followed by ytc-change, which then measures again even with nothing changed
     document.addEventListener('ytc-reapply', () => { force = true; });
     document.addEventListener('ytc-change', apply);
@@ -6706,7 +6892,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     if (!row) return false;
     if (row.type === 'toggle') return typeof value === 'boolean';
     if (row.type === 'number') return Number.isInteger(value) && value >= row.min && value <= row.max;
-    return row.options.some(([v]) => v === value);
+    const norm = row.migrate ? row.migrate(value) : value;
+    return row.options.some(([v]) => v === norm);
   }
 
   const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
@@ -6786,8 +6973,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     for (const [key, value] of Object.entries(settings)) {
       presentKeys.add(key);
       // Keys and values outside the current features are ignored, not trusted
-      if (validValue(key, value)) valid.push([key, value]);
-      else skipped.push(key);
+      if (validValue(key, value)) {
+        const row = rowOf(key);
+        valid.push([key, row?.migrate ? row.migrate(value) : value]);
+      } else skipped.push(key);
     }
     return { valid, skipped, cross: null, presentKeys, replaceKeys: settingKeys() };
   }
