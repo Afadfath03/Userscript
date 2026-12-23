@@ -146,22 +146,26 @@ for (const dark of [false, true]) {
   await ctx.close();
 }
 
-// 4. Sliders draw their fill from --ytc-pct, in Settings and in the popover
+// 4. Sliders fill from their default (the middle for Brightness) to their value, in Settings and in the popover
 {
   const { ctx, page } = await setup({ 'ytc.vfGlobal': { brightness: 150 } });
   await go(page, 'Video Filter', 'Global Default');
   const range = page.locator('#ytc-vf-g-brightness');
+  // The share of the track where the fill starts and ends
+  const fill = (loc) => loc.evaluate((el) => ['--ytc-from', '--ytc-to'].map((name) => /\* ([\d.]+)\)/.exec(el.style.getPropertyValue(name))?.[1]).join('-'));
   check('settings slider uses the custom look', (await style(range, 'appearance')) === 'none');
-  check('settings slider fill matches its value', (await range.evaluate((el) => el.style.getPropertyValue('--ytc-pct'))) === '75%');
+  check('settings slider fill matches its value', (await fill(range)) === '0.5-0.75');
   await range.evaluate((el) => { el.value = '50'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-  check('settings slider fill follows dragging', (await range.evaluate((el) => el.style.getPropertyValue('--ytc-pct'))) === '25%');
+  check('settings slider fill follows dragging', (await fill(range)) === '0.25-0.5');
+  // Letting go stores the value, so the popover shows it whatever redraws in between
+  await range.evaluate((el) => el.dispatchEvent(new Event('change', { bubbles: true })));
   await page.click('#ytc-panel .ytc-close');
   await page.waitForTimeout(80);
   await page.click('#ytc-vf-btn');
   await page.waitForTimeout(120);
   const pop = page.locator('#ytc-vf-sl-brightness');
   check('popover slider uses the custom look', (await style(pop, 'appearance')) === 'none');
-  check('popover slider has a fill value', /%$/.test(await pop.evaluate((el) => el.style.getPropertyValue('--ytc-pct'))));
+  check('popover slider fills the same way', (await fill(pop)) === '0.25-0.5');
   await ctx.close();
 }
 
@@ -186,7 +190,7 @@ for (const dark of [false, true]) {
   await ctx.close();
 }
 
-// 6. Use filter in Shorts: off by default, global filter only, follows the active Short
+// 6. Use filter in Shorts: off by default, Global Default until Shorts have their own, follows the active Short
 {
   const store = { 'ytc.vfGlobal': { brightness: 120 }, 'ytc.vfVideos': { abc12345: { brightness: 50, at: 1 } } };
   const filterOf = (page, id) => page.evaluate((i) => document.getElementById(i).style.filter, id);
@@ -199,7 +203,7 @@ for (const dark of [false, true]) {
   check('on: the active Short gets the global filter', (await filterOf(page, 's0')).includes('brightness(120%)'));
   check('on: the per-video override is ignored on Shorts', !(await filterOf(page, 's0')).includes('brightness(50%)'));
   check('on: the next Short has no filter yet', (await filterOf(page, 's1')) === '');
-  check('on: no filter button or popover on Shorts', await page.evaluate(() => !document.getElementById('ytc-vf-btn') && !document.getElementById('ytc-vf-popover')));
+  check('on: the player button of the watch page does not show on Shorts, and no popover opens by itself', await page.evaluate(() => !document.getElementById('ytc-vf-btn') && !document.getElementById('ytc-vf-popover')));
   await page.evaluate(() => { document.getElementById('r0').removeAttribute('is-active'); document.getElementById('r1').setAttribute('is-active', ''); });
   await page.waitForTimeout(150);
   check('swipe: the filter moves to the new active Short', (await filterOf(page, 's1')).includes('brightness(120%)') && (await filterOf(page, 's0')) === '');
@@ -221,21 +225,25 @@ for (const dark of [false, true]) {
   await ctx.close();
 }
 
-// 7. The toggle sits on the Video Filter module page, follows Enabled, and Reset Video Filter clears it
+// 7. The toggle sits on the Shorts Default page, which follows Enabled, and Reset Video Filter clears it
 {
   const { ctx, page } = await setup();
   await go(page, 'Video Filter');
-  const toggle = page.getByRole('button', { name: /Use filter in Shorts/ });
   const order = await page.evaluate(() => [...document.querySelectorAll('#ytc-panel .ytc-group button')].map((b) => b.firstChild.textContent.trim().split('\n')[0]));
-  check('toggle comes before Global Default and Saved Videos', /^Use filter in Shorts/.test(order[0]) && /Global Default/.test(order[1]));
+  check('Shorts Default comes right after Global Default', /^Global Default/.test(order[0]) && /^Shorts Default/.test(order[1]));
+  await page.getByRole('button', { name: /^Shorts Default/ }).click();
+  await page.waitForTimeout(60);
+  const toggle = page.getByRole('button', { name: /Use filter in Shorts/ });
   check('toggle is off by default', (await toggle.getAttribute('aria-pressed')) === 'false');
-  check('toggle has its sub-note', (await toggle.textContent()).includes('Shorts use the global filter.'));
+  check('toggle has its sub-note', (await toggle.textContent()).includes('Adds a Filter button to Shorts.'));
   await toggle.click();
   await page.waitForTimeout(60);
   check('clicking stores ytc.vfShorts', (await page.evaluate(() => window.__store['ytc.vfShorts'])) === true);
+  await page.getByRole('button', { name: /Back/ }).first().click();
+  await page.waitForTimeout(60);
   await page.getByRole('button', { name: 'Enabled' }).click();
   await page.waitForTimeout(60);
-  check('toggle is disabled while the module is off', await page.getByRole('button', { name: /Use filter in Shorts/ }).isDisabled());
+  check('Shorts Default is disabled while the module is off', await page.getByRole('button', { name: /^Shorts Default/ }).isDisabled());
   await page.getByRole('button', { name: 'Enabled' }).click();
   await page.waitForTimeout(60);
   await page.getByRole('button', { name: 'Reset Video Filter' }).click();

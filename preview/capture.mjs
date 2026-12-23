@@ -181,6 +181,11 @@ const groups = [
     await clickIn('#ytc-panel', /^Backup/);
     await clickIn('#ytc-panel', /^Export/);
     await snap('08e-yt-collection-vf-export-dark.png');
+
+    for (let i = 0; i < 2; i++) await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Shorts Default/);
+    await clickIn('#ytc-panel', /^Use filter in Shorts/);
+    await snap('08f-yt-collection-vf-shorts-default-dark.png');
   },
   async ({ loadPreview, clickIn, snap }) => {
     await loadPreview('light');

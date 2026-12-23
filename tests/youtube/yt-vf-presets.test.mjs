@@ -98,7 +98,7 @@ const listRows = (page) => page.locator('#ytc-panel .ytc-vf-prow').evaluateAll((
   const rows = await page.locator('#ytc-panel button').evaluateAll((bs) => bs.map((b) => b.textContent));
   const at = (name) => rows.findIndex((t) => t.startsWith(name));
   check('module page: Presets sits between Global Default and Saved Videos',
-    at('Use filter in Shorts') < at('Global Default') && at('Global Default') < at('Presets') && at('Presets') < at('Saved Videos'), show(rows));
+    at('Global Default') >= 0 && at('Global Default') < at('Shorts Default') && at('Shorts Default') < at('Presets') && at('Presets') < at('Saved Videos'), show(rows));
   check('module page: Presets counts the built-in presets, Global Default names the preset in use',
     (await rowButton(page, 'Presets').locator('.ytc-value').textContent()) === '5 built-in' &&
     (await rowButton(page, 'Global Default').locator('.ytc-value').textContent()) === 'Neutral');
@@ -305,7 +305,7 @@ const listRows = (page) => page.locator('#ytc-panel .ytc-vf-prow').evaluateAll((
     return { label: document.querySelector('label[for="ytc-vf-g-mode"]').textContent, aria: sel.getAttribute('aria-label'), groups: sel.querySelectorAll('optgroup').length, options: [...sel.options].map((o) => o.textContent).join() };
   });
   check('Global Default: the dropdown is called Preset',
-    plain.label === 'Preset' && plain.aria === 'Global filter preset', show(plain));
+    plain.label === 'Preset' && plain.aria === 'Global Default preset', show(plain));
   check('Global Default: with no presets of the user the list is as before, without headings',
     plain.groups === 0 && plain.options === 'Neutral,Vivid,Cinema,Warm / Night,Cool,Custom', show(plain));
   await ctx.close();
@@ -360,7 +360,7 @@ const listRows = (page) => page.locator('#ytc-panel .ytc-vf-prow').evaluateAll((
   const pop = page.locator('#ytc-vf-popover');
   const options = await page.locator('#ytc-vf-mode').evaluate((sel) => [...sel.children].map((c) => (c.tagName === 'OPTGROUP' ? `${c.label}: ${[...c.children].map((o) => o.textContent).join('/')}` : c.textContent)).join(' | '));
   check('popover: Preset lists the user\'s presets under their own heading',
-    options === 'Default / Global | Built-in: Neutral/Vivid/Cinema/Warm / Night/Cool | Your presets: Mine | Custom', options);
+    options === 'Global Default | Built-in: Neutral/Vivid/Cinema/Warm / Night/Cool | Your presets: Mine | Custom', options);
   await page.selectOption('#ytc-vf-mode', 'pmine001');
   await page.waitForTimeout(80);
   check('popover: picking a preset applies it to the video without saving anything',
@@ -372,7 +372,7 @@ const listRows = (page) => page.locator('#ytc-panel .ytc-vf-prow').evaluateAll((
     (await page.locator('#ytc-vf-save-preset').isDisabled()) && (await page.getAttribute('#ytc-vf-save-preset', 'title')) === 'Already saved as Mine');
   const items = await page.locator('#ytc-vf-menu [role="menuitem"]').allTextContents();
   check('popover: the menu keeps its three saves apart from each other',
-    show(items) === show(['Save for this video', 'Save as global filter', 'Save as new preset', "Remove this video's filter"]), show(items));
+    show(items) === show(['Save for this video', 'Save as Global Default', 'Save as new preset', "Remove this video's filter"]), show(items));
   // The popover redraws itself now and then (1.5 s after start, after a page change, on a setting change);
   // an open Save filter menu stays open and keeps the focused item
   await page.keyboard.press('ArrowDown');
@@ -384,7 +384,7 @@ const listRows = (page) => page.locator('#ytc-panel .ytc-vf-prow').evaluateAll((
     focus: document.activeElement?.textContent,
   }));
   check('popover: a redraw keeps the Save filter menu open and the focus on the same item',
-    kept.hidden === false && kept.expanded === 'true' && kept.focus === 'Save as global filter', show(kept));
+    kept.hidden === false && kept.expanded === 'true' && kept.focus === 'Save as Global Default', show(kept));
   await page.keyboard.press('Tab');
   await page.evaluate(() => document.dispatchEvent(new Event('ytc-change')));
   await page.waitForTimeout(80);
