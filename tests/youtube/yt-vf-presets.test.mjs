@@ -554,26 +554,32 @@ const listRows = (page) => page.locator('#ytc-panel .ytc-vf-prow').evaluateAll((
   const importing = async (settings) => {
     await page.locator('#ytc-backup').fill(JSON.stringify({ script: 'youtube-custom-collection', format: 1, settings }));
     await page.locator('#ytc-import').click();
+    // Replacing the presets asks for a second click
+    if (/^Click again/.test(await page.locator('#ytc-import').textContent())) await page.locator('#ytc-import').click();
     await page.waitForTimeout(80);
     return stored(page);
   };
   check('Backup Import: a backup without presets keeps the ones already here',
     (await importing({ vfShorts: true })).length === 2 && (await stored(page, 'ytc.vfShorts')) === true);
-  const bad = [
-    [{ ...MINE, name: 'Vivid' }],
-    [{ ...MINE, id: 'nope' }],
-    [MINE, { ...NIGHT, id: MINE.id }],
-    [MINE, { ...NIGHT, name: 'mine' }],
-    [{ ...MINE, brightness: 999 }],
-    [{ ...MINE, name: ' Mine ' }],
-    Array.from({ length: 17 }, (_, i) => preset(`pmany${String(i).padStart(3, '0')}`, `Many ${i}`, { hue: i + 1 })),
-    { not: 'a list' },
+  // Each list breaks a rule: what is sound in it comes in, and a list with nothing sound leaves the user's presets.
+  // vfShorts rides along so there is something to import; a backup with nothing valid offers no Import button
+  const kept = ['Mine', 'Dark room, late night'];
+  const many = Array.from({ length: 17 }, (_, i) => preset(`pmany${String(i).padStart(3, '0')}`, `Many ${i}`, { hue: i + 1 }));
+  const broken = [
+    ['the name of a built-in preset', [{ ...MINE, name: 'Vivid' }], kept],
+    ['an id of the wrong kind', [{ ...MINE, id: 'nope' }], kept],
+    ['the same id twice', [MINE, { ...NIGHT, id: MINE.id }], ['Mine']],
+    ['the same name twice', [MINE, { ...NIGHT, name: 'mine' }], ['Mine']],
+    ['a value out of range', [{ ...MINE, brightness: 999 }], kept],
+    ['a name with spaces around it', [{ ...MINE, name: ' Mine ' }], kept],
+    ['one preset too many', many, many.slice(0, 16).map((p) => p.name)],
+    ['no list', { not: 'a list' }, kept],
   ];
-  let refused = 0;
-  // vfShorts rides along so there is something to import; a backup with nothing valid offers no Import button.
-  // As with Saved Videos, a backup that names the key replaces what is stored, so a refused list leaves none
-  for (const list of bad) if ((await importing({ vfShorts: true, vfPresets: list })) === undefined) refused++;
-  check('Backup Import: a list that breaks a rule is never stored, not even its sound entries', refused === bad.length, `${refused} of ${bad.length}`);
+  for (const [what, list, want] of broken) {
+    await page.evaluate((v) => window.GM_setValue('ytc.vfPresets', v), [MINE, NIGHT]);
+    const names = ((await importing({ vfShorts: true, vfPresets: list })) || []).map((p) => p.name);
+    check(`Backup Import: ${what}`, JSON.stringify(names) === JSON.stringify(want), show(names));
+  }
   const replaced = await importing({ vfPresets: [preset('pnew00001', 'Imported', { invert: 10 })] });
   check('Backup Import: a sound list replaces the presets', replaced.length === 1 && replaced[0].name === 'Imported', show(replaced));
 

@@ -234,7 +234,7 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await page.click('#ytc-import');
   await page.waitForTimeout(60);
   const status = await page.locator('#ytc-panel .ytc-status').textContent();
-  check('collection: JSON import skips out-of-range vfGlobal', status.includes('skipped 1') && status.includes('vfGlobal'));
+  check('collection: JSON import skips out-of-range vfGlobal', status.includes('skipped 1') && (await page.locator('#ytc-import-preview').textContent()).includes('vfGlobal'));
 
   // Inline number edit Escape in collection Global Default panel & popover
   await page.getByRole('button', { name: 'Back', exact: true }).click();
