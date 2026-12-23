@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Music: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      3.0
+// @version      3.1
 // @description  Collection of YouTube Music userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -41,7 +41,7 @@
   const squashSpace = (s) => s.replace(/\s+/g, ' ').trim();
 
   // Trimmed, deduplicated without regard to case, and capped, so a stored list stays small
-  function cleanWords(list) {
+  function cleanWords(list, max = MAX_WORDS) {
     const seen = new Set();
     const out = [];
     for (const item of list) {
@@ -51,7 +51,7 @@
       if (!word || seen.has(folded)) continue;
       seen.add(folded);
       out.push(word);
-      if (out.length === MAX_WORDS) break;
+      if (out.length === max) break;
     }
     return out;
   }
@@ -189,6 +189,7 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 #ytmc-panel .ytmc-bk-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #ytmc-panel .ytmc-bk-link{width:auto;min-height:28px;padding:0 8px;border-radius:6px;font-size:12px;color:#3ea6ff}
 #ytmc-panel button[hidden]{display:none}
+#ytmc-panel .ytmc-bk-head .ytmc-bk-link{flex:0 0 auto;min-width:7.5em;justify-content:flex-end;white-space:nowrap}
 #ytmc-panel .ytmc-bk-list{display:flex;flex-direction:column;gap:4px}
 #ytmc-panel .ytmc-bk-item:hover{border-color:#3ea6ff}
 #ytmc-panel .ytmc-bk-item{border-radius:8px;border:1px solid rgba(128,128,128,.24);background:var(--ytmusic-background,#030303)}
@@ -200,11 +201,15 @@ html[dark] #ytmc-panel textarea:focus-visible{outline-color:#3ea6ff}
 #ytmc-panel .ytmc-bk-exp[aria-expanded="true"]{transform:rotate(90deg)}
 #ytmc-panel .ytmc-bk-det{padding:6px 12px 8px 34px;border-top:1px solid rgba(128,128,128,.18);font-size:12px;line-height:1.45;color:var(--ytmusic-text-secondary,#aaa);word-break:break-word}
 #ytmc-panel .ytmc-bk-det[hidden]{display:none}
+#ytmc-panel .ytmc-bk-note{margin:0;padding:0 10px 8px 34px;font-size:12px;line-height:1.4}
+#ytmc-panel .ytmc-bk-irow>.ytmc-bk-hint{flex:1 1 auto;min-width:0}
 #ytmc-panel .ytmc-bk-actions{display:flex;gap:8px}
 #ytmc-panel .ytmc-bk-btn{flex:1 1 0;min-height:38px;padding:0 14px;border-radius:20px;justify-content:center;font-size:13px;font-weight:500;background:rgba(128,128,128,.24)}
 #ytmc-panel .ytmc-bk-btn.is-primary{background:#3ea6ff;color:#0f0f0f}
 #ytmc-panel .ytmc-bk-btn:hover:not(:disabled,.is-primary){background:rgba(128,128,128,.42)}
 #ytmc-panel .ytmc-bk-btn.is-primary:hover:not(:disabled){filter:brightness(1.15)}
+#ytmc-panel .ytmc-bk-btn.is-primary.is-armed{background:rgba(224,90,82,.14);color:#ff8a80;font-weight:600}
+#ytmc-panel .ytmc-bk-btn.is-primary.is-armed:hover{background:rgba(224,90,82,.22);filter:none}
 #ytmc-panel .ytmc-bk-src{display:flex;align-items:center;gap:8px}
 #ytmc-panel .ytmc-bk-file-name{flex:1 1 auto;min-width:0;font-size:12px;color:var(--ytmusic-text-secondary,#aaa);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytmc-panel .ytmc-bk-ta{width:100%;height:110px;margin:0;padding:8px 10px;box-sizing:border-box}
@@ -301,9 +306,17 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
     lastFocus = null;
   }
 
+  // Set while the Import button waits for its second press; Escape calls it to stand down
+  let importDisarm = null;
+
   function panelKey(e) {
     if (e.key === 'Escape') {
       e.stopPropagation();
+      // An armed Import button goes back to its first step before anything closes
+      if (importDisarm && document.activeElement?.id === 'ytmc-import') {
+        importDisarm();
+        return;
+      }
       const box = document.getElementById('ytmc-backup');
       // A pasted export is worth one keystroke of protection
       if (box && document.activeElement === box && box.value.trim()) {
@@ -881,25 +894,19 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
     if (key.endsWith('On')) return settingKeys().has(key) && typeof value === 'boolean';
     const row = rowOf(key);
     if (!row) return false;
-    if (row.type === 'words') {
-      return Array.isArray(value) && value.every((w) => typeof w === 'string');
-    }
     return typeof value === 'boolean';
   }
 
-  const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
-
-  function downloadJsonFile(filename, content) {
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Keeps the good keywords of a backup and counts the rest: broken ones, and those over the limit. Blank and
+  // repeated ones are tidied without being counted. null means the value is no list
+  function pickWords(value) {
+    if (!Array.isArray(value)) return null;
+    const words = value.filter((w) => typeof w === 'string');
+    const all = cleanWords(words, Infinity);
+    return { value: all.slice(0, MAX_WORDS), broken: value.length - words.length, over: Math.max(0, all.length - MAX_WORDS) };
   }
+
+  const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
 
   function exportSettings() {
     const settings = {};
@@ -942,50 +949,56 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
       return { error: `This export belongs to "${src}".` };
     }
     const valid = [];
+    // Names of settings that cannot be used, and how many keywords stay out
     const skipped = [];
-    const presentKeys = new Set();
+    const left = { broken: 0, over: 0 };
     for (const [key, value] of Object.entries(settings)) {
-      presentKeys.add(key);
+      if (rowOf(key)?.type === 'words') {
+        const picked = pickWords(value);
+        if (!picked) {
+          skipped.push(key);
+          continue;
+        }
+        // A list with nothing usable is left out, so it never takes the place of the user's own
+        if (picked.value.length) valid.push([key, picked.value]);
+        left.broken += picked.broken;
+        left.over += picked.over;
+      } else if (validValue(key, value)) valid.push([key, value]);
       // Keys and values outside the current features are ignored, not trusted
-      if (validValue(key, value)) {
-        const normalized = rowOf(key)?.type === 'words' ? cleanWords(value) : value;
-        valid.push([key, normalized]);
-      } else {
-        skipped.push(key);
-      }
+      else skipped.push(key);
     }
-    return { valid, skipped, cross: null, presentKeys, replaceKeys: settingKeys() };
+    return { valid, skipped, left };
   }
 
-  function importSettings(text) {
-    const parsed = parseExport(text);
-    if (parsed.error) return parsed.error;
-    if (typeof GM_deleteValue === 'function') {
-      for (const key of parsed.replaceKeys) GM_deleteValue(`${PREFIX}${key}`);
-    }
-    for (const [key, value] of parsed.valid) put(key, value);
-    const applied = parsed.valid.length;
-    const skipped = parsed.skipped;
-    notifyChange();
-    drawMenu();
-    if (!skipped.length) return `Imported ${applied} setting${applied === 1 ? '' : 's'}.`;
-    const shown = skipped.slice(0, 5).join(', ');
-    const rest = skipped.length > 5 ? ` and ${skipped.length - 5} more` : '';
-    return `Imported ${applied}, skipped ${skipped.length} unknown or invalid: ${shown}${rest}.`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  // What stays out of an import: { count, text }, for example "2 broken keywords and 1 unknown or invalid setting"
+  function skippedSummary({ skipped, left }) {
+    const parts = [];
+    if (left.broken) parts.push(plural(left.broken, 'broken keyword'));
+    if (left.over) parts.push(`${plural(left.over, 'keyword')} over the limit`);
+    if (skipped.length) parts.push(plural(skipped.length, 'unknown or invalid setting'));
+    const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join('');
+    return { count: left.broken + left.over + skipped.length, text };
   }
 
-  function formatBackupValue(val) {
-    if (typeof val === 'boolean') return val ? 'On' : 'Off';
-    if (Array.isArray(val)) return `${val.length} item${val.length === 1 ? '' : 's'}`;
-    if (val && typeof val === 'object') {
-      const n = Object.keys(val).length;
-      return `${n} entr${n === 1 ? 'y' : 'ies'}`;
-    }
-    return String(val);
+  // A setting by the name and value the panel shows
+  function backupLine(feature, key, value) {
+    if (key === `${feature.id}On`) return `${feature.short}: ${value === true ? 'On' : 'Off'}`;
+    const row = rowOf(key);
+    if (row.type === 'words') return `Keywords: ${pickWords(value)?.value.length || 'None'}`;
+    return `${row.label}: ${value === true ? 'On' : 'Off'}`;
   }
 
   function featureKeysFor(f) {
     return new Set([`${f.id}On`, ...f.rows.map((r) => r.key)]);
+  }
+
+  function backupGroup(f, keys, entries) {
+    const values = new Map(entries);
+    // In the order of the panel
+    const lines = [...keys].filter((k) => values.has(k)).map((k) => backupLine(f, k, values.get(k)));
+    return { id: f.id, label: f.short, keys, entries, lines };
   }
 
   function storedGroupsForExport() {
@@ -993,7 +1006,7 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
     return FEATURES.map((f) => {
       const keys = featureKeysFor(f);
       const entries = Object.entries(stored).filter(([k]) => keys.has(k));
-      return { id: f.id, label: f.short, keys, entries };
+      return backupGroup(f, keys, entries);
     });
   }
 
@@ -1004,7 +1017,7 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
       for (const g of groups) {
         lines.push(`[${g.label}]`);
         if (!g.entries.length) lines.push('  (defaults only)');
-        else for (const [k, v] of g.entries) lines.push(`  ${k}: ${formatBackupValue(v)}`);
+        else for (const line of g.lines) lines.push(`  ${line}`);
         lines.push('');
       }
       return lines.join('\n').trimEnd() + '\n';
@@ -1024,42 +1037,49 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
   function groupParsedImport(parsed) {
     const out = [];
     for (const f of FEATURES) {
-      if (parsed.cross && f.id !== 'skip') continue;
       const keys = featureKeysFor(f);
       const entries = parsed.valid.filter(([k]) => keys.has(k));
-      if (entries.length) {
-        out.push({ id: f.id, label: f.short, keys, entries });
-      }
+      if (entries.length) out.push(backupGroup(f, keys, entries));
     }
     return out;
   }
 
-  const BACKUP_LIBRARY_KEYS = new Set(['skipWords']);
+  // How many of the user's keywords a section of a backup takes the place of. The same list again replaces nothing
+  function importReplaces(g) {
+    const words = g.entries.find(([k]) => k === 'skipWords')?.[1];
+    const mine = read(rowOf('skipWords'));
+    return words && JSON.stringify(mine) !== JSON.stringify(words) ? mine.length : 0;
+  }
 
-  function applyCheckedImport(parsed, checkedIds) {
-    const groups = groupParsedImport(parsed).filter((g) => checkedIds.has(g.id));
-    if (!groups.length) return 'No sections selected.';
-    if (typeof GM_deleteValue === 'function') {
-      for (const g of groups) {
-        for (const key of g.keys) {
-          if (BACKUP_LIBRARY_KEYS.has(key) && !parsed.presentKeys?.has(key)) continue;
-          GM_deleteValue(`${PREFIX}${key}`);
-        }
-      }
-    }
+  function applyCheckedImport(parsed, groups) {
     let applied = 0;
     for (const g of groups) {
-      for (const [key, value] of g.entries) {
-        put(key, value);
-        applied++;
+      if (typeof GM_deleteValue === 'function') {
+        // A setting the backup lacks goes back to its default. The user's keywords are only ever written over
+        for (const key of g.keys) if (key !== 'skipWords') GM_deleteValue(`${PREFIX}${key}`);
       }
+      for (const [key, value] of g.entries) put(key, value);
+      applied += g.entries.length;
     }
     notifyChange();
     drawMenu();
-    if (!parsed.skipped.length) return `Imported ${applied} setting${applied === 1 ? '' : 's'}.`;
-    const shown = parsed.skipped.slice(0, 5).join(', ');
-    const rest = parsed.skipped.length > 5 ? ` and ${parsed.skipped.length - 5} more` : '';
-    return `Imported ${applied}, skipped ${parsed.skipped.length} unknown or invalid: ${shown}${rest}.`;
+    const { count } = skippedSummary(parsed);
+    return `Imported ${plural(applied, 'setting')}${count ? `, skipped ${count}` : ''}.`;
+  }
+
+  // The arrow that shows and hides the details of a row
+  function detailsArrow(det, name) {
+    const exp = document.createElement('button');
+    exp.type = 'button';
+    exp.className = 'ytmc-bk-exp';
+    exp.setAttribute('aria-expanded', 'false');
+    exp.setAttribute('aria-label', name);
+    exp.textContent = '\u203a';
+    exp.addEventListener('click', () => {
+      det.hidden = !det.hidden;
+      exp.setAttribute('aria-expanded', String(!det.hidden));
+    });
+    return exp;
   }
 
   function renderChecklist(groups, selected, onToggle, idPrefix) {
@@ -1086,29 +1106,18 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
       name.textContent = g.label;
       const cnt = document.createElement('span');
       cnt.className = 'ytmc-bk-cnt';
-      cnt.textContent = g.entries.length ? `${g.entries.length} key${g.entries.length === 1 ? '' : 's'}` : 'Defaults';
+      cnt.textContent = g.entries.length ? plural(g.entries.length, 'setting') : 'Defaults';
       label.append(cb, name, cnt);
 
       const det = document.createElement('div');
       det.className = 'ytmc-bk-det';
       det.hidden = true;
-      det.textContent = g.entries.length
-        ? g.entries.map(([k, v]) => `${k}: ${formatBackupValue(v)}`).join(' · ')
-        : 'Using default values';
+      det.textContent = g.lines.join(' \u00b7 ') || 'Using default values';
 
-      const exp = document.createElement('button');
-      exp.type = 'button';
-      exp.className = 'ytmc-bk-exp';
-      exp.setAttribute('aria-expanded', 'false');
-      exp.setAttribute('aria-label', `Details for ${g.label}`);
-      exp.textContent = '\u203a';
-      exp.addEventListener('click', () => {
-        const open = det.hidden;
-        det.hidden = !open;
-        exp.setAttribute('aria-expanded', String(open));
-      });
-      irow.append(label, exp);
-      item.append(irow, det);
+      irow.append(label, detailsArrow(det, `Details for ${g.label}`));
+      item.append(irow);
+      if (g.note) item.append(g.note);
+      item.append(det);
       list.append(item);
     }
     return list;
@@ -1324,6 +1333,7 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
       let loadedFileName = '';
 
       function renderPreview() {
+        importDisarm = null;
         previewWrap.textContent = '';
         const hasFile = Boolean(loadedFileName);
         const hasPaste = Boolean(box.value.trim());
@@ -1337,7 +1347,8 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
 
         if (hasFile) srcHint.textContent = 'Clear the selected file to paste JSON instead.';
         else if (hasPaste) srcHint.textContent = 'Clear the pasted JSON to select a file instead.';
-        else srcHint.textContent = 'Also accepts Skip by Keyword backups.';
+        // Without a sentence the line keeps its height, so nothing below it moves
+        else srcHint.textContent = '\u00a0';
 
         const raw = hasFile ? fileText : box.value;
         if (!raw.trim()) return;
@@ -1375,7 +1386,6 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
         pHead.className = 'ytmc-bk-head';
         const pTitle = document.createElement('span');
         pTitle.className = 'ytmc-bk-title';
-        pTitle.textContent = 'Import preview (not applied yet)';
         const pToggle = document.createElement('button');
         pToggle.type = 'button';
         pToggle.className = 'ytmc-bk-link';
@@ -1387,8 +1397,26 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
         applyBtn.type = 'button';
         applyBtn.className = 'ytmc-bk-btn is-primary';
 
+        let armed = false;
+
+        // A section whose keywords take the place of the user's says so on a line of its own
+        for (const g of groups) {
+          g.replaces = importReplaces(g);
+          if (!g.replaces) continue;
+          g.note = document.createElement('p');
+          g.note.className = 'ytmc-bk-note';
+        }
+
         const syncApply = () => {
-          const count = groups.filter((g) => checked.has(g.id)).reduce((sum, g) => sum + g.entries.length, 0);
+          armed = false;
+          importDisarm = null;
+          applyBtn.classList.remove('is-armed');
+          for (const g of groups) {
+            if (g.note) g.note.textContent = `${g.done ? 'Replaced' : checked.has(g.id) ? 'Replaces' : 'Keeps'} your ${plural(g.replaces, 'keyword')}`;
+          }
+          const picked = groups.filter((g) => checked.has(g.id));
+          const count = picked.reduce((sum, g) => sum + g.entries.length, 0);
+          pTitle.textContent = `Import preview (${count && picked.every((g) => g.done) ? 'already applied' : 'not applied yet'})`;
           pToggle.textContent = checked.size === groups.length ? 'Deselect all' : 'Select all';
           applyBtn.disabled = checked.size === 0;
           applyBtn.textContent = count
@@ -1406,16 +1434,41 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
         });
 
         applyBtn.addEventListener('click', () => {
-          if (!checked.size) return;
-          status.textContent = applyCheckedImport(parsed, checked);
+          const picked = groups.filter((g) => checked.has(g.id));
+          if (!picked.length) return;
+          const lost = picked.find((g) => g.replaces && !g.done);
+          if (lost && !armed) {
+            armed = true;
+            applyBtn.classList.add('is-armed');
+            applyBtn.textContent = `Press again to replace ${plural(lost.replaces, 'keyword')}`;
+            importDisarm = syncApply;
+            return;
+          }
+          status.textContent = applyCheckedImport(parsed, picked);
+          for (const g of picked) g.done = true;
+          syncApply();
         });
+        applyBtn.addEventListener('blur', () => { if (armed) syncApply(); });
 
         pCard.append(pHead, listEl);
-        if (parsed.skipped.length) {
-          const sk = document.createElement('p');
-          sk.className = 'ytmc-bk-hint';
-          sk.textContent = `${parsed.skipped.length} unknown or invalid key${parsed.skipped.length === 1 ? '' : 's'} will be skipped.`;
-          pCard.append(sk);
+        const { count: out, text } = skippedSummary(parsed);
+        if (out) {
+          const line = document.createElement('p');
+          line.className = 'ytmc-bk-hint';
+          line.textContent = `${text} will be skipped.`;
+          if (parsed.skipped.length) {
+            const item = document.createElement('div');
+            item.className = 'ytmc-bk-item';
+            const irow = document.createElement('div');
+            irow.className = 'ytmc-bk-irow';
+            const det = document.createElement('div');
+            det.className = 'ytmc-bk-det';
+            det.hidden = true;
+            det.textContent = parsed.skipped.join(', ');
+            irow.append(line, detailsArrow(det, 'Names of the skipped settings'));
+            item.append(irow, det);
+            pCard.append(item);
+          } else pCard.append(line);
         }
         pCard.append(applyBtn);
         previewWrap.append(pCard);
@@ -1466,7 +1519,7 @@ html[dark] #ytmc-panel .ytmc-wadd input:focus-visible{outline-color:#3ea6ff}
       btn.append(chev);
       return btn;
     };
-    const expRow = mkNav('Export', storedCount ? `${storedCount} keys` : 'Defaults only', () => {
+    const expRow = mkNav('Export', storedCount ? plural(storedCount, 'setting') : 'Defaults only', () => {
       panelState.sub = 'export';
       render();
     });

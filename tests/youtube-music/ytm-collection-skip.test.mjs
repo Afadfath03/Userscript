@@ -143,9 +143,11 @@ await page.getByRole('button', { name: /^Backup/ }).click();
 await page.getByRole('button', { name: /^Import/ }).click();
 await page.locator('#ytmc-backup').fill('{"settings":{"skipWords":["a",5],"skipArtist":true}}');
 await page.locator('#ytmc-import').click();
-check('backup rejects a malformed list', (await page.locator('#ytmc-panel .ytmc-status').textContent()).includes('skipped 1'));
+check('replacing the keywords asks for a second press', (await page.locator('#ytmc-import').textContent()) === 'Press again to replace 2 keywords');
+await page.locator('#ytmc-import').click();
+check('backup skips a broken keyword', (await page.locator('#ytmc-panel .ytmc-status').textContent()).includes('skipped 1'));
 check('backup still applies the valid key', (await page.evaluate(() => window.__store['ytmc.skipArtist'])) === true);
-check('the malformed list is not stored and replace cleared previous list', (await page.evaluate(() => window.__store['ytmc.skipWords'])) === undefined);
+check('the good keyword of a list with a broken one comes in', JSON.stringify(await page.evaluate(() => window.__store['ytmc.skipWords'])) === '["a"]');
 
 await browser.close();
 server.close();
