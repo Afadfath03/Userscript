@@ -40,6 +40,7 @@ async function saveVia(page, name) {
 async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => check(`no page error (${e.message})`, false));
   await page.addInitScript((initStore) => {
     window.__store = JSON.parse(JSON.stringify(initStore));
@@ -123,8 +124,6 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
     }));
 
   // Lightweight color (temperature/tint/exposure) and tone (shadows/highlights) SVG filters
-  await page.locator('#ytc-vf-popover').getByRole('button', { name: 'More' }).click();
-  await page.waitForTimeout(40);
   await page.evaluate(() => {
     for (const [key, val] of [['temperature', '40'], ['tint', '-20'], ['exposure', '0.5']]) {
       const sl = document.getElementById(`ytc-vf-sl-${key}`);
@@ -177,7 +176,7 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
     sl.value = '125';
     sl.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await saveVia(page, 'Save as global filter');
+  await saveVia(page, 'Save as Global Default');
   check('collection: Save as global with existing override updates both ytc.vfGlobal and ytc.vfVideos[id]',
     await page.evaluate(() =>
       window.__store['ytc.vfGlobal']?.brightness === 125 &&
@@ -271,7 +270,7 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await ctx.close();
 }
 
-// 2b. Popover layout (PRD 01): Preset, More, dot toggles, row reset to global, Save filter menu
+// 2b. Popover layout: Preset, all fourteen filters, dot toggles, row reset to global, Save filter menu
 {
   const { ctx, page } = await setup(COLLECTION, { 'ytc.vfGlobal': { contrast: 120 } });
   await page.click('#ytc-vf-btn');
@@ -279,28 +278,18 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   const pop = page.locator('#ytc-vf-popover');
   const rows = () => pop.locator('.ytc-vf-name').allTextContents();
   check('popover: header reads Global filter and the Preset is Default / Global',
-    (await pop.locator('.ytc-vf-state').textContent()) === 'Global filter' &&
+    (await pop.locator('.ytc-vf-state').textContent()) === 'Global Default' &&
     (await pop.locator('label[for="ytc-vf-mode"]').textContent()) === 'Preset' &&
-    (await page.locator('#ytc-vf-mode option:checked').textContent()) === 'Default / Global');
-  check('popover: only the four main sliders show, More has no number',
-    JSON.stringify(await rows()) === JSON.stringify(['Brightness', 'Contrast', 'Saturation', 'Gamma']) &&
-    (await page.locator('#ytc-vf-more').textContent()) === 'More');
+    (await page.locator('#ytc-vf-mode option:checked').textContent()) === 'Global Default');
+  check('popover: all fourteen filters are listed in a fixed order, with no More button',
+    (await rows()).join() === 'Brightness,Contrast,Saturation,Gamma,Hue,Sepia,Grayscale,Invert,Sharpness,Temperature,Tint,Exposure,Shadows,Highlights' &&
+    (await page.locator('#ytc-vf-more').count()) === 0);
   check('popover: row resets and Reset all are greyed out while every slider matches the global filter',
-    (await pop.locator('.ytc-vf-row-reset:disabled').count()) === 4 && await page.locator('#ytc-vf-reset').isDisabled());
-  await page.click('#ytc-vf-more');
-  check('popover: More shows all fourteen sliders and turns into Fewer',
-    (await rows()).length === 14 && (await page.locator('#ytc-vf-more').textContent()) === 'Fewer');
+    (await pop.locator('.ytc-vf-row-reset:disabled').count()) === 14 && await page.locator('#ytc-vf-reset').isDisabled());
   const list = await pop.locator('.ytc-vf-sliders').evaluate((el) => ({ h: el.clientHeight, sh: el.scrollHeight, oy: getComputedStyle(el).overflowY }));
-  check('popover: only the slider list scrolls when all sliders show', list.oy === 'auto' && list.sh > list.h);
-  const h1 = await pop.evaluate((el) => el.offsetHeight);
-  await page.click('#ytc-vf-more');
-  check('popover: height stays the same with More open or closed', (await pop.evaluate((el) => el.offsetHeight)) === h1);
+  check('popover: only the slider list scrolls', list.oy === 'auto' && list.sh > list.h);
 
-  // Changed extra slider stays visible after More closes; its row reset goes back to the global value
-  await page.click('#ytc-vf-more');
   await page.locator('#ytc-vf-sl-hue').evaluate((el) => { el.value = '-10'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-  await page.click('#ytc-vf-more');
-  check('popover: an extra slider that differs from global stays shown with More closed', (await rows()).includes('Hue'));
   check('popover: changing a slider enables its row reset and Reset all, and marks Unsaved changes',
     !(await page.locator('#ytc-vf-rst-hue').isDisabled()) && !(await page.locator('#ytc-vf-reset').isDisabled()) &&
     (await pop.locator('.ytc-vf-state').textContent()) === 'Unsaved changes');
@@ -326,9 +315,9 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   // Save filter menu: Remove greyed out with no saved filter, Escape closes the menu first
   await page.click('#ytc-vf-save');
   const menu = page.locator('#ytc-vf-menu');
-  check('save menu: opens with Save for this video, Save as global filter, Save as new preset and Remove this video\'s filter',
+  check('save menu: opens with Save for this video, Save as Global Default, Save as new preset and Remove this video\'s filter',
     await menu.isVisible() &&
-    JSON.stringify((await menu.getByRole('menuitem').allTextContents())) === JSON.stringify(['Save for this video', 'Save as global filter', 'Save as new preset', "Remove this video's filter"]) &&
+    JSON.stringify((await menu.getByRole('menuitem').allTextContents())) === JSON.stringify(['Save for this video', 'Save as Global Default', 'Save as new preset', "Remove this video's filter"]) &&
     (await page.locator('#ytc-vf-save').getAttribute('aria-expanded')) === 'true');
   check('save menu: Remove is greyed out while the video has no filter of its own', await page.locator('#ytc-vf-del-saved').isDisabled());
   await page.keyboard.press('Escape');
@@ -348,7 +337,7 @@ async function setup(script, store = {}, path = '/watch?v=vidAAA11111') {
   await page.click('#ytc-vf-del-saved');
   check('save menu: the second click removes this video\'s filter',
     !(await page.evaluate(() => window.__store['ytc.vfVideos']?.vidAAA11111)) &&
-    (await pop.locator('.ytc-vf-state').textContent()) === 'Global filter');
+    (await pop.locator('.ytc-vf-state').textContent()) === 'Global Default');
   await page.keyboard.press('Escape');
   check('popover: Escape with the menu closed closes the popover', (await pop.count()) === 0);
   await ctx.close();
@@ -496,6 +485,185 @@ for (const { label, script, btnId, popId } of [
   check('slow click: Settings is closed with a single click', s.pop && s.display === 'none' && s.clicks === 4);
 
   await ctx.close();
+}
+
+// 2c. Default, custom and off look different, by each filter's own default and not by the global filter
+{
+  const GLOBAL = { contrast: 110, saturation: 125, exposure: -0.1, shadows: 20, disabled: ['shadows'] };
+  const { ctx, page } = await setup(COLLECTION, { 'ytc.vfGlobal': GLOBAL });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addStyleTag({ content: '#movie_player{position:relative;width:996px;height:560px}.ytp-chrome-bottom{position:absolute;left:0;right:0;bottom:0;height:48px}' });
+  const look = (sel) => page.evaluate((s) => Object.fromEntries([...document.querySelectorAll(s)].map((row) => {
+    const input = row.querySelector('input[type="range"]');
+    const off = row.classList.contains('is-muted');
+    return [input.id.split('-').pop(), `${off ? 'off ' : ''}${row.classList.contains('is-default') ? 'default' : 'custom'}`];
+  })), sel);
+  const named = (map, state) => Object.keys(map).filter((k) => map[k] === state).join();
+  const POP = '#ytc-vf-popover .ytc-vf-row';
+  await page.click('#ytc-vf-btn');
+
+  let map = await look(POP);
+  check('looks: the global filter shows its changed filters as custom, the turned-off one as off and the rest as default',
+    named(map, 'custom') === 'contrast,saturation,exposure' && named(map, 'off custom') === 'shadows' && named(map, 'default').split(',').length === 10);
+  check('popover: the list is labelled Filters', (await page.locator('#ytc-vf-popover .ytc-vf-adjust > span').first().textContent()) === 'Filters');
+  check('looks: a row reset names the global value it goes back to',
+    (await page.locator('#ytc-vf-rst-exposure').getAttribute('title')) === 'Reset Exposure to -0.10 (global)' &&
+    (await page.locator('#ytc-vf-rst-shadows').getAttribute('aria-label')) === 'Reset Shadows to 20, off (global)');
+
+  await page.selectOption('#ytc-vf-mode', 'neutral');
+  map = await look(POP);
+  check('looks: Neutral shows every filter as default, whatever the global filter holds',
+    named(map, 'default').split(',').length === 14);
+  check('looks: on Neutral a filter the global filter changes can still go back to the global value',
+    !(await page.locator('#ytc-vf-rst-exposure').isDisabled()) && await page.locator('#ytc-vf-rst-tint').isDisabled());
+  await page.selectOption('#ytc-vf-mode', 'vivid');
+  check('looks: Vivid shows only its own three filters as custom', named(await look(POP), 'custom') === 'brightness,contrast,saturation');
+
+  // The fill runs from the default to the value on either side of it, and is empty at the default
+  const drag = (key, value) => page.locator(`#ytc-vf-sl-${key}`).evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }, value);
+  const fill = (key) => page.locator(`#ytc-vf-sl-${key}`).evaluate((el) => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;width:112px;height:1px';
+    document.body.append(probe);
+    const px = (name) => { const bar = document.createElement('div'); bar.style.width = el.style.getPropertyValue(name); probe.append(bar); return Math.round(bar.getBoundingClientRect().width); };
+    const out = `${px('--ytc-from')}-${px('--ytc-to')}`;
+    probe.remove();
+    return out;
+  });
+  const at = async (key, value) => { await drag(key, value); return fill(key); };
+  check('fill: empty at the default, to the right above it, to the left below it',
+    (await at('tint', '0')) === '56-56' && (await at('tint', '50')) === '56-81' && (await at('tint', '-50')) === '31-56');
+  check('fill: a filter whose default is the left end fills from the left end', (await at('sepia', '50')) === '0-56');
+
+  // Crossing the default while dragging changes the look and moves nothing
+  const boxes = () => page.evaluate((s) => [...document.querySelectorAll(s)].map((r) => { const b = r.getBoundingClientRect(); return `${b.top},${b.height}`; }).join(), POP);
+  await drag('tint', '5');
+  const before = await boxes();
+  const tint = page.locator('#ytc-vf-sl-tint');
+  const custom = [(await look(POP)).tint, await tint.getAttribute('aria-description')];
+  await drag('tint', '0');
+  const atDefault = [(await look(POP)).tint, await tint.getAttribute('aria-description')];
+  check('looks: a drag onto the default changes the look, tells screen readers and moves no row',
+    custom.join() === 'custom,Changed from default 0' && atDefault.join() === 'default,' && (await boxes()) === before);
+
+  // States must be readable on the popover: text 4.5:1, thumbs 3:1
+  await page.selectOption('#ytc-vf-mode', 'global');
+  const ratios = await page.evaluate(() => {
+    const lum = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const bg = [28, 28, 28];
+    const ratio = (el) => {
+      const c = getComputedStyle(el).color.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const o = Number(getComputedStyle(el).opacity);
+      const [a, b] = [lum(c.map((v, i) => v * o + bg[i] * (1 - o))), lum(bg)];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    };
+    return Math.min(...['brightness', 'exposure', 'shadows'].flatMap((k) => [ratio(document.getElementById(`ytc-vf-name-${k}`)), ratio(document.getElementById(`ytc-vf-val-${k}`))]));
+  });
+  check(`looks: names and values of default, custom and off filters keep 4.5:1 (lowest ${ratios.toFixed(1)})`, ratios >= 4.5);
+
+  // A redraw keeps the place in the list, so a filter near the end does not jump out of view
+  const listTop = () => page.locator('#ytc-vf-popover .ytc-vf-sliders').evaluate((el) => Math.round(el.scrollTop));
+  await page.locator('#ytc-vf-popover .ytc-vf-sliders').evaluate((el) => { el.scrollTop = 120; });
+  await page.selectOption('#ytc-vf-mode', 'vivid');
+  const afterPreset = await listTop();
+  await page.evaluate(() => document.dispatchEvent(new Event('ytc-change')));
+  await page.waitForTimeout(40);
+  check('list: a redraw keeps the scroll position', afterPreset === 120 && (await listTop()) === 120);
+
+  // Settings: Global Default and a built-in preset use the same looks
+  const openVf = async () => {
+    await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
+    await page.locator('#ytc-panel button').filter({ hasText: 'Video Filter' }).first().click();
+  };
+  await openVf();
+  await page.locator('#ytc-panel button').filter({ hasText: 'Global Default' }).click();
+  map = await look('#ytc-panel .ytc-vf-srow');
+  check('settings: Global Default shows the same looks as the popover',
+    named(map, 'custom') === 'contrast,saturation,exposure' && named(map, 'off custom') === 'shadows' && named(map, 'default').split(',').length === 10);
+  await page.locator('#ytc-panel .ytc-vf-srow', { hasText: 'Contrast' }).locator('.ytc-vf-srst').click();
+  check('settings: a reset row there goes back to the default look', (await look('#ytc-panel .ytc-vf-srow')).contrast === 'default');
+  await page.locator('#ytc-panel .ytc-back').click();
+  await page.locator('#ytc-panel button').filter({ hasText: 'Presets' }).click();
+  await page.locator('#ytc-panel button').filter({ hasText: 'Vivid' }).first().click();
+  check('settings: a built-in preset shows which filters it sets', named(await look('#ytc-panel .ytc-vf-srow.is-locked'), 'custom') === 'brightness,contrast,saturation');
+  await ctx.close();
+}
+
+// 2d. Filter panel height: Short (default), Medium, Tall
+{
+  const { ctx, page } = await setup(COLLECTION);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.addStyleTag({ content: '#movie_player{position:relative;width:1333px;height:750px}.ytp-chrome-bottom{position:absolute;left:0;right:0;bottom:0;height:48px}' });
+  await page.click('#ytc-vf-btn');
+  const shown = () => page.evaluate(() => {
+    const el = document.querySelector('#ytc-vf-popover .ytc-vf-sliders');
+    const box = el.getBoundingClientRect();
+    return { full: [...el.children].filter((r) => r.getBoundingClientRect().bottom <= box.bottom + 1).length, scrolls: el.scrollHeight > el.clientHeight, h: document.getElementById('ytc-vf-popover').offsetHeight };
+  });
+  const short = await shown();
+  check('height: Short is the default, with six filters and a scrolling list', short.full === 6 && short.scrolls);
+
+  const openSettings = async () => {
+    await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
+    await page.locator('#ytc-panel button').filter({ hasText: 'Video Filter' }).first().click();
+  };
+  // Settings covers the player, so a new height shows the next time the popover opens
+  const reopen = async () => {
+    await page.locator('#ytc-panel .ytc-close').click();
+    await page.click('#ytc-vf-btn');
+    return shown();
+  };
+  const pick = page.getByLabel('Filter panel height');
+  const note = () => page.locator('#ytc-panel .ytc-ctl', { hasText: 'Filter panel height' }).locator('.ytc-ctl-sub').textContent();
+  await openSettings();
+  check('height: the setting offers Short, Medium and Tall and explains Short',
+    (await pick.locator('option').allTextContents()).join() === 'Short,Medium,Tall' && (await pick.inputValue()) === 'short' &&
+    (await note()) === 'Shows 6 filters before scrolling.');
+  check('height: the Video Filter page still fits without scrolling', await page.locator('#ytc-panel').evaluate((el) => el.scrollHeight <= el.clientHeight));
+  await pick.selectOption('medium');
+  const mediumNote = await note();
+  const medium = await reopen();
+  check('height: Medium shows nine filters before scrolling',
+    medium.full === 9 && medium.scrolls && medium.h > short.h && mediumNote === 'Shows 9 filters before scrolling.' &&
+    (await page.evaluate(() => window.__store['ytc.vfHeight'])) === 'medium');
+  await openSettings();
+  await pick.selectOption('tall');
+  const tallNote = await note();
+  const tall = await reopen();
+  check('height: Tall shows all fourteen filters without a scroll bar when the player has room',
+    tall.full === 14 && !tall.scrolls && tallNote === 'Shows all 14 filters if they fit.');
+  await page.addStyleTag({ content: '#movie_player{width:717px;height:403px}' });
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  const small = await shown();
+  check('height: in a small player Tall shrinks to fit and scrolls', small.scrolls && small.h <= 403 - 48 - 8);
+
+  // Module off greys the setting out; Reset goes back to Short; an unknown stored value reads as Short
+  await openSettings();
+  await page.locator('#ytc-panel button').filter({ hasText: 'Enabled' }).click();
+  check('height: greyed out while Video Filter is off', await page.getByLabel('Filter panel height').isDisabled());
+  await page.locator('#ytc-panel button').filter({ hasText: 'Enabled' }).click();
+  await page.locator('#ytc-panel .ytc-reset').click();
+  await page.locator('#ytc-panel .ytc-reset').click();
+  check('height: Reset Video Filter goes back to Short',
+    await page.evaluate(() => !('ytc.vfHeight' in window.__store)) && (await page.getByLabel('Filter panel height').inputValue()) === 'short');
+  await ctx.close();
+  const back = await setup(COLLECTION);
+  await back.page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
+  await back.page.locator('#ytc-panel button', { hasText: 'Backup' }).first().click();
+  await back.page.getByRole('button', { name: /^Import/ }).click();
+  const importHeight = async (vfHeight) => {
+    await back.page.locator('#ytc-backup').fill(JSON.stringify({ script: 'youtube-custom-collection', format: 1, settings: { vfShorts: true, vfHeight } }));
+    await back.page.locator('#ytc-import').click();
+    await back.page.waitForTimeout(80);
+    return back.page.evaluate(() => window.__store['ytc.vfHeight']);
+  };
+  check('height: Backup Import takes a known height and skips an unknown one',
+    (await importHeight('tall')) === 'tall' && (await importHeight('huge')) !== 'huge');
+  await back.ctx.close();
+  const odd = await setup(COLLECTION, { 'ytc.vfHeight': 'huge' });
+  await odd.page.click('#ytc-vf-btn');
+  check('height: an unknown stored value reads as Short', (await odd.page.locator('#ytc-vf-popover').getAttribute('data-height')) === 'short');
+  await odd.ctx.close();
 }
 
 await browser.close();

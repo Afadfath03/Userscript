@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.25
+// @version      8.27
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -51,6 +51,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   let shareCopyAtTime = () => {};
   let openPlaylistToolsDialog = () => {};
   let openLikedToolsDialog = () => {};
+  // Set by Shorts Custom, used by the Video Filter button on Shorts: the active Short's column of buttons
+  let shortsActionBar = () => null;
   const videoIdFromUrl = () => {
     if (location.pathname === '/watch') return new URLSearchParams(location.search).get('v') || '';
     if (location.protocol === 'file:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
@@ -220,6 +222,13 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     { key: 'highlights', label: 'Highlights', min: -100, max: 100, step: 1, def: 0, unit: '' },
   ];
   const VF_PARAM_KEYS = new Set(VF_PARAMS.map((p) => p.key));
+  // Filter panel height: how much of the popover's list shows before it scrolls (heights in VF_PLAYER_CSS)
+  const VF_HEIGHTS = [['short', 'Short'], ['medium', 'Medium'], ['tall', 'Tall']];
+  const VF_HEIGHT_NOTES = {
+    short: 'Shows 6 filters before scrolling.',
+    medium: 'Shows 9 filters before scrolling.',
+    tall: 'Shows all 14 filters if they fit.',
+  };
   const VF_NEUTRAL = { ...Object.fromEntries(VF_PARAMS.map((p) => [p.key, p.def])), disabled: [] };
   const VF_PRESETS = [
     { id: 'neutral', label: 'Neutral', values: {} },
@@ -279,6 +288,13 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   }
   const vfReadGlobal = () => vfNormalize(get('vfGlobal', VF_NEUTRAL));
   const vfWriteGlobal = (f) => put('vfGlobal', vfNormalize(f));
+  // Shorts Default: null while Shorts use Global Default
+  function vfReadShortsOwn() {
+    const raw = get('vfShortsFilter', null);
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? vfNormalize(raw) : null;
+  }
+  const vfWriteShorts = (f) => put('vfShortsFilter', vfNormalize(f));
+  const vfClearShorts = () => (typeof GM_deleteValue === 'function' ? GM_deleteValue('ytc.vfShortsFilter') : put('vfShortsFilter', null));
   function vfReadVideos() {
     const raw = get('vfVideos', {});
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -324,8 +340,10 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const VF_PRESET_LIMIT = 16;
   const VF_PRESET_NAME_MAX = 24;
   const VF_PRESET_ID = /^p[a-z0-9]{3,15}$/;
-  // Dropdown entries that are not presets, so a preset cannot take their name
-  const VF_RESERVED_NAMES = ['custom', 'default / global', 'this video'];
+  // Dropdown entries that are not presets, so a preset cannot take their name. A stored preset with one of the
+  // later names (8.27) still loads: it was allowed when it was saved
+  const VF_FIRST_RESERVED = ['custom', 'default / global', 'this video'];
+  const VF_RESERVED_NAMES = [...VF_FIRST_RESERVED, 'global default', 'use global default', 'shorts default'];
   const vfCleanName = (s) => String(s).replace(/\s+/g, ' ').trim();
   const vfNameKey = (s) => vfCleanName(s).toLowerCase();
   // Forgiving: a broken entry is dropped and the rest load
@@ -334,7 +352,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     if (!Array.isArray(raw)) return [];
     const out = [];
     const ids = new Set();
-    const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_RESERVED_NAMES]);
+    const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_FIRST_RESERVED]);
     for (const entry of raw) {
       if (out.length >= VF_PRESET_LIMIT) break;
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
@@ -353,7 +371,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   function vfValidPresets(value) {
     if (!Array.isArray(value) || value.length > VF_PRESET_LIMIT) return false;
     const ids = new Set();
-    const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_RESERVED_NAMES]);
+    const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_FIRST_RESERVED]);
     return value.every((entry) => {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !vfValidFilter(entry)) return false;
       if (typeof entry.id !== 'string' || !VF_PRESET_ID.test(entry.id) || ids.has(entry.id)) return false;
@@ -435,7 +453,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     else sel.append(...builtIn);
     sel.append(opt('custom', 'Custom'));
   }
-  // ---------- Video Filter backup: the global filter, the saved videos and the user's presets ----------
+  // ---------- Video Filter backup: Global Default, Shorts Default, the saved videos and the user's presets ----------
 
   const vfChangeCount = (f) => {
     const n = VF_PARAMS.filter((p) => !vfIsOff(f, p.key) && f[p.key] !== p.def).length;
@@ -451,10 +469,12 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   // Rows of the Export checklist; a row with heading is a label between rows
   function vfBackupItems() {
     const glob = vfReadGlobal();
+    const shorts = vfReadShortsOwn();
     const videos = Object.entries(vfReadVideos());
     const mine = vfReadPresets();
     return [
-      { id: 'global', label: 'Global filter', count: vfChangeCount(glob), detail: vfSummarize(glob) },
+      { id: 'global', label: 'Global Default', count: vfChangeCount(glob), detail: vfSummarize(glob) },
+      { id: 'shorts', label: 'Shorts Default', count: shorts ? vfChangeCount(shorts) : 'None', detail: shorts ? vfSummarize(shorts) : 'Shorts use Global Default', off: !shorts },
       {
         id: 'videos',
         label: 'Saved videos',
@@ -468,12 +488,14 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   }
   function vfBackupExport(selected, format) {
     const glob = selected.has('global') ? vfReadGlobal() : null;
+    const shorts = selected.has('shorts') ? vfReadShortsOwn() : null;
     const videos = selected.has('videos') ? vfReadVideos() : null;
     const presets = vfReadPresets().filter((p) => selected.has(p.id));
     const stamp = new Date().toISOString();
     if (format === 'txt') {
       const lines = [`youtube-custom-collection Video Filter backup (${version()})`, `Exported: ${stamp}`, ''];
-      if (glob) lines.push('[Global filter]', `  ${vfSummarize(glob)}`, '');
+      if (glob) lines.push('[Global Default]', `  ${vfSummarize(glob)}`, '');
+      if (shorts) lines.push('[Shorts Default]', `  ${vfSummarize(shorts)}`, '');
       if (videos) {
         lines.push('[Saved videos]');
         for (const [id, entry] of Object.entries(videos)) lines.push(`  ${entry.title || id} (${id}): ${vfSummarize(entry)}`);
@@ -488,6 +510,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     }
     const payload = { script: 'youtube-custom-collection', feature: 'videoFilter', version: version(), format: 1, exportedAt: stamp };
     if (glob) payload.global = glob;
+    if (shorts) payload.shorts = shorts;
     if (videos) payload.videos = videos;
     // A preset gets a new id where it is imported, so the id and the creation time stay behind
     if (presets.length) payload.presets = presets.map(({ id, at, ...rest }) => rest);
@@ -506,10 +529,11 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     const src = typeof data.script === 'string' ? data.script.trim() : '';
     if (src && src !== 'youtube-custom-collection') return { error: `This export belongs to "${src}".` };
     const full = data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings) ? data.settings : null;
-    const raw = full ? { global: full.vfGlobal, videos: full.vfVideos, presets: full.vfPresets } : data;
-    const out = { global: null, videos: [], presets: [], skipped: 0 };
-    if (raw.global !== undefined) {
-      if (vfValidFilter(raw.global)) out.global = vfNormalize(raw.global);
+    const raw = full ? { global: full.vfGlobal, shorts: full.vfShortsFilter, videos: full.vfVideos, presets: full.vfPresets } : data;
+    const out = { global: null, shorts: null, videos: [], presets: [], skipped: 0 };
+    for (const key of ['global', 'shorts']) {
+      if (raw[key] === undefined) continue;
+      if (vfValidFilter(raw[key])) out[key] = vfNormalize(raw[key]);
       else out.skipped++;
     }
     if (raw.videos !== undefined) {
@@ -531,7 +555,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
         }
       } else out.skipped++;
     }
-    if (!out.global && !out.videos.length && !out.presets.length) return { error: 'No filters found in this text.' };
+    if (!out.global && !out.shorts && !out.videos.length && !out.presets.length) return { error: 'No filters found in this text.' };
     return out;
   }
   // A preset that cannot keep its name: "Cool (imported)", then "Cool (imported 2)", cut to fit the name limit
@@ -548,7 +572,16 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     const rows = [];
     if (parsed.global) {
       const same = vfEqual(parsed.global, vfReadGlobal());
-      rows.push({ id: 'global', kind: 'global', label: 'Global filter', off: same, count: same ? 'Same as yours' : 'Replaces yours', lines: same ? ['Your global filter already has these values.'] : [] });
+      rows.push({ id: 'global', kind: 'default', swap: !same, label: 'Global Default', off: same, count: same ? 'Same as yours' : 'Replaces yours', lines: same ? ['Your Global Default already has these values.'] : [] });
+    }
+    if (parsed.shorts) {
+      const own = vfReadShortsOwn();
+      const same = !!own && vfEqual(parsed.shorts, own);
+      rows.push({
+        id: 'shorts', kind: 'default', swap: !!own && !same, label: 'Shorts Default', off: same,
+        count: same ? 'Same as yours' : own ? 'Replaces yours' : 'New',
+        lines: same ? ['Your Shorts Default already has these values.'] : own ? [] : ['Your Shorts use Global Default now.', vfSummarize(parsed.shorts)],
+      });
     }
     if (parsed.videos.length) {
       const stored = vfReadVideos();
@@ -610,8 +643,10 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   // opts.videos: a checked video you already saved takes the file's values
   function vfBackupApply(parsed, rows, checked, picks, opts = {}) {
     const done = [];
-    const global = rows.some((r) => r.kind === 'global' && !r.off && checked.has('global'));
-    if (global) vfWriteGlobal(parsed.global);
+    const defaults = rows.filter((r) => r.kind === 'default' && !r.off && checked.has(r.id));
+    for (const r of defaults) (r.id === 'shorts' ? vfWriteShorts : vfWriteGlobal)(parsed[r.id]);
+    const verb = defaults.every((r) => r.swap) ? 'replaced' : 'set';
+    const names = defaults.map((r) => r.label).join(' and ');
     const vRow = rows.find((r) => r.kind === 'videos');
     if (vRow) {
       const fresh = vRow.list.filter((v) => v.kind === 'new' && picks.has(v.id)).slice(0, vRow.free);
@@ -629,8 +664,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       const swapped = presets.filter((r) => r.mode === 'replace').length;
       done.push(`${vfPlural(presets.length, 'preset')}${swapped ? ` (${swapped} replaced)` : ''}`);
     }
-    if (!done.length) return global ? 'Replaced your global filter.' : 'Nothing was imported.';
-    return `Imported ${done.join(' and ')}${global ? ', and replaced your global filter' : ''}.`;
+    if (!done.length) return names ? `${verb === 'set' ? 'Set' : 'Replaced'} your ${names}.` : 'Nothing was imported.';
+    return `Imported ${done.join(' and ')}${names ? `, and ${verb} your ${names}` : ''}.`;
   }
 
   let vfRefreshAll = () => {};
@@ -639,9 +674,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const vfPanelFilter = { query: '', sort: 'newest' };
   function vfDetectMode(values, includeGlobal) {
     if (includeGlobal) {
-      const id = videoIdFromUrl();
-      const savedVid = id ? vfReadVideos()[id] : null;
-      if (savedVid && vfEqual(values, vfNormalize(savedVid))) return 'video';
+      const own = vfReadOwn();
+      if (own && vfEqual(values, own)) return vfShortsWanted() ? 'shorts' : 'video';
       const glob = vfReadGlobal();
       if (vfEqual(values, glob)) return 'global';
     }
@@ -1261,10 +1295,10 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       def: true,
       title: 'YouTube: Video Filter',
       short: 'Video Filter',
-      desc: 'Brightness, contrast, color and more, for every video or just one.',
+      desc: 'Adjust the picture for every video or just one.',
       // Shown on the module page above the subsections
       pageRows: [
-        { key: 'vfShorts', label: 'Use filter in Shorts', sub: 'Shorts use the global filter.', type: 'toggle', def: false },
+        { key: 'vfHeight', label: 'Filter panel height', sub: () => VF_HEIGHT_NOTES[read(rowOf('vfHeight'))], type: 'choice', def: 'short', options: VF_HEIGHTS },
       ],
       subsections: [
         {
@@ -1273,6 +1307,17 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           desc: 'Applies to every watch page unless that video has a saved override.',
           rows: [],
           summary: () => vfPresetMatch(vfReadGlobal())?.label || 'Custom',
+        },
+        {
+          id: 'vf-shorts',
+          title: 'Shorts Default',
+          desc: 'Applies to every Short. Videos keep their own filter.',
+          rows: [{ key: 'vfShorts', label: 'Use filter in Shorts', sub: 'Adds a Filter button to Shorts.', type: 'toggle', def: false }],
+          summary: () => {
+            if (!read(rowOf('vfShorts'))) return 'Off';
+            const own = vfReadShortsOwn();
+            return own ? vfPresetMatch(own)?.label || 'Custom' : 'Use Global Default';
+          },
         },
         {
           id: 'vf-presets',
@@ -1424,12 +1469,12 @@ html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
 #ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sname{opacity:.48;text-decoration:line-through}
 #ytc-panel .ytc-vf-srow.is-muted input[type="range"],#ytc-panel .ytc-vf-srow.is-muted .ytc-vf-sval{opacity:.42}
 #ytc-panel .ytc-vf-sname{width:auto;min-height:24px;padding:0;font-size:13px;cursor:pointer;user-select:none}
-#ytc-panel .ytc-vf-srow input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:24px;min-height:24px;margin:0;padding:0;border:0;background:none;cursor:pointer;--ytc-fill:var(--yt-spec-call-to-action,#065fd4);--ytc-rest:var(--yt-spec-10-percent-layer,rgba(128,128,128,.3))}
-/* A 4px track filled up to the value (--ytc-pct, set by vfPaintRange) and a 12px thumb */
-#ytc-panel .ytc-vf-srow input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--ytc-fill) var(--ytc-pct,50%),var(--ytc-rest) var(--ytc-pct,50%))}
+#ytc-panel .ytc-vf-srow input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:24px;min-height:24px;margin:0;padding:0;border:0;background:linear-gradient(var(--ytc-tick),var(--ytc-tick)) no-repeat var(--ytc-mark,-9px) 50%/2px 10px;cursor:pointer;--ytc-tick:rgba(128,128,128,.9);--ytc-fill:var(--yt-spec-call-to-action,#065fd4);--ytc-rest:var(--yt-spec-10-percent-layer,rgba(128,128,128,.3));--ytc-track:linear-gradient(to right,var(--ytc-rest) var(--ytc-from),var(--ytc-fill) var(--ytc-from),var(--ytc-fill) var(--ytc-to),var(--ytc-rest) var(--ytc-to))}
+/* A 4px track filled from the default to the value, a mark at the default (all set by vfPaintSlider) and a 12px thumb */
+#ytc-panel .ytc-vf-srow input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--ytc-track)}
 #ytc-panel .ytc-vf-srow input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;margin-top:-4px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
-#ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:var(--ytc-rest)}
-#ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-progress{height:4px;border-radius:2px;background:var(--ytc-fill)}
+#ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:var(--ytc-track)}
+#ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-progress{background:none}
 #ytc-panel .ytc-vf-srow input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
 #ytc-panel .ytc-vf-srow input[type="range"]:hover::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
 #ytc-panel .ytc-vf-srow input[type="range"]:hover::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
@@ -1438,6 +1483,10 @@ html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
 #ytc-panel .ytc-vf-srow input[type="range"]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.4)}
 @media (prefers-reduced-motion:reduce){#ytc-panel .ytc-vf-srow input[type="range"]::-webkit-slider-thumb{transition:none}}
 #ytc-panel .ytc-vf-sval{width:auto;min-height:24px;padding:0 6px;justify-content:center;border-radius:999px;background:var(--yt-spec-badge-chip-background,rgba(128,128,128,.12));font-size:12px;color:var(--yt-spec-text-primary,#0f0f0f);font-variant-numeric:tabular-nums;cursor:text}
+/* At its default: grey, and the value without its chip. Off keeps its own look above */
+#ytc-panel .ytc-vf-srow.is-default:not(.is-muted) :is(.ytc-vf-sname,.ytc-vf-sval){color:var(--yt-spec-text-secondary,#606060)}
+#ytc-panel .ytc-vf-srow.is-default .ytc-vf-sval:not(:hover){background:none}
+#ytc-panel .ytc-vf-srow.is-default input[type="range"]{--ytc-fill:#8a8a8a}
 #ytc-panel .ytc-vf-snum{width:52px;min-height:24px;margin:0;padding:2px 4px;border-radius:4px;border:1px solid var(--yt-spec-call-to-action,#3ea6ff);background:var(--yt-spec-base-background,#181818);color:inherit;font:inherit;font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 #ytc-panel .ytc-vf-srst{width:24px;min-height:24px;padding:0;justify-content:center;border-radius:50%;font-size:13px;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-vf-srst:disabled{opacity:.25;cursor:default}
@@ -1456,7 +1505,7 @@ html:not([dark]) #ytc-panel .ytc-reset{color:#cc3329}
 #ytc-panel .ytc-vf-pbox .ytc-vf-pinput{display:block;flex:0 1 232px;width:auto;min-width:0;min-height:36px;margin:0;padding:0 12px;border-radius:8px;font-size:14px}
 #ytc-panel .ytc-vf-pbox .ytc-vf-pinput:disabled{opacity:.6}
 #ytc-panel .ytc-vf-srow.is-locked:hover{background:none;box-shadow:none}
-#ytc-panel .ytc-vf-srow.is-locked input[type="range"]{cursor:default;--ytc-fill:rgba(128,128,128,.75)}
+#ytc-panel .ytc-vf-srow.is-locked input[type="range"]{cursor:default;--ytc-fill:#8a8a8a}
 #ytc-panel .ytc-vf-srow.is-locked :is(.ytc-vf-sname,.ytc-vf-sval):disabled{opacity:1;cursor:default}
 #ytc-panel .ytc-vf-srow.is-locked .ytc-vf-srst{visibility:hidden}
 #ytc-panel .ytc-vf-pacts{align-items:center;padding-top:10px}
@@ -1621,7 +1670,7 @@ html:not([dark]) #ytc-panel .ytc-ra-banner.is-applied .ytc-ra-icon{color:#137333
 #ytc-panel .ytc-bk-fallback textarea{width:100%;height:92px;margin:0;padding:8px 10px;border:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.35));border-radius:8px;background:var(--yt-spec-base-background,#121212);color:inherit;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;box-sizing:border-box}
 #ytc-panel .ytc-ctl{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:4px 20px}
 #ytc-panel .ytc-ctl.is-stacked{flex-direction:column;align-items:stretch;justify-content:center;gap:6px;padding:8px 20px}
-#ytc-panel .ytc-ctl.is-disabled{opacity:.42;pointer-events:none;user-select:none}
+#ytc-panel :is(.ytc-ctl,.ytc-vf-box).is-disabled{opacity:.42;pointer-events:none;user-select:none}
 #ytc-panel .ytc-ctl.is-disabled+.ytc-preview-box{opacity:.42}
 #ytc-panel .ytc-ctl-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35;text-align:left}
 #ytc-panel .ytc-ctl>.ytc-ctl-text,#ytc-panel .ytc-vf-mode-row>label{cursor:pointer;user-select:none}
@@ -2369,7 +2418,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     for (const p of VF_PARAMS) {
       const off = vfIsOff(o.cur(), p.key);
       const row = document.createElement('div');
-      row.className = off ? 'ytc-vf-srow is-muted' : 'ytc-vf-srow';
+      row.className = 'ytc-vf-srow';
       const nameBtn = document.createElement('button');
       nameBtn.type = 'button';
       nameBtn.className = 'ytc-vf-sname';
@@ -2382,8 +2431,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       input.min = String(p.min);
       input.max = String(p.max);
       input.step = String(p.step);
-      input.value = String(o.cur()[p.key]);
-      vfPaintRange(input);
+      vfPaintSlider(row, input, p, o.cur());
       input.setAttribute('aria-label', p.label);
       const valBtn = document.createElement('button');
       valBtn.type = 'button';
@@ -2399,10 +2447,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       rstBtn.disabled = !off && o.cur()[p.key] === p.def;
       const syncRow = () => {
         const muted = vfIsOff(o.cur(), p.key);
-        row.className = muted ? 'ytc-vf-srow is-muted' : 'ytc-vf-srow';
+        vfPaintSlider(row, input, p, o.cur());
         nameBtn.setAttribute('aria-pressed', String(!muted));
-        input.value = String(o.cur()[p.key]);
-        vfPaintRange(input);
         valBtn.textContent = vfFormat(p, o.cur()[p.key]);
         rstBtn.disabled = !muted && o.cur()[p.key] === p.def;
         o.after();
@@ -2419,7 +2465,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         o.commit({ ...o.cur(), disabled: [...nextDisabled] });
         syncRow();
       });
-      input.addEventListener('input', () => { vfPaintRange(input); update(Number(input.value), false); });
+      input.addEventListener('input', () => update(Number(input.value), false));
       input.addEventListener('change', () => update(Number(input.value)));
       valBtn.addEventListener('click', () => {
         const numIn = document.createElement('input');
@@ -2461,7 +2507,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
   // ---------- Video Filter backup: Export and Import ----------
 
-  // Same cards as the root Backup, holding only the global filter, the saved videos and the user's presets
+  // Same cards as the root Backup, holding only Global Default, Shorts Default, the saved videos and the user's presets
   function renderVfBackup(panel, feature) {
     const back = () => {
       panelState.vfBackup = null;
@@ -2668,7 +2714,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         return;
       }
       const rows = vfBackupPlan(parsed, opts);
-      const gRow = rows.find((r) => r.kind === 'global');
+      // Global Default and Shorts Default rows that would replace something of the user's
+      const swapRows = rows.filter((r) => r.kind === 'default' && r.swap);
       const vRow = rows.find((r) => r.kind === 'videos');
       const vList = vRow ? vRow.list : [];
       const free = vRow ? vRow.free : 0;
@@ -2728,10 +2775,11 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         else checked.delete('videos');
         const overVideos = pickedNew - free;
         const overPresets = presetRows.filter((r) => !r.off && r.mode === 'add' && checked.has(r.id)).length - places;
-        if (gRow && !gRow.off && refs.global) {
-          const on = checked.has('global');
-          refs.global.cnt.textContent = on ? 'Replaces yours' : 'Keeps yours';
-          setLines(refs.global.det, on ? ['Replaces your global filter.', vfSummarize(parsed.global)] : ['Your global filter is kept.']);
+        for (const r of swapRows) {
+          if (!refs[r.id]) continue;
+          const on = checked.has(r.id);
+          refs[r.id].cnt.textContent = on ? 'Replaces yours' : 'Keeps yours';
+          setLines(refs[r.id].det, on ? [`Replaces your ${r.label}.`, vfSummarize(parsed[r.id])] : [`Your ${r.label} is kept.`]);
         }
         if (refs.videos) {
           const v = refs.videos;
@@ -2896,7 +2944,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         sync();
       });
 
-      const swaps = () => (checked.has('global') ? 1 : 0)
+      const swaps = () => swapRows.filter((r) => checked.has(r.id)).length
         + (opts.videos ? vList.filter((v) => v.kind === 'saved' && picks.has(v.id)).length : 0)
         + presetRows.filter((r) => r.mode === 'replace' && !r.off && checked.has(r.id)).length;
       applyBtn.addEventListener('click', () => {
@@ -3193,48 +3241,70 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       panel.append(bar, desc, document.createElement('hr'));
       panel.setAttribute('aria-label', sub.title);
 
-      if (sub.id === 'vf-global') {
+      // Global Default and Shorts Default are one page: a Preset menu and the sliders. Shorts Default has its
+      // toggle on top, and Use Global Default as its first preset until Shorts get a filter of their own
+      if (sub.id === 'vf-global' || sub.id === 'vf-shorts') {
+        const shorts = sub.id === 'vf-shorts';
+        const toggle = shorts ? rowOf('vfShorts') : null;
+        const on = !toggle || read(toggle);
+        if (toggle) {
+          panel.append(settingRow(toggle.label, '', () => {
+            put(toggle.key, !read(toggle));
+            notifyChange();
+            render();
+          }, on, toggle.sub));
+        }
         const box = document.createElement('div');
         box.className = 'ytc-vf-box';
-        let glob = vfReadGlobal();
-        const commitGlobal = (next, store = true) => {
-          glob = vfNormalize(next);
-          if (store) vfWriteGlobal(glob);
-          const id = videoIdFromUrl();
-          if (id && !vfReadVideos()[id] && !vfLive.dirty) {
-            vfLive.values = { ...glob };
-          }
+        let cur = (shorts && vfReadShortsOwn()) || vfReadGlobal();
+        let own = !shorts || !!vfReadShortsOwn();
+        // The page behind the panel follows, unless it has a filter of its own or unsaved changes
+        const showOnPage = (values) => {
+          const follows = shorts ? vfShortsWanted() : vfPageId() && !vfReadOwn();
+          if (follows && !vfLive.dirty) vfLive.values = { ...values };
           vfApply();
-          vfApplyShorts(glob);
+        };
+        const commit = (next, store = true) => {
+          cur = vfNormalize(next);
+          own = true;
+          if (store) (shorts ? vfWriteShorts : vfWriteGlobal)(cur);
+          showOnPage(cur);
           if (store && document.getElementById('ytc-vf-popover')) vfRenderPopover();
         };
         const modeRow = document.createElement('div');
         modeRow.className = 'ytc-vf-mode-row';
         const modeLab = document.createElement('label');
-        modeLab.htmlFor = 'ytc-vf-g-mode';
+        modeLab.htmlFor = shorts ? 'ytc-vf-s-mode' : 'ytc-vf-g-mode';
         modeLab.textContent = 'Preset';
         const modeSelect = document.createElement('select');
-        modeSelect.id = 'ytc-vf-g-mode';
+        modeSelect.id = modeLab.htmlFor;
         labelWorksControl(modeLab, modeSelect);
         modeSelect.className = 'ytc-ctl-select';
-        modeSelect.setAttribute('aria-label', 'Global filter preset');
-        vfFillPresetSelect(modeSelect);
+        modeSelect.setAttribute('aria-label', `${sub.title} preset`);
+        vfFillPresetSelect(modeSelect, shorts ? [['global', 'Use Global Default']] : []);
         const syncMode = () => {
-          modeSelect.value = vfDetectMode(glob, false);
-          modeSelect.classList.toggle('is-changed', modeSelect.value !== 'neutral');
+          modeSelect.value = own ? vfDetectMode(cur, false) : 'global';
+          modeSelect.classList.toggle('is-changed', modeSelect.value !== (shorts ? 'global' : 'neutral'));
         };
         syncMode();
         holdSelectWidth(modeSelect);
         modeSelect.addEventListener('change', () => {
           if (modeSelect.value === 'custom') return;
+          if (modeSelect.value === 'global') {
+            vfClearShorts();
+            showOnPage(vfReadGlobal());
+            render();
+            return;
+          }
           const preset = vfAllPresets().find((pr) => pr.id === modeSelect.value);
           if (!preset) return;
-          commitGlobal(preset.values);
+          commit(preset.values);
           render();
         });
         modeRow.append(modeLab, modeSelect);
         box.append(modeRow);
-        vfSliderRows(box, { prefix: 'ytc-vf-g-', cur: () => glob, commit: commitGlobal, after: syncMode });
+        vfSliderRows(box, { prefix: shorts ? 'ytc-vf-s-' : 'ytc-vf-g-', cur: () => cur, commit, after: syncMode });
+        if (!on) setRowDisabled(box, true);
         panel.append(box);
         return;
       }
@@ -3251,7 +3321,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           btn.append(chevron());
           return btn;
         };
-        const expRow = nav('Export', holds || 'Global filter', 'export');
+        const expRow = nav('Export', holds || 'Global Default', 'export');
         panel.append(expRow, nav('Import', 'File or JSON', 'import'));
         return;
       }
@@ -3800,15 +3870,9 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       groupWrap.append(secHeading);
 
       for (const row of feature.pageRows || []) {
-        const pressed = read(row);
-        const btn = settingRow(row.label, '', () => {
-          armedFeature = null;
-          put(row.key, !read(row));
-          notifyChange();
-          render();
-        }, pressed, row.sub);
-        btn.disabled = !on;
-        groupWrap.append(btn);
+        const ctl = inlineControl(row, () => notifyChange());
+        setRowDisabled(ctl, !on);
+        groupWrap.append(ctl);
       }
 
       for (const sub of feature.subsections) {
@@ -6876,6 +6940,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     }
     keys.add('bookmarkMeta');
     keys.add('vfGlobal');
+    keys.add('vfShortsFilter');
     keys.add('vfVideos');
     keys.add('vfPresets');
     return keys;
@@ -6885,7 +6950,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     if (key.endsWith('On')) return settingKeys().has(key) && typeof value === 'boolean';
     if (key === 'bookmarks') return isMarkMap(value);
     if (key === 'bookmarkMeta') return isMarkMetaMap(value);
-    if (key === 'vfGlobal') return vfValidFilter(value);
+    if (key === 'vfGlobal' || key === 'vfShortsFilter') return vfValidFilter(value);
     if (key === 'vfVideos') return vfValidVideos(value);
     if (key === 'vfPresets') return vfValidPresets(value);
     const row = rowOf(key);
@@ -6909,6 +6974,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     }
     if (moduleId === 'videoFilter') {
       keys.add('vfGlobal');
+      keys.add('vfShortsFilter');
       keys.add('vfVideos');
       keys.add('vfPresets');
     }
@@ -7557,6 +7623,19 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
 
   // ---------- shorts custom ----------
 
+  // The round buttons this script adds to a Short's column: Info, Watch, Previous, Next and Video Filter's Filter
+  const SHORTS_ACTION_CSS = `.ytc-shorts-action-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;margin:2px 0}
+.ytc-shorts-action-btn{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:var(--yt-spec-text-primary,#f1f1f1);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background 140ms ease,color 140ms ease}
+html:not([dark]) .ytc-shorts-action-btn{background:rgba(0,0,0,.06);color:#0f0f0f}
+.ytc-shorts-action-btn:hover:not(:disabled){background:rgba(62,166,255,.22);color:#3ea6ff}
+.ytc-shorts-action-btn[aria-pressed="true"]{background:rgba(62,166,255,.24);color:#3ea6ff}
+html:not([dark]) .ytc-shorts-action-btn[aria-pressed="true"]{color:#065fd4;background:rgba(6,95,212,.12)}
+.ytc-shorts-action-btn:disabled{opacity:.42;cursor:default}
+.ytc-shorts-action-btn svg{width:20px;height:20px}
+.ytc-shorts-action-lbl{font-size:11px;line-height:1.2;color:var(--yt-spec-text-primary,#f1f1f1);font-family:Roboto,Arial,sans-serif;text-align:center}
+html:not([dark]) .ytc-shorts-action-lbl{color:#0f0f0f}
+`;
+
   {
     const NS = 'ytc-shorts';
     const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -7759,19 +7838,9 @@ html.${NS}-hide-meta .${NS}-pill.pos-bottom-center{bottom:18px}
 .${NS}-hud{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:35;padding:8px 14px;border-radius:10px;background:rgba(15,15,15,.82);color:#f1f1f1;font:600 14px/1.2 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none;opacity:1;transition:opacity 140ms ease,transform 140ms ease}
 .${NS}-hud.is-hiding{opacity:0;transition-duration:90ms}
 @media (prefers-reduced-motion:reduce){.${NS}-hud{transition:none!important}}
-.${NS}-action-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;margin:2px 0}
-.${NS}-watch-fallback{position:absolute;top:64px;right:12px;z-index:31;padding:6px 8px;border-radius:12px;background:rgba(15,15,15,.78);backdrop-filter:blur(4px);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;z-index:31;padding:6px 8px;border-radius:12px;background:rgba(15,15,15,.78);backdrop-filter:blur(4px);box-shadow:0 2px 10px rgba(0,0,0,.35)}
 .${NS}-watch-fallback .${NS}-action-btn,html:not([dark]) .${NS}-watch-fallback .${NS}-action-btn{background:rgba(255,255,255,.16);color:#f1f1f1}
 .${NS}-watch-fallback .${NS}-action-lbl,html:not([dark]) .${NS}-watch-fallback .${NS}-action-lbl{color:#f1f1f1}
-.${NS}-action-btn{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:var(--yt-spec-text-primary,#f1f1f1);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background 140ms ease,color 140ms ease}
-html:not([dark]) .${NS}-action-btn{background:rgba(0,0,0,.06);color:#0f0f0f}
-.${NS}-action-btn:hover:not(:disabled){background:rgba(62,166,255,.22);color:#3ea6ff}
-.${NS}-action-btn[aria-pressed="true"]{background:rgba(62,166,255,.24);color:#3ea6ff}
-html:not([dark]) .${NS}-action-btn[aria-pressed="true"]{color:#065fd4;background:rgba(6,95,212,.12)}
-.${NS}-action-btn:disabled{opacity:.42;cursor:default}
-.${NS}-action-btn svg{width:20px;height:20px}
-.${NS}-action-lbl{font-size:11px;line-height:1.2;color:var(--yt-spec-text-primary,#f1f1f1);font-family:Roboto,Arial,sans-serif;text-align:center}
-html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
 .${NS}-nav-group{display:flex;flex-direction:column;align-items:center;gap:3px;padding-bottom:4px;margin-bottom:2px;flex-shrink:0;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(255,255,255,.16))}
 .${NS}-nav-group .${NS}-nav-btn{width:34px;height:34px}
 `;
@@ -7823,6 +7892,10 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       (reel && (reel.querySelector('#actions') || reel.querySelector('ytd-reel-player-overlay-renderer #actions') || reel.querySelector('reel-action-bar-view-model') || reel.querySelector('.ytReelPlayerOverlayViewModelActionsContainer'))) ||
       (!reel?.matches?.('ytd-reel-video-renderer') ? document.querySelector('ytd-shorts reel-action-bar-view-model') : null) ||
       null;
+
+    shortsActionBar = () => getActionsContainer();
+    // Auto-advance waits while the Video Filter popover is open
+    const filterOpen = () => Boolean(document.getElementById('ytc-vf-popover'));
 
     function isAdShowing(reel = getActiveReel()) {
       if (!isOnShorts()) return true;
@@ -8441,7 +8514,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
         if (attachedVideo && typeof attachedVideo.pause === 'function') attachedVideo.pause();
         return;
       }
-      if (document.hidden || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) return;
+      if (document.hidden || filterOpen() || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) return;
       const now = Date.now();
       if (now - lastAdvanceAt < 800) return;
       lastAdvanceAt = now;
@@ -8451,7 +8524,7 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       advanceRemaining = delay;
       showHud(`Next in ${advanceRemaining}s`, 0);
       advanceCountdownTimer = setInterval(() => {
-        if (!playerActive() || !isOnShorts() || sBool('shortsLoop', true) || !sBool('shortsAutoAdvance', false) || document.hidden || isAdShowing() || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) {
+        if (!playerActive() || !isOnShorts() || sBool('shortsLoop', true) || !sBool('shortsAutoAdvance', false) || document.hidden || filterOpen() || isAdShowing() || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) {
           cancelAdvanceCountdown();
           return;
         }
@@ -8717,6 +8790,8 @@ html:not([dark]) .${NS}-action-lbl{color:#0f0f0f}
       syncShorts(false);
     });
     document.addEventListener('ytc-reapply', () => syncShorts(true));
+    // A Short that ended before or while the filter popover was open goes on to the next one after it closes
+    document.addEventListener('ytc-vf-closed', () => { if (attachedVideo?.ended) onVideoEnded(); });
     syncShorts(true);
   }
 
@@ -14162,11 +14237,21 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   // ---------- video filter ----------
 
   // The slider track is drawn with a gradient, so it needs to know how far along the value is
-  function vfPaintRange(input) {
-    const min = Number(input.min) || 0;
-    const max = Number(input.max) || 100;
-    const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
-    input.style.setProperty('--ytc-pct', `${Math.max(0, Math.min(100, pct))}%`);
+  // Draws one slider row, in the popover and in Settings, from the filter it shows. The track fills from the
+  // slider's own default to its value, with a mark at the default, so a slider at its default is empty
+  function vfPaintSlider(row, input, p, f) {
+    const value = f[p.key];
+    const share = (v) => (v - p.min) / (p.max - p.min);
+    // Where the middle of the 12px thumb sits; a default at the left end fills from the very edge
+    const stop = (v) => (v === p.min && p.def === p.min ? '0px' : `calc(6px + (100% - 12px) * ${share(v)})`);
+    input.value = String(value);
+    input.style.setProperty('--ytc-from', stop(Math.min(value, p.def)));
+    input.style.setProperty('--ytc-to', stop(Math.max(value, p.def)));
+    input.style.setProperty('--ytc-mark', p.def === p.min ? '-9px' : `calc(${share(p.def) * 100}% + ${5 - 10 * share(p.def)}px)`);
+    if (value === p.def) input.removeAttribute('aria-description');
+    else input.setAttribute('aria-description', `Changed from default ${vfFormat(p, p.def)}`);
+    row.classList.toggle('is-muted', vfIsOff(f, p.key));
+    row.classList.toggle('is-default', value === p.def);
   }
 
   const VF_PLAYER_CSS = `
@@ -14178,6 +14263,16 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 #ytc-vf-btn .ytc-vf-dot{position:absolute;top:10px;right:10px;width:6px;height:6px;border-radius:50%;background:#3ea6ff;pointer-events:none}
 #movie_player.ytp-delhi-modern #ytc-vf-btn .ytc-vf-dot{top:8px;right:11px}
 #ytc-vf-btn .ytc-vf-dot[hidden]{display:none}
+/* Shorts: the Filter button looks like Watch and Info and stays last in the column, blue while its popover is open */
+#ytc-vf-shorts{order:99}
+#ytc-vf-shorts-btn{position:relative}
+#ytc-vf-shorts-btn[aria-expanded="true"]{background:rgba(62,166,255,.24);color:#3ea6ff}
+html:not([dark]) #ytc-vf-shorts-btn[aria-expanded="true"]{background:rgba(6,95,212,.12);color:#065fd4}
+#ytc-vf-shorts-btn .ytc-vf-dot{position:absolute;top:1px;right:1px;width:9px;height:9px;border-radius:50%;background:#065fd4;box-shadow:0 0 0 2px #fff;pointer-events:none}
+html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2px #0f0f0f}
+#ytc-vf-shorts-btn .ytc-vf-dot[hidden]{display:none}
+#ytc-vf-popover.is-shorts{position:fixed;right:auto}
+#ytc-vf-popover.is-shorts:focus{outline:0}
 #ytc-vf-popover,#ytc-vf-popover *{box-sizing:border-box}
 #movie_player:has(#ytc-vf-popover) .ytp-settings-menu{visibility:hidden!important}
 /* The progress bar and controls stay visible while the popover is open, even when the pointer leaves the player */
@@ -14211,25 +14306,31 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 #ytc-vf-popover .ytc-vf-tb.is-red{padding:0 8px 0 6px;color:#ff8a80}
 #ytc-vf-popover .ytc-vf-tb.is-red:is(:hover,:focus-visible):not(:disabled){background:rgba(255,138,128,.14)}
 #ytc-vf-popover .ytc-vf-tb:disabled{color:#bbb;opacity:.35}
-#ytc-vf-popover .ytc-vf-sliders{flex:0 1 auto;height:154px;min-height:78px;overflow-y:auto;margin:0 6px 8px 10px;padding:0 6px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) rgba(255,255,255,.06)}
+#ytc-vf-popover .ytc-vf-sliders{flex:0 1 auto;height:154px;min-height:78px;overflow-y:auto;overscroll-behavior:contain;margin:0 6px 8px 10px;padding:0 6px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) rgba(255,255,255,.06)}
+/* Filter panel height: six rows, nine and a half (the cut row hints at more), or all fourteen; vfPositionPopover caps it to the player */
+#ytc-vf-popover[data-height="medium"] .ytc-vf-sliders{height:246px}
+#ytc-vf-popover[data-height="tall"] .ytc-vf-sliders{height:362px}
 #ytc-vf-popover .ytc-vf-sliders::-webkit-scrollbar{width:6px}
 #ytc-vf-popover .ytc-vf-sliders::-webkit-scrollbar-track{background:rgba(255,255,255,.06);border-radius:3px}
 #ytc-vf-popover .ytc-vf-sliders::-webkit-scrollbar-thumb{background:rgba(255,255,255,.35);border-radius:3px}
 #ytc-vf-popover .ytc-vf-row{display:grid;grid-template-columns:98px 1fr 44px 24px;align-items:center;gap:6px;flex:0 0 auto;min-height:24px}
-#ytc-vf-popover .ytc-vf-name{display:inline-flex;align-items:center;gap:8px;justify-self:start;height:24px;margin-left:-4px;padding:0 4px;border:0;border-radius:4px;background:none;color:#e8e8e8;font-size:13px;text-align:left;white-space:nowrap;user-select:none}
+#ytc-vf-popover .ytc-vf-name{display:inline-flex;align-items:center;gap:8px;justify-self:start;height:24px;margin-left:-4px;padding:0 4px;border:0;border-radius:4px;background:none;color:#fff;font-size:13px;text-align:left;white-space:nowrap;user-select:none}
 #ytc-vf-popover .ytc-vf-name::before{content:'';flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:#3ea6ff;transition:box-shadow .15s}
-#ytc-vf-popover .ytc-vf-name:hover{color:#f6f6f6}
 #ytc-vf-popover .ytc-vf-name:hover::before{box-shadow:0 0 0 2px rgba(62,166,255,.18)}
-#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name::before{background:rgba(255,255,255,.28)}
-#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name:hover::before{box-shadow:0 0 0 2px rgba(255,255,255,.1)}
-#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name{opacity:.45}
-#ytc-vf-popover .ytc-vf-row.is-muted input[type="range"],#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-val{opacity:.4}
-#ytc-vf-popover .ytc-vf-row input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:0;padding:0;background:none;cursor:pointer;--ytc-fill:#3ea6ff;--ytc-rest:rgba(255,255,255,.2)}
-/* A 4px track filled up to the value (--ytc-pct, set by vfPaintRange) and a 12px thumb */
-#ytc-vf-popover .ytc-vf-row input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--ytc-fill) var(--ytc-pct,50%),var(--ytc-rest) var(--ytc-pct,50%))}
+/* Three looks: custom (blue, white text), default (grey) and off (hollow dot, struck through), so none rests on color alone */
+#ytc-vf-popover .ytc-vf-row.is-default .ytc-vf-name{color:#c4c4c4}
+#ytc-vf-popover .ytc-vf-row.is-default .ytc-vf-name::before{background:#8c8c8c}
+#ytc-vf-popover .ytc-vf-row.is-default input[type="range"]{--ytc-fill:#9a9a9a}
+#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name{color:#9a9a9a;text-decoration:line-through}
+#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name::before{background:none;box-shadow:inset 0 0 0 1.5px #9a9a9a}
+#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-name:hover::before{box-shadow:inset 0 0 0 1.5px #9a9a9a,0 0 0 2px rgba(255,255,255,.1)}
+#ytc-vf-popover .ytc-vf-row.is-muted input[type="range"]{opacity:.4}
+#ytc-vf-popover .ytc-vf-row input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:0;padding:0;background:linear-gradient(var(--ytc-tick),var(--ytc-tick)) no-repeat var(--ytc-mark,-9px) 50%/2px 10px;cursor:pointer;--ytc-tick:rgba(255,255,255,.55);--ytc-fill:#3ea6ff;--ytc-rest:rgba(255,255,255,.2);--ytc-track:linear-gradient(to right,var(--ytc-rest) var(--ytc-from),var(--ytc-fill) var(--ytc-from),var(--ytc-fill) var(--ytc-to),var(--ytc-rest) var(--ytc-to))}
+/* A 4px track filled from the default to the value, a mark at the default (all set by vfPaintSlider) and a 12px thumb */
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--ytc-track)}
 #ytc-vf-popover .ytc-vf-row input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;margin-top:-4px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
-#ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:var(--ytc-rest)}
-#ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-progress{height:4px;border-radius:2px;background:var(--ytc-fill)}
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-track{height:4px;border-radius:2px;background:var(--ytc-track)}
+#ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-progress{background:none}
 #ytc-vf-popover .ytc-vf-row input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--ytc-fill);transition:box-shadow .15s}
 #ytc-vf-popover .ytc-vf-row input[type="range"]:hover::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
 #ytc-vf-popover .ytc-vf-row input[type="range"]:hover::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.18)}
@@ -14238,6 +14339,8 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 #ytc-vf-popover .ytc-vf-row input[type="range"]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px rgba(62,166,255,.4)}
 @media (prefers-reduced-motion:reduce){#ytc-vf-popover .ytc-vf-row input[type="range"]::-webkit-slider-thumb{transition:none}}
 #ytc-vf-popover .ytc-vf-val{height:22px;padding:0 4px;border:0;border-radius:6px;background:none;color:#fff;font-size:12.5px;font-weight:500;text-align:right;font-variant-numeric:tabular-nums;cursor:text}
+#ytc-vf-popover .ytc-vf-row.is-default .ytc-vf-val{color:#aaa;font-weight:400}
+#ytc-vf-popover .ytc-vf-row.is-muted .ytc-vf-val{color:#9a9a9a}
 #ytc-vf-popover .ytc-vf-val:hover{background:rgba(255,255,255,.1)}
 #ytc-vf-popover .ytc-vf-num{width:44px;height:22px;padding:0 4px;border:1px solid #3ea6ff;border-radius:6px;background:#111;color:#fff;font:400 12.5px Roboto,Arial,sans-serif;text-align:right;font-variant-numeric:tabular-nums}
 #ytc-vf-popover .ytc-vf-num:focus-visible{outline:0}
@@ -14263,17 +14366,23 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   const vfLive = { videoId: '', values: { ...VF_NEUTRAL }, dirty: false };
 
-  function vfResolveSaved(id) {
-    const videos = vfReadVideos();
-    if (id && videos[id]) return { source: 'video', values: vfNormalize(videos[id]) };
-    const glob = vfReadGlobal();
-    return { source: vfIsNeutral(glob) ? 'default' : 'global', values: glob };
+  // The popover works on the watch page's video, or on the Short being played while Use filter in Shorts is on
+  const vfShortsWanted = () => isTop && moduleOn('videoFilter') && get('vfShorts', false) === true && location.pathname.startsWith('/shorts/');
+  const vfPageId = () => (vfShortsWanted() ? location.pathname : videoIdFromUrl());
+  const vfPageBtn = () => document.getElementById(vfShortsWanted() ? 'ytc-vf-shorts-btn' : 'ytc-vf-btn');
+
+  // The filter saved for this page: this video's own, or Shorts Default. null while it follows Global Default
+  function vfReadOwn() {
+    if (vfShortsWanted()) return vfReadShortsOwn();
+    const id = videoIdFromUrl();
+    const saved = id ? vfReadVideos()[id] : null;
+    return saved ? vfNormalize(saved) : null;
   }
+  const vfReadSaved = () => vfReadOwn() || vfReadGlobal();
 
   function vfLoadCurrent() {
-    const id = videoIdFromUrl();
-    vfLive.videoId = id;
-    vfLive.values = vfResolveSaved(id).values;
+    vfLive.videoId = vfPageId();
+    vfLive.values = vfReadSaved();
     vfLive.dirty = false;
   }
 
@@ -14463,16 +14572,15 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   }
 
   function vfStatus() {
-    const id = videoIdFromUrl();
-    const hasOverride = !!(id && vfReadVideos()[id]);
+    const hasOverride = !!vfReadOwn();
     if (vfLive.dirty) return { text: 'Unsaved changes', cls: 'is-dirty', hasOverride };
-    if (hasOverride) return { text: 'Saved for this video', cls: 'is-video', hasOverride: true };
-    if (!vfIsNeutral(vfLive.values)) return { text: 'Global filter', cls: '', hasOverride: false };
+    if (hasOverride) return { text: vfShortsWanted() ? 'Shorts Default' : 'Saved for this video', cls: 'is-video', hasOverride: true };
+    if (!vfIsNeutral(vfLive.values)) return { text: 'Global Default', cls: '', hasOverride: false };
     return { text: 'Default', cls: '', hasOverride: false };
   }
 
   function vfUpdateBtn() {
-    const btn = document.getElementById('ytc-vf-btn');
+    const btn = vfPageBtn();
     if (!btn) return;
     const active = !vfIsNeutral(vfLive.values);
     const dot = btn.querySelector('.ytc-vf-dot');
@@ -14484,23 +14592,23 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   }
 
   function vfApply() {
+    if (vfPageId() !== vfLive.videoId) vfLoadCurrent();
     const video = currentVideo();
-    if (!video) return;
-    const player = playerEl();
-    if (!isTop || !moduleOn('videoFilter') || !onWatchPage() || (player && player.classList.contains('ad-showing'))) {
-      video.style.filter = '';
-      vfUpdateBtn();
-      return;
+    if (video) {
+      const off = !isTop || !moduleOn('videoFilter') || !onWatchPage() || playerEl()?.classList.contains('ad-showing');
+      video.style.filter = off ? '' : vfBuildFilter(vfLive.values);
     }
-    const id = videoIdFromUrl();
-    if (id !== vfLive.videoId) vfLoadCurrent();
-    video.style.filter = vfBuildFilter(vfLive.values);
+    vfApplyShorts();
     vfUpdateBtn();
   }
 
   function vfPositionPopover() {
     const pop = document.getElementById('ytc-vf-popover');
-    const btn = document.getElementById('ytc-vf-btn');
+    const btn = vfPageBtn();
+    if (pop && btn && vfShortsWanted()) {
+      vfPositionBesideShort(pop, btn);
+      return;
+    }
     const player = playerEl();
     if (!pop || !btn || !player) return;
     const pRect = player.getBoundingClientRect();
@@ -14523,6 +14631,44 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       // Fit inside the player: the slider list shrinks (to three rows at least) and scrolls instead
       pop.style.maxHeight = `${Math.max(280, Math.round(pRect.height - bottomOffset - 8))}px`;
     }
+  }
+
+  // Right of the Short's buttons, else left of the Short, else over it. A side is free when the popover fits in the
+  // window there without covering an open Comments or Description panel or the Previous and Next buttons
+  function vfPositionBesideShort(pop, btn) {
+    const short = vfShortsPlayer()?.getBoundingClientRect();
+    if (!short?.width) return;
+    const vw = document.documentElement.clientWidth;
+    const w = pop.offsetWidth || 320;
+    const bottom = Math.min(short.bottom, window.innerHeight - 8);
+    pop.style.maxHeight = `${Math.max(280, Math.round(bottom - 64))}px`;
+    const top = bottom - pop.offsetHeight;
+    const near = [...document.querySelectorAll('ytd-engagement-panel-section-list-renderer,#navigation-button-up,#navigation-button-down')].map((el) => el.getBoundingClientRect());
+    const free = (x) => x >= 8 && x + w <= vw - 8 && !near.some((n) => n.width && n.left < x + w && n.right > x && n.top < bottom && n.bottom > top);
+    const right = btn.getBoundingClientRect().right + 12;
+    const left = short.left - 12 - w;
+    const over = !free(right) && !free(left);
+    const x = free(right) ? right : over ? vfClamp(short.left + (short.width - w) / 2, 8, Math.max(8, vw - w - 8)) : left;
+    pop.style.left = `${Math.round(x)}px`;
+    pop.style.bottom = `${Math.round(window.innerHeight - bottom + (over ? 12 : 0))}px`;
+  }
+
+  // Opening the popover on Shorts pauses the Short. Closing it plays on, unless the Short was already paused, the
+  // user pressed Play in between, or another Short is on screen by then
+  let vfHeld = null;
+  const vfDropHold = () => { vfHeld = null; };
+  function vfHoldShort() {
+    const video = vfShortsActiveVideo();
+    if (!video || video.paused) return;
+    video.pause();
+    vfHeld = { video, page: vfPageId() };
+    video.addEventListener('play', vfDropHold, { once: true });
+  }
+  function vfReleaseShort() {
+    const held = vfHeld;
+    vfHeld = null;
+    held?.video.removeEventListener('play', vfDropHold);
+    if (held && held.page === vfPageId() && held.video === vfShortsActiveVideo()) held.video.play()?.catch?.(() => {});
   }
 
   let vfDeleteArmed = false;
@@ -14570,7 +14716,6 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
   function vfClosePopover() {
     vfDeleteArmed = false;
-    vfMoreOpen = false;
     vfNaming = null;
     vfSettingsObserver?.disconnect();
     vfSettingsObserver = null;
@@ -14578,17 +14723,32 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     document.removeEventListener('click', vfOutsidePointer, true);
     document.removeEventListener('keydown', vfPopoverKey, true);
     window.removeEventListener('resize', vfPositionPopover);
-    document.getElementById('ytc-vf-popover')?.remove();
+    const pop = document.getElementById('ytc-vf-popover');
+    pop?.remove();
     vfUpdateBtn();
+    vfReleaseShort();
+    if (pop) document.dispatchEvent(new Event('ytc-vf-closed'));
   }
 
   function vfOutsidePointer(e) {
     if (vfClosingSettings) return;
     const pop = document.getElementById('ytc-vf-popover');
-    const btn = document.getElementById('ytc-vf-btn');
+    const btn = vfPageBtn();
     if (!pop) return;
     if (pop.contains(e.target) || (btn && btn.contains(e.target))) return;
+    // A press on the Short plays or pauses it, as always, and the popover stays to go on comparing
+    if (vfOnShort(e)) {
+      setTimeout(vfPositionPopover, 300);
+      return;
+    }
     vfClosePopover();
+  }
+
+  function vfOnShort(e) {
+    const player = vfShortsWanted() && vfShortsPlayer();
+    if (!player) return false;
+    const box = player.getBoundingClientRect();
+    return player.contains(e.target) || (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom);
   }
 
   function vfPopoverKey(e) {
@@ -14610,18 +14770,17 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         return;
       }
       vfClosePopover();
-      document.getElementById('ytc-vf-btn')?.focus();
+      vfPageBtn()?.focus();
     }
   }
 
-  // Brightness, Contrast, Saturation and Gamma always show; the rest fold behind More unless they differ
-  // from the global filter or are turned off
-  const VF_MAIN_KEYS = ['brightness', 'contrast', 'saturation', 'gamma'];
-  let vfMoreOpen = false;
+  // The popover lists every filter, these four first
+  const VF_FIRST_KEYS = ['brightness', 'contrast', 'saturation', 'gamma'];
+  const VF_POP_PARAMS = [...VF_FIRST_KEYS.map((k) => VF_PARAMS.find((p) => p.key === k)), ...VF_PARAMS.filter((p) => !VF_FIRST_KEYS.includes(p.key))];
   // Set while Save as new preset is asking for a name: the footer shows a name row instead of Save filter
   let vfNaming = null;
 
-  // A slider "matches" the global filter when its value and its on/off state are the same
+  // A slider "matches" Global Default when its value and its on/off state are the same
   const vfMatchesGlobal = (values, glob, key) => values[key] === glob[key] && vfIsOff(values, key) === vfIsOff(glob, key);
 
   function vfMenuOpen() {
@@ -14639,7 +14798,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     if (vfDeleteArmed) {
       vfDeleteArmed = false;
       const del = menu.querySelector('#ytc-vf-del-saved');
-      if (del) del.lastChild.textContent = "Remove this video's filter";
+      if (del) del.lastChild.textContent = del.dataset.label;
       del?.classList.remove('is-armed');
     }
     if (focusButton) btn?.focus();
@@ -14649,25 +14808,32 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   // user is in the middle of: the open Save filter menu, an armed Remove, the focus, and a value
   // being typed. A redraw after an action starts fresh. The preset name row is kept either way.
   function vfRenderPopover(keep = false) {
-    const player = playerEl();
-    if (!player) return;
+    const shorts = vfShortsWanted();
+    // On Shorts it sits beside the player, so in the page itself (or in what is shown full screen)
+    const host = shorts ? document.fullscreenElement?.closest('body *') || document.body : playerEl();
+    if (!host) return;
     let pop = document.getElementById('ytc-vf-popover');
     if (!pop) {
       pop = document.createElement('div');
       pop.id = 'ytc-vf-popover';
       pop.setAttribute('role', 'dialog');
       pop.setAttribute('aria-label', 'Video Filter');
-      for (const evt of ['click', 'mousedown', 'pointerdown', 'keydown', 'keyup']) {
+      if (shorts) {
+        pop.className = 'is-shorts';
+        pop.tabIndex = -1;
+      }
+      // wheel: scrolling the list must not move on to the next Short
+      for (const evt of ['click', 'mousedown', 'pointerdown', 'keydown', 'keyup', 'wheel']) {
         pop.addEventListener(evt, (e) => {
           if (evt === 'keydown' && e.key === 'Escape') return;
           e.stopPropagation();
-        });
+        }, { passive: true });
       }
       // A press anywhere in the popover outside the Save filter menu closes the menu
       pop.addEventListener('pointerdown', (e) => {
         if (!e.target.closest('.ytc-vf-menu, #ytc-vf-save')) vfCloseMenu(false);
       }, true);
-      player.append(pop);
+      host.append(pop);
     }
     const active = document.activeElement;
     const nameHadFocus = active?.id === 'ytc-vf-pop-name';
@@ -14681,11 +14847,13 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     const typing = focusId.startsWith('ytc-vf-num-')
       ? { key: focusId.slice('ytc-vf-num-'.length), value: active.value, sel: [active.selectionStart, active.selectionEnd] }
       : null;
+    const listTop = pop.querySelector('.ytc-vf-sliders')?.scrollTop || 0;
     // Removing a focused text field blurs it, and its blur would apply the half-typed value
     vfQuietRedraw = keep;
     pop.textContent = '';
     vfQuietRedraw = false;
     vfDeleteArmed = false;
+    pop.dataset.height = read(rowOf('vfHeight'));
 
     const st = vfStatus();
     const glob = vfReadGlobal();
@@ -14720,16 +14888,15 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     modeSelect.id = 'ytc-vf-mode';
     labelWorksControl(modeLab, modeSelect);
     modeSelect.className = 'ytc-vf-select';
-    vfFillPresetSelect(modeSelect, [...(st.hasOverride ? [['video', 'This video']] : []), ['global', 'Default / Global']]);
+    vfFillPresetSelect(modeSelect, [...(st.hasOverride ? [shorts ? ['shorts', 'Shorts Default'] : ['video', 'This video']] : []), ['global', 'Global Default']]);
     modeSelect.value = vfDetectMode(vfLive.values, true);
     modeSelect.addEventListener('change', () => {
       const choice = modeSelect.value;
       if (choice === 'custom') return;
-      if (choice === 'video') {
-        const id = videoIdFromUrl();
-        const savedVid = id ? vfReadVideos()[id] : null;
-        if (!savedVid) return;
-        vfLive.values = vfNormalize(savedVid);
+      if (choice === 'video' || choice === 'shorts') {
+        const own = vfReadOwn();
+        if (!own) return;
+        vfLive.values = own;
       } else if (choice === 'global') {
         vfLive.values = vfReadGlobal();
       } else {
@@ -14737,7 +14904,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         if (!preset) return;
         vfLive.values = vfNormalize(preset.values);
       }
-      vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
+      vfLive.dirty = !vfEqual(vfLive.values, vfReadSaved());
       vfApply();
       vfRenderPopover();
       document.getElementById('ytc-vf-mode')?.focus();
@@ -14747,35 +14914,19 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     const adjust = document.createElement('div');
     adjust.className = 'ytc-vf-adjust';
     const adjustLab = document.createElement('span');
-    adjustLab.textContent = 'Adjust';
+    adjustLab.textContent = 'Filters';
     const adjustActs = document.createElement('span');
     adjustActs.className = 'ytc-vf-adjust-acts';
-    const extra = VF_PARAMS.filter((p) => !VF_MAIN_KEYS.includes(p.key));
-    const shownExtra = extra.filter((p) => vfMoreOpen || !vfMatchesGlobal(vfLive.values, glob, p.key));
-    if (vfMoreOpen || shownExtra.length < extra.length) {
-      const moreBtn = document.createElement('button');
-      moreBtn.type = 'button';
-      moreBtn.id = 'ytc-vf-more';
-      moreBtn.className = 'ytc-vf-tb is-blue';
-      moreBtn.setAttribute('aria-expanded', String(vfMoreOpen));
-      moreBtn.append(document.createTextNode(vfMoreOpen ? 'Fewer' : 'More'), icon('chev'));
-      moreBtn.addEventListener('click', () => {
-        vfMoreOpen = !vfMoreOpen;
-        vfRenderPopover();
-        document.getElementById('ytc-vf-more')?.focus();
-      });
-      adjustActs.append(moreBtn);
-    }
     const resetAll = document.createElement('button');
     resetAll.type = 'button';
     resetAll.id = 'ytc-vf-reset';
     resetAll.className = 'ytc-vf-tb is-red';
-    resetAll.title = 'Reset every slider to the global filter';
+    resetAll.title = 'Reset every slider to Global Default';
     resetAll.append(icon('reset'), document.createTextNode('Reset all'));
     resetAll.disabled = vfEqual(vfLive.values, glob);
     resetAll.addEventListener('click', () => {
       vfLive.values = vfReadGlobal();
-      vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
+      vfLive.dirty = !vfEqual(vfLive.values, vfReadSaved());
       vfApply();
       vfRenderPopover();
       document.getElementById('ytc-vf-mode')?.focus();
@@ -14786,16 +14937,13 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
 
     const sliders = document.createElement('div');
     sliders.className = 'ytc-vf-sliders';
-    const rows = [...VF_MAIN_KEYS.map((k) => VF_PARAMS.find((p) => p.key === k)), ...shownExtra];
-    for (const p of rows) {
-      const off = vfIsOff(vfLive.values, p.key);
+    for (const p of VF_POP_PARAMS) {
       const row = document.createElement('div');
-      row.className = off ? 'ytc-vf-row is-muted' : 'ytc-vf-row';
+      row.className = 'ytc-vf-row';
       const nameBtn = document.createElement('button');
       nameBtn.type = 'button';
       nameBtn.className = 'ytc-vf-name';
       nameBtn.id = `ytc-vf-name-${p.key}`;
-      nameBtn.setAttribute('aria-pressed', String(!off));
       nameBtn.textContent = p.label;
       const input = document.createElement('input');
       input.type = 'range';
@@ -14803,8 +14951,6 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       input.min = String(p.min);
       input.max = String(p.max);
       input.step = String(p.step);
-      input.value = String(vfLive.values[p.key]);
-      vfPaintRange(input);
       input.setAttribute('aria-label', p.label);
       const valBtn = document.createElement('button');
       valBtn.type = 'button';
@@ -14815,27 +14961,25 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       rowReset.type = 'button';
       rowReset.className = 'ytc-vf-row-reset';
       rowReset.id = `ytc-vf-rst-${p.key}`;
-      rowReset.setAttribute('aria-label', `Reset ${p.label} to the global filter`);
-      rowReset.title = `Reset ${p.label}`;
+      // The look follows the filter's own default, the reset goes to Global Default: name that value
+      rowReset.title = `Reset ${p.label} to ${vfFormat(p, glob[p.key])}${vfIsOff(glob, p.key) ? ', off' : ''} (global)`;
+      rowReset.setAttribute('aria-label', rowReset.title);
       rowReset.append(icon('reset'));
 
       // Draws the row from the live values; syncRow also updates the rest of the popover and the video
       const paintRow = () => {
         const muted = vfIsOff(vfLive.values, p.key);
-        row.className = muted ? 'ytc-vf-row is-muted' : 'ytc-vf-row';
+        vfPaintSlider(row, input, p, vfLive.values);
         nameBtn.setAttribute('aria-pressed', String(!muted));
         nameBtn.title = `Click to turn ${p.label} ${muted ? 'on' : 'off'}`;
-        input.value = String(vfLive.values[p.key]);
-        vfPaintRange(input);
         valBtn.textContent = vfFormat(p, vfLive.values[p.key]);
-        valBtn.classList.toggle('is-changed', vfLive.values[p.key] !== p.def);
         rowReset.disabled = vfMatchesGlobal(vfLive.values, glob, p.key);
       };
       const syncRow = (throttle = false) => {
         paintRow();
         resetAll.disabled = vfEqual(vfLive.values, glob);
         modeSelect.value = vfDetectMode(vfLive.values, true);
-        vfLive.dirty = !vfEqual(vfLive.values, vfResolveSaved(videoIdFromUrl()).values);
+        vfLive.dirty = !vfEqual(vfLive.values, vfReadSaved());
         const nextSt = vfStatus();
         state.textContent = nextSt.text;
         state.className = `ytc-vf-state ${nextSt.cls}`.trim();
@@ -14855,7 +14999,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         vfLive.values = vfNormalize({ ...vfLive.values, disabled: [...nextDisabled] });
         syncRow();
       });
-      input.addEventListener('input', () => { vfPaintRange(input); onUpdate(Number(input.value), true); });
+      input.addEventListener('input', () => onUpdate(Number(input.value), true));
       valBtn.addEventListener('click', () => {
         // A plain text field (no up and down arrows); Enter or leaving it keeps the value, Escape cancels
         const numIn = document.createElement('input');
@@ -14895,8 +15039,8 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       paintRow();
     }
 
-    // Footer: one Save filter button whose menu saves for this video, saves as the global filter, saves a
-    // new preset, or removes this video's own filter (greyed out while it has none; second click to remove)
+    // Footer: one Save filter button whose menu saves for this video (or as Shorts Default), saves as Global Default,
+    // saves a new preset, or takes the page's own filter away (greyed out while it has none; needs a second click)
     const foot = document.createElement('div');
     foot.className = 'ytc-vf-foot';
     const saveBtn = document.createElement('button');
@@ -14922,35 +15066,40 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       b.addEventListener('click', onClick);
       return b;
     };
-    const saveVid = menuItem('Save for this video', 'video', () => {
+    const saveOwn = () => {
       const id = videoIdFromUrl();
-      if (!id) return;
-      vfSaveVideo(id, vfLive.values);
+      if (shorts) vfWriteShorts(vfLive.values);
+      else if (id) vfSaveVideo(id, vfLive.values);
+    };
+    const saveVid = menuItem(shorts ? 'Save as Shorts Default' : 'Save for this video', 'video', () => {
+      saveOwn();
       vfLive.dirty = false;
       vfApply();
       vfRenderPopover();
       document.getElementById('ytc-vf-save')?.focus();
     });
-    const saveGlob = menuItem('Save as global filter', 'globe', () => {
+    const saveGlob = menuItem('Save as Global Default', 'globe', () => {
       vfWriteGlobal(vfLive.values);
-      const id = videoIdFromUrl();
-      if (id && vfReadVideos()[id]) vfSaveVideo(id, vfLive.values);
+      if (vfReadOwn()) saveOwn();
       vfLive.dirty = false;
       vfApply();
       vfRenderPopover();
       document.getElementById('ytc-vf-save')?.focus();
     });
     const sep = document.createElement('hr');
-    const delBtn = menuItem("Remove this video's filter", 'trash', () => {
+    const delLabel = shorts ? 'Reset Shorts Default' : "Remove this video's filter";
+    const delAgain = shorts ? 'Click again to reset' : 'Click again to remove';
+    const delBtn = menuItem(delLabel, shorts ? 'reset' : 'trash', () => {
       if (!vfDeleteArmed) {
         vfDeleteArmed = true;
         delBtn.classList.add('is-armed');
-        delBtn.lastChild.textContent = 'Click again to remove';
+        delBtn.lastChild.textContent = delAgain;
         return;
       }
       vfDeleteArmed = false;
       const id = videoIdFromUrl();
-      if (id) vfDeleteVideo(id);
+      if (shorts) vfClearShorts();
+      else if (id) vfDeleteVideo(id);
       vfLoadCurrent();
       vfApply();
       vfRenderPopover();
@@ -14958,15 +15107,16 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     });
     delBtn.id = 'ytc-vf-del-saved';
     delBtn.className = 'ytc-vf-del';
+    delBtn.dataset.label = delLabel;
     delBtn.disabled = !st.hasOverride;
-    delBtn.title = st.hasOverride ? '' : 'Nothing is saved for this video';
+    delBtn.title = st.hasOverride ? '' : shorts ? 'Shorts already use Global Default' : 'Nothing is saved for this video';
     // Only the user stands Remove down; a redraw keeps it armed while there is still a filter to remove
     if (wasArmed && st.hasOverride) {
       vfDeleteArmed = true;
       delBtn.classList.add('is-armed');
-      delBtn.lastChild.textContent = 'Click again to remove';
+      delBtn.lastChild.textContent = delAgain;
     }
-    // A preset is a look for any video; it does not save anything for this video or as the global filter
+    // A preset is a look for any video; it does not save anything for this video or as a default
     const savePre = menuItem('Save as new preset', 'listAdd', () => {
       vfNaming = { name: '' };
       vfRenderPopover();
@@ -15068,6 +15218,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     }
 
     pop.append(head, top, sliders, foot);
+    sliders.scrollTop = listTop;
     if (menuWasOpen) {
       menu.hidden = false;
       saveBtn.setAttribute('aria-expanded', 'true');
@@ -15118,50 +15269,61 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     vfAdObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
   }
 
+  function vfEnsureStyle() {
+    if (document.getElementById('ytc-vf-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ytc-vf-style';
+    style.textContent = SHORTS_ACTION_CSS + VF_PLAYER_CSS;
+    document.head.append(style);
+  }
+
+  // The button that opens the popover, in the player's controls or in a Short's column of buttons
+  function vfMakeButton(id, className) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = id;
+    btn.className = className;
+    btn.setAttribute('aria-controls', 'ytc-vf-popover');
+    btn.append(vfIcon());
+    const dot = document.createElement('span');
+    dot.className = 'ytc-vf-dot';
+    dot.hidden = true;
+    btn.append(dot);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (document.getElementById('ytc-vf-popover')) {
+        vfClosePopover();
+        return;
+      }
+      const shorts = vfShortsWanted();
+      if (shorts) vfHoldShort();
+      else vfCloseNativePlayerPopups(playerEl(), btn);
+      if (vfPageId() !== vfLive.videoId) vfLoadCurrent();
+      vfRenderPopover();
+      // On Shorts the popover is far from the button in the page, so the keyboard is taken there
+      if (shorts) document.getElementById('ytc-vf-popover')?.focus({ preventScroll: true });
+      else vfWatchSettingsMenu(playerEl());
+      document.addEventListener('pointerdown', vfOutsidePointer, true);
+      document.addEventListener('click', vfOutsidePointer, true);
+      document.addEventListener('keydown', vfPopoverKey, true);
+      window.addEventListener('resize', vfPositionPopover);
+    });
+    return btn;
+  }
+
   function vfSyncButton() {
     const wanted = isTop && moduleOn('videoFilter') && onWatchPage();
     if (!wanted) {
-      vfClosePopover();
       document.getElementById('ytc-vf-btn')?.remove();
+      if (vfShortsWanted()) return;
+      vfClosePopover();
       document.getElementById('ytc-vf-style')?.remove();
       return;
     }
     const controls = document.querySelector('#movie_player .ytp-right-controls');
     if (!controls) return;
-    if (!document.getElementById('ytc-vf-style')) {
-      const style = document.createElement('style');
-      style.id = 'ytc-vf-style';
-      style.textContent = VF_PLAYER_CSS;
-      document.head.append(style);
-    }
-    let btn = document.getElementById('ytc-vf-btn');
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'ytc-vf-btn';
-      btn.className = 'ytp-button';
-      btn.setAttribute('aria-controls', 'ytc-vf-popover');
-      btn.append(vfIcon());
-      const dot = document.createElement('span');
-      dot.className = 'ytc-vf-dot';
-      dot.hidden = true;
-      btn.append(dot);
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (document.getElementById('ytc-vf-popover')) {
-          vfClosePopover();
-          return;
-        }
-        vfCloseNativePlayerPopups(playerEl(), btn);
-        if (videoIdFromUrl() !== vfLive.videoId) vfLoadCurrent();
-        vfRenderPopover();
-        vfWatchSettingsMenu(playerEl());
-        document.addEventListener('pointerdown', vfOutsidePointer, true);
-        document.addEventListener('click', vfOutsidePointer, true);
-        document.addEventListener('keydown', vfPopoverKey, true);
-        window.addEventListener('resize', vfPositionPopover);
-      });
-    }
+    vfEnsureStyle();
+    const btn = document.getElementById('ytc-vf-btn') || vfMakeButton('ytc-vf-btn', 'ytp-button');
     const settingsBtn = controls.querySelector('.ytp-settings-button');
     if (settingsBtn && settingsBtn.parentElement) {
       if (btn.nextElementSibling !== settingsBtn) settingsBtn.parentElement.insertBefore(btn, settingsBtn);
@@ -15172,11 +15334,15 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
   }
 
   // ---------- video filter on Shorts ----------
-  // Shorts only follow the global filter: no button, no popover, no per-video override
+  // Every Short gets Shorts Default, or Global Default until Shorts have their own. The Filter button opens the
+  // same popover as on the watch page. No filter is saved for a single Short
 
-  const vfShortsWanted = () => isTop && moduleOn('videoFilter') && get('vfShorts', false) === true && location.pathname.startsWith('/shorts/');
   const vfShortsActiveVideo = () =>
     document.querySelector('ytd-reel-video-renderer[is-active] video') || document.querySelector('#shorts-player video');
+  const vfShortsPlayer = () => {
+    const video = vfShortsActiveVideo();
+    return video?.closest('#player-container') || video?.closest('.html5-video-player') || null;
+  };
   let vfShortsObserver = null;
   let vfShortsTimer = 0;
 
@@ -15189,7 +15355,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     }
   }
 
-  function vfApplyShorts(values = vfReadGlobal()) {
+  function vfApplyShorts() {
     if (!vfShortsWanted()) {
       vfShortsClear();
       return;
@@ -15199,10 +15365,34 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     vfShortsClear(video);
     if (!video) return;
     const ad = video.closest('.html5-video-player')?.classList.contains('ad-showing');
-    const filter = ad ? '' : vfBuildFilter(values);
+    const filter = ad ? '' : vfBuildFilter(vfLive.values);
     video.style.filter = filter;
     if (filter) video.dataset.ytcVfShorts = '1';
     else delete video.dataset.ytcVfShorts;
+  }
+
+  // One Filter button, moved along to the active Short's column. YouTube builds the column late: the observer
+  // below runs this again once it is there
+  function vfSyncShortsButton() {
+    let wrap = document.getElementById('ytc-vf-shorts');
+    if (!vfShortsWanted()) {
+      wrap?.remove();
+      return;
+    }
+    const bar = shortsActionBar();
+    if (!bar) return;
+    vfEnsureStyle();
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'ytc-vf-shorts';
+      wrap.className = 'ytc-shorts-action-wrap';
+      const label = document.createElement('span');
+      label.className = 'ytc-shorts-action-lbl';
+      label.textContent = 'Filter';
+      wrap.append(vfMakeButton('ytc-vf-shorts-btn', 'ytc-shorts-action-btn'), label);
+    }
+    if (wrap.parentElement !== bar) bar.append(wrap);
+    vfUpdateBtn();
   }
 
   // Watches for a new active Short, a swapped <video> and ads, only while the filter is wanted
@@ -15213,7 +15403,14 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
         if (vfShortsTimer) return;
         vfShortsTimer = setTimeout(() => {
           vfShortsTimer = 0;
+          // Another Short: unsaved changes and the popover stay behind with the old one
+          if (vfPageId() !== vfLive.videoId) {
+            vfClosePopover();
+            vfLoadCurrent();
+          }
           vfApplyShorts();
+          vfSyncShortsButton();
+          vfPositionPopover();
         }, 50);
       });
       vfShortsObserver.observe(document.querySelector('ytd-shorts') || document.body, {
@@ -15226,6 +15423,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       vfShortsTimer = 0;
     }
     vfApplyShorts();
+    vfSyncShortsButton();
   }
 
   vfRefreshAll = () => {

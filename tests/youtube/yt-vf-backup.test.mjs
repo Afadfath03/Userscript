@@ -184,7 +184,7 @@ const IMPORT = '#ytc-vf-import-preview';
   const { ctx: c2, page: p2 } = await setup({});
   await openBackup(p2);
   check('Backup page: with nothing saved the Export row names the global filter',
-    (await rowButton(p2, 'Export').locator('.ytc-value').textContent()) === 'Global filter');
+    (await rowButton(p2, 'Export').locator('.ytc-value').textContent()) === 'Global Default');
   await c2.close();
 }
 
@@ -194,15 +194,15 @@ const IMPORT = '#ytc-vf-import-preview';
   await openBackup(page, 'Export');
   const EXPORT = '#ytc-panel .ytc-bk-card';
   const list = await listText(page, EXPORT);
-  check('Export: global filter, saved videos, then the user\'s presets; no built-in preset',
-    show(list) === show(['[x] Global filter | 2 changes', '[x] Saved videos | 2 videos', '# Your presets', '[x] My default | 3 changes', '[x] Night anime | 3 changes', '[x] Dark room, late night | 5 changes']), show(list));
+  check('Export: Global Default, Shorts Default, saved videos, then the user\'s presets; no built-in preset',
+    show(list) === show(['[x] Global Default | 2 changes', '[-] Shorts Default | None', '[x] Saved videos | 2 videos', '# Your presets', '[x] My default | 3 changes', '[x] Night anime | 3 changes', '[x] Dark room, late night | 5 changes']), show(list));
   check('Export: heading and the same three formats as the root Backup',
     (await page.locator(`${EXPORT} .ytc-bk-title`).textContent()) === 'Select what to export' &&
     show(await page.getByRole('radiogroup', { name: 'Format' }).getByRole('radio').allTextContents()) === show(['JSON', 'Compact', 'TXT']));
   check('Export: every checkbox has a label', await page.locator(`${EXPORT} input[type="checkbox"]`).evaluateAll((cbs) => cbs.every((cb) => cb.labels.length === 1)));
   const details = await page.locator(`${EXPORT} .ytc-bk-item`).evaluateAll((items) => items.map((i) => { i.querySelector('.ytc-bk-exp').click(); return i.querySelector('.ytc-bk-det').hidden ? 'hidden' : i.querySelector('.ytc-bk-det').textContent; }));
   check('Export: the arrow opens the values, or the video titles',
-    details[0] === 'Contrast 104%, Saturation 110%' && details[1] === 'Night city walk in the rain · Old cartoon, episode 4' && details[3] === 'Brightness 90%, Contrast 105%, Gamma 1.10', show(details));
+    details[0] === 'Contrast 104%, Saturation 110%' && details[1] === 'Shorts use Global Default' && details[2] === 'Night city walk in the rain · Old cartoon, episode 4' && details[4] === 'Brightness 90%, Contrast 105%, Gamma 1.10', show(details));
 
   await page.click('#ytc-vf-export-copy');
   await page.waitForTimeout(80);
@@ -214,7 +214,7 @@ const IMPORT = '#ytc-vf-import-preview';
     all.presets.every((p) => !('id' in p) && !('at' in p)) && all.presets[1].name === 'Night anime' && all.presets[1].gamma === 1.1, show(all.presets[1]));
   check('Export Copy: the button says Copied', (await page.locator('#ytc-vf-export-copy').textContent()) === 'Copied');
 
-  await tick(page, EXPORT, 'Global filter');
+  await tick(page, EXPORT, 'Global Default');
   await tick(page, EXPORT, 'Night anime');
   check('Export: with something unchecked the link offers Select all', (await page.locator('#ytc-vf-export-all').textContent()) === 'Select all');
   await page.click('#ytc-vf-export-copy');
@@ -234,7 +234,7 @@ const IMPORT = '#ytc-vf-import-preview';
   await page.waitForTimeout(80);
   const txt = await clipboard(page);
   check('Export TXT: a readable list of what is checked',
-    txt.startsWith('youtube-custom-collection Video Filter backup (8.12)') && !txt.includes('[Global filter]') &&
+    txt.startsWith('youtube-custom-collection Video Filter backup (8.12)') && !txt.includes('[Global Default]') &&
     txt.includes('[Saved videos]\n  Night city walk in the rain (vidAAA11111): Brightness 120%') && txt.includes('[Presets]\n  My default: Brightness 105%, Contrast 110%, Saturation 125%'), txt);
 
   await page.getByRole('radio', { name: 'JSON' }).click();
@@ -255,7 +255,7 @@ const IMPORT = '#ytc-vf-import-preview';
   await openBackup(p2, 'Export');
   const empty = await listText(p2, EXPORT);
   check('Export with nothing saved: the videos row cannot be checked and the presets heading says none',
-    show(empty) === show(['[x] Global filter | No changes', '[-] Saved videos | None', '# Your presets: none yet']), show(empty));
+    show(empty) === show(['[x] Global Default | No changes', '[-] Shorts Default | None', '[-] Saved videos | None', '# Your presets: none yet']), show(empty));
   check('Export with nothing saved: Deselect all then Select all skips the greyed out row', await (async () => {
     await p2.click('#ytc-vf-export-all');
     await p2.click('#ytc-vf-export-all');
@@ -290,20 +290,20 @@ const IMPORT = '#ytc-vf-import-preview';
   await paste(page, INCOMING);
   const rows = await listText(page, IMPORT);
   check('Import preview: one row per kind, with what would happen; both replace toggles start off',
-    show(rows) === show(['[x] Global filter | Replaces yours', '[x] Saved videos | 4 new, 1 already saved <off>', '# Presets', '<off> Replace your presets that have the same name',
+    show(rows) === show(['[x] Global Default | Replaces yours', '[x] Saved videos | 4 new, 1 already saved <off>', '# Presets', '<off> Replace your presets that have the same name',
       '[x] Old film | New', '[x] Night anime | As "Night anime (imported)"', '[-] My default | Already here']), show(rows));
   check('Import preview: button counts the checked rows; nothing is stored yet',
     (await importText(page)) === 'Import 4 checked items' && show(await stored(page, 'ytc.vfPresets')) === show(MINE) && (await stored(page, 'ytc.vfGlobal')).contrast === 104);
   check('Import preview: pasted text locks the file button and offers Clear',
     (await page.locator('#ytc-vf-backup-file-btn').isDisabled()) && (await page.locator('#ytc-vf-backup-paste-clear').isVisible()));
   const why = {
-    global: await lines(page, IMPORT, 'Global filter'),
+    global: await lines(page, IMPORT, 'Global Default'),
     old: await lines(page, IMPORT, 'Old film'),
     night: await lines(page, IMPORT, 'Night anime'),
     mine: await lines(page, IMPORT, 'My default'),
   };
   check('Import preview: a row says why, then the values in the file; a row left out says only why',
-    show(why.global) === show(['Replaces your global filter.', 'Brightness 95%, Saturation 120%']) &&
+    show(why.global) === show(['Replaces your Global Default.', 'Brightness 95%, Saturation 120%']) &&
     show(why.old) === show(['Not in your presets yet.', 'Brightness 96%, Contrast 108%, Saturation 70%, Sepia 40%']) &&
     show(why.night) === show(['You already have "Night anime" with other values, so this one is saved as "Night anime (imported)".', 'Brightness 85%, Contrast 110%, Gamma 1.20']) &&
     show(why.mine) === show(['You already have this preset.']), show(why));
@@ -323,10 +323,10 @@ const IMPORT = '#ytc-vf-import-preview';
     (await title(page)) === 'Import' && (await page.inputValue('#ytc-vf-backup')).length > 50 && (await page.evaluate(() => document.activeElement.classList.contains('ytc-close'))));
 
   // Unchecked, the global filter keeps the user's own; with nothing replaced Import runs on one click
-  await tick(page, IMPORT, 'Global filter');
+  await tick(page, IMPORT, 'Global Default');
   check('Import preview: an unchecked global filter is kept, and the button follows',
-    (await importText(page)) === 'Import 3 checked items' && (await item(page, IMPORT, 'Global filter').locator('.ytc-bk-cnt').textContent()) === 'Keeps yours' &&
-    show(await lines(page, IMPORT, 'Global filter')) === show(['Your global filter is kept.']));
+    (await importText(page)) === 'Import 3 checked items' && (await item(page, IMPORT, 'Global Default').locator('.ytc-bk-cnt').textContent()) === 'Keeps yours' &&
+    show(await lines(page, IMPORT, 'Global Default')) === show(['Your Global Default is kept.']));
   await page.click('#ytc-vf-import');
   await page.waitForTimeout(100);
   const presets = await stored(page, 'ytc.vfPresets');
@@ -340,7 +340,7 @@ const IMPORT = '#ytc-vf-import-preview';
   check('Import: the status line says what came in', (await page.locator('#ytc-panel .ytc-status').last().textContent()) === 'Imported 4 videos and 2 presets.');
   const after = await listText(page, IMPORT);
   check('Import: the preview is drawn again from what is stored now',
-    show(after) === show(['[x] Global filter | Replaces yours', '[-] Saved videos | 5 already saved <off>', '# Presets', '[-] Old film | Already here',
+    show(after) === show(['[x] Global Default | Replaces yours', '[-] Saved videos | 5 already saved <off>', '# Presets', '[-] Old film | Already here',
       '[-] Night anime | Already here as "Night anime (imported)"', '[-] My default | Already here']), show(after));
   check('Import: a preset left out because its values are taken names the one that has them',
     show(await lines(page, IMPORT, 'Night anime')) === show(['Preset "Night anime (imported)" already has these values.']));
@@ -363,7 +363,7 @@ const IMPORT = '#ytc-vf-import-preview';
   check('Import: the second click replaces the global filter and it reaches the video',
     (await stored(page, 'ytc.vfGlobal')).brightness === 95 && (await stored(page, 'ytc.vfGlobal')).contrast === 100 &&
     (await page.evaluate(() => document.getElementById('v').style.filter)).includes('brightness(95%)') &&
-    (await page.locator('#ytc-panel .ytc-status').last().textContent()) === 'Replaced your global filter.');
+    (await page.locator('#ytc-panel .ytc-status').last().textContent()) === 'Replaced your Global Default.');
 
   // The saved video with other values comes in only with its toggle on
   await page.click('#ytc-vf-import-rv');
@@ -384,7 +384,7 @@ const IMPORT = '#ytc-vf-import-preview';
     (await page.locator('#ytc-panel .ytc-status').last().textContent()) === 'Imported 1 video (1 replaced).');
   check('Import: with nothing left the button is off and says so, and the toggle is gone',
     (await page.locator('#ytc-vf-import').isDisabled()) && (await importText(page)) === 'Nothing new to import' &&
-    (await listText(page, IMPORT))[0] === '[-] Global filter | Same as yours' && (await page.locator('#ytc-vf-import-all').isDisabled()) &&
+    (await listText(page, IMPORT))[0] === '[-] Global Default | Same as yours' && (await page.locator('#ytc-vf-import-all').isDisabled()) &&
     (await page.locator('#ytc-vf-import-rv').count()) === 0);
 
   await page.click('#ytc-vf-backup-paste-clear');
@@ -419,14 +419,14 @@ const IMPORT = '#ytc-vf-import-preview';
   await paste(page, { script: 'youtube-custom-collection', format: 1, settings: { quietOn: true, gridColumns: 5, vfShorts: true, vfGlobal: INCOMING.global, vfPresets: [preset('pfull0001', 'From full backup', { hue: 33 })] } });
   const full = await listText(page, IMPORT);
   check('Import from a full backup: its global filter and presets are offered',
-    show(full) === show(['[x] Global filter | Replaces yours', '# Presets', '[x] From full backup | New']), show(full));
+    show(full) === show(['[x] Global Default | Replaces yours', '# Presets', '[x] From full backup | New']), show(full));
   await page.click('#ytc-vf-import');
   await page.click('#ytc-vf-import');
   await page.waitForTimeout(100);
   check('Import from a full backup: other settings in it are ignored',
     (await stored(page, 'ytc.quietOn')) === undefined && (await stored(page, 'ytc.gridColumns')) === undefined && (await stored(page, 'ytc.vfShorts')) === undefined &&
     (await stored(page, 'ytc.vfPresets')).at(-1).name === 'From full backup' && (await stored(page, 'ytc.vfGlobal')).brightness === 95 &&
-    (await page.locator('#ytc-panel .ytc-status').last().textContent()) === 'Imported 1 preset, and replaced your global filter.');
+    (await page.locator('#ytc-panel .ytc-status').last().textContent()) === 'Imported 1 preset, and replaced your Global Default.');
 
   const error = async (value) => {
     await paste(page, value);
