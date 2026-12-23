@@ -177,7 +177,7 @@ const importButton = panel.locator('#ytmc-import');
 check('the import button counts the valid keys', (await importButton.innerText()).includes('Apply 1 checked setting'));
 await importButton.click();
 await page.waitForTimeout(150);
-check('the import reports what it did', (await panel.innerText()).includes('Imported 1, skipped 1'));
+check('the import reports what it did', (await panel.innerText()).includes('Imported 1 setting, skipped 1'));
 check('the imported value reaches the page', (await display('#shorts')) !== 'none');
 check('the stored key is the bundle prefix', (await page.evaluate(() => window.__store['ytmc.shorts'])) === false);
 
