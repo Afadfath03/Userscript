@@ -92,7 +92,7 @@ check('download button label updates to .txt', (await page.locator('#ytc-export-
 await page.click('#ytc-export-copy');
 await page.waitForTimeout(80);
 const txtOut = await page.evaluate(() => navigator.clipboard.readText());
-check('txt format outputs readable summary', txtOut.includes('[Playback Custom]') && txtOut.includes('speed: 1.5'));
+check('txt format outputs readable summary', txtOut.includes('[Playback Custom]') && txtOut.includes('Speed: 1.5x'));
 
 // Navigate back to Backup home -> Import sub-section
 await page.getByRole('button', { name: 'Back', exact: true }).click();

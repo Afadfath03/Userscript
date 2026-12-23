@@ -250,7 +250,7 @@ for (const [label, script, seed, key] of [
   await page.waitForTimeout(60);
   check('collection: backup import reports unknown *On key as skipped',
     (await page.locator('#ytc-panel .ytc-status').textContent()).includes('skipped 1') &&
-    (await page.locator('#ytc-panel .ytc-status').textContent()).includes('bogusOn'));
+    (await page.locator('#ytc-import-preview').textContent()).includes('bogusOn'));
   await ctx.close();
 }
 

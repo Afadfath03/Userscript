@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.27
+// @version      8.29
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -108,13 +108,6 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     return Array.isArray(list) ? list.filter(isMark) : [];
   };
 
-  const isMarkMap = (value) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    return Object.entries(value).every(
-      ([id, list]) => VIDEO_ID.test(id) && Array.isArray(list) && list.length <= MARK_LIMIT && list.every(isMark)
-    );
-  };
-
   const isMarkMetaEntry = (entry) =>
     !!entry &&
     typeof entry === 'object' &&
@@ -124,11 +117,6 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     entry.title.length <= 120 &&
     (entry.channel === undefined || (typeof entry.channel === 'string' && entry.channel.length <= 80)) &&
     Number.isFinite(entry.updatedAt);
-
-  const isMarkMetaMap = (value) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    return Object.entries(value).every(([id, entry]) => VIDEO_ID.test(id) && isMarkMetaEntry(entry));
-  };
 
   const markMetaMap = () => {
     const raw = get('bookmarkMeta', {});
@@ -275,17 +263,6 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       return typeof v === 'number' && Number.isFinite(v) && v >= p.min && v <= p.max;
     });
   }
-  function vfValidVideos(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    const entries = Object.entries(value);
-    if (entries.length > VF_LIMIT) return false;
-    return entries.every(([id, entry]) =>
-      VIDEO_ID.test(id) &&
-      vfValidFilter(entry) &&
-      (!('at' in entry) || (typeof entry.at === 'number' && Number.isFinite(entry.at))) &&
-      (!('title' in entry) || (typeof entry.title === 'string' && entry.title.length <= 120))
-    );
-  }
   const vfReadGlobal = () => vfNormalize(get('vfGlobal', VF_NEUTRAL));
   const vfWriteGlobal = (f) => put('vfGlobal', vfNormalize(f));
   // Shorts Default: null while Shorts use Global Default
@@ -367,22 +344,6 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     return out;
   }
   const vfWritePresets = (list) => put('vfPresets', list);
-  // Strict, for Backup Import: one bad entry rejects the list
-  function vfValidPresets(value) {
-    if (!Array.isArray(value) || value.length > VF_PRESET_LIMIT) return false;
-    const ids = new Set();
-    const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_FIRST_RESERVED]);
-    return value.every((entry) => {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !vfValidFilter(entry)) return false;
-      if (typeof entry.id !== 'string' || !VF_PRESET_ID.test(entry.id) || ids.has(entry.id)) return false;
-      if (typeof entry.name !== 'string' || entry.name !== vfCleanName(entry.name) || !entry.name || entry.name.length > VF_PRESET_NAME_MAX) return false;
-      if (names.has(entry.name.toLowerCase())) return false;
-      if ('at' in entry && !(typeof entry.at === 'number' && Number.isFinite(entry.at))) return false;
-      ids.add(entry.id);
-      names.add(entry.name.toLowerCase());
-      return true;
-    });
-  }
   // Built-in presets first, then the user's, in one shape
   const vfAllPresets = () => [
     ...VF_PRESETS.map((p) => ({ id: p.id, label: p.label, values: vfNormalize({ ...VF_NEUTRAL, ...p.values }), own: false })),
@@ -669,8 +630,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   }
 
   let vfRefreshAll = () => {};
-  // Set while the Video Filter Import button waits for its second click; Escape calls it to stand down
-  let vfImportDisarm = null;
+  // Set while an Import button waits for its second click; Escape calls it to stand down
+  let importDisarm = null;
   const vfPanelFilter = { query: '', sort: 'newest' };
   function vfDetectMode(values, includeGlobal) {
     if (includeGlobal) {
@@ -1540,8 +1501,11 @@ html:not([dark]) #ytc-panel .ytc-vf-vrm{color:#cc3329}
 #ytc-panel .ytc-bk-sub{margin:6px 2px 0;font-size:12px;font-weight:500;color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-bk-item.is-off .ytc-bk-ilabel{opacity:.55;cursor:not-allowed}
 #ytc-panel input[type="checkbox"].ytc-bk-cb:disabled{cursor:not-allowed}
-#ytc-panel .ytc-bk-head .ytc-bk-link{flex:0 0 auto;white-space:nowrap}
+#ytc-panel .ytc-bk-head .ytc-bk-link{flex:0 0 auto;min-width:7.5em;justify-content:flex-end;white-space:nowrap}
 #ytc-panel .ytc-bk-det > div + div{margin-top:2px}
+#ytc-panel .ytc-bk-dsub{display:block;margin-top:4px;font-weight:500;color:var(--yt-spec-text-primary,#0f0f0f)}
+#ytc-panel .ytc-bk-note{margin:0;padding:0 10px 8px 34px;font-size:12px;line-height:1.4;color:var(--yt-spec-text-primary,#0f0f0f)}
+#ytc-panel .ytc-bk-irow>.ytc-bk-hint{flex:1 1 auto;min-width:0}
 #ytc-panel .ytc-bk-item.is-off:hover{border-color:var(--yt-spec-10-percent-layer,rgba(128,128,128,.16))}
 #ytc-panel .ytc-vf-bk .ytc-bk-ilabel>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytc-panel .ytc-bk-actions{display:flex;gap:8px}
@@ -1573,7 +1537,8 @@ html:not([dark]) #ytc-panel .ytc-pill.is-primary{color:#fff}
 #ytc-panel .ytc-tabs-wrap{padding:12px 16px 4px}
 #ytc-panel .ytc-acts{display:flex;justify-content:flex-end;gap:8px;padding:2px 20px 10px}
 #ytc-panel input[hidden]{display:none}
-#ytc-panel .ytc-bk-err{margin:0;font-size:12px;color:#e05a52}
+#ytc-panel .ytc-bk-err{margin:0;font-size:12px;color:#ff8a80}
+html:not([dark]) #ytc-panel .ytc-bk-err{color:#b3261e}
 #ytc-panel.ytc-bm-mode{position:relative;display:flex;flex-direction:column;overflow:hidden;padding:0}
 #ytc-panel.ytc-bm-mode .ytc-header{position:static;flex:0 0 auto}
 #ytc-panel .ytc-bm-tabs{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 12px;border-bottom:1px solid var(--yt-spec-10-percent-layer,rgba(128,128,128,.25))}
@@ -1867,8 +1832,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       if (document.activeElement?.matches('.ytc-vf-snum, .ytc-num')) return;
       e.stopPropagation();
       // An armed Import button goes back to its first step before anything closes
-      if (vfImportDisarm && document.activeElement?.id === 'ytc-vf-import') {
-        vfImportDisarm();
+      if (importDisarm && document.activeElement?.matches('#ytc-import, #ytc-vf-import')) {
+        importDisarm();
         return;
       }
       const box = document.getElementById('ytc-backup') || document.getElementById('ytc-marks-backup') || document.getElementById('ytc-vf-backup');
@@ -2514,167 +2479,33 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       render();
       panel.focus({ preventScroll: true });
     };
-    const el = (tag, cls, text) => {
-      const node = document.createElement(tag);
-      if (cls) node.className = cls;
-      if (text) node.textContent = text;
-      return node;
-    };
-    const button = (id, cls, text) => {
-      const b = el('button', cls, text);
-      b.id = id;
-      b.type = 'button';
-      return b;
-    };
-    const statusLine = () => {
-      const p = el('p', 'ytc-status');
-      p.setAttribute('role', 'status');
-      return p;
-    };
-    const toggleAll = (link, listEl, items, selected, sync) => {
-      const open = items.filter((g) => !g.heading && !g.off);
-      link.addEventListener('click', () => {
-        const checkAll = selected.size !== open.length;
-        selected.clear();
-        if (checkAll) for (const g of open) selected.add(g.id);
-        for (const cb of listEl.querySelectorAll('input[type="checkbox"]:not(:disabled)')) cb.checked = checkAll;
-        sync();
-      });
-      return () => { link.textContent = open.length && selected.size === open.length ? 'Deselect all' : 'Select all'; };
-    };
+    const el = bkEl;
+    const button = bkButton;
     panel.textContent = '';
 
     if (panelState.vfBackup === 'export') {
       panel.append(panelHeader('Export', back, `${feature.short} \u203a Backup`));
       panel.setAttribute('aria-label', 'Export');
-      const items = vfBackupItems();
-      const selected = new Set(items.filter((g) => !g.heading && !g.off).map((g) => g.id));
-      const card = el('div', 'ytc-bk-card ytc-vf-bk');
-
-      const fmtField = el('div', 'ytc-bk-field');
-      const fmtLab = el('span', '', 'Format');
-      fmtLab.id = 'ytc-vf-export-format-label';
-      let format = 'json';
-      const fmtSeg = segmentedControl('ytc-vf-export-format', [['json', 'JSON'], ['compact', 'Compact'], ['txt', 'TXT']], format, (v) => {
-        format = v;
-        sync();
+      renderExportCard(panel, {
+        prefix: 'ytc-vf-',
+        listId: 'ytc-vfexp',
+        title: 'Select what to export',
+        items: vfBackupItems(),
+        make: vfBackupExport,
+        fileName: 'youtube-custom-collection-video-filter',
+        cls: 'ytc-vf-bk',
       });
-      fmtSeg.setAttribute('aria-labelledby', fmtLab.id);
-      fmtField.append(fmtLab, fmtSeg);
-
-      const head = el('div', 'ytc-bk-head');
-      const all = button('ytc-vf-export-all', 'ytc-bk-link', 'Deselect all');
-      head.append(el('span', 'ytc-bk-title', 'Select what to export'), all);
-
-      const actions = el('div', 'ytc-bk-actions');
-      const copyBtn = button('ytc-vf-export-copy', 'ytc-bk-btn', 'Copy');
-      const dlBtn = button('ytc-vf-export-download', 'ytc-bk-btn is-primary', 'Download .json');
-      actions.append(copyBtn, dlBtn);
-      const status = statusLine();
-
-      // Clipboard blocked: the text goes where it can be selected by hand
-      const fbWrap = el('div', 'ytc-bk-fallback');
-      fbWrap.hidden = true;
-      const fbLab = el('label', '', 'Select and copy backup');
-      fbLab.htmlFor = 'ytc-vf-export-fallback';
-      const fbBox = el('textarea');
-      fbBox.id = 'ytc-vf-export-fallback';
-      fbBox.readOnly = true;
-      fbWrap.append(fbLab, fbBox);
-
-      let syncAll = () => {};
-      const sync = () => {
-        syncAll();
-        copyBtn.disabled = selected.size === 0;
-        dlBtn.disabled = selected.size === 0;
-        dlBtn.textContent = format === 'txt' ? 'Download .txt' : 'Download .json';
-        fbWrap.hidden = true;
-        fbBox.value = '';
-      };
-      const listEl = renderChecklist(items, selected, sync, 'ytc-vfexp');
-      syncAll = toggleAll(all, listEl, items, selected, sync);
-
-      let copyTimer = 0;
-      copyBtn.addEventListener('click', async () => {
-        clearTimeout(copyTimer);
-        const content = vfBackupExport(selected, format);
-        try {
-          await navigator.clipboard.writeText(content);
-          copyBtn.textContent = 'Copied';
-          status.textContent = '';
-          copyTimer = setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
-        } catch {
-          status.textContent = 'Clipboard blocked. Select and copy below, or use Download.';
-          fbBox.value = content;
-          fbWrap.hidden = false;
-          fbBox.focus();
-          fbBox.select();
-        }
-      });
-      let dlTimer = 0;
-      dlBtn.addEventListener('click', () => {
-        clearTimeout(dlTimer);
-        const ext = format === 'txt' ? 'txt' : 'json';
-        const blob = new Blob([vfBackupExport(selected, format)], { type: ext === 'txt' ? 'text/plain' : 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `youtube-custom-collection-video-filter-${new Date().toISOString().slice(0, 10)}.${ext}`;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        dlBtn.textContent = 'Downloaded';
-        dlTimer = setTimeout(() => { if (dlBtn.isConnected) sync(); }, 1500);
-      });
-
-      card.append(fmtField, head, listEl, actions, fbWrap);
-      panel.append(card, status);
-      sync();
-      panel.focus({ preventScroll: true });
       return;
     }
 
     panel.append(panelHeader('Import', back, `${feature.short} \u203a Backup`));
     panel.setAttribute('aria-label', 'Import');
     panel.append(el('div', 'ytc-bk-warn', 'Import adds what is new. Where the preview says "Replaces yours", Import asks for a second click first.'));
-
-    const srcCard = el('div', 'ytc-bk-card');
-    const fileInput = el('input');
-    fileInput.id = 'ytc-vf-backup-file';
-    fileInput.type = 'file';
-    fileInput.accept = '.json,application/json';
-    fileInput.hidden = true;
-    fileInput.style.display = 'none';
-    const fileRow = el('div', 'ytc-bk-src');
-    const fileBtn = button('ytc-vf-backup-file-btn', 'ytc-bk-btn', 'Select .json file');
-    const fileName = el('span', 'ytc-bk-file-name');
-    const clearFileBtn = button('ytc-vf-backup-file-clear', 'ytc-bk-link', 'Clear');
-    fileRow.append(fileBtn, fileName, clearFileBtn);
-    const pasteHead = el('div', 'ytc-bk-head');
-    const pasteLab = el('label', '', 'Or paste JSON');
-    pasteLab.htmlFor = 'ytc-vf-backup';
-    pasteLab.style.fontSize = '12px';
-    const clearPasteBtn = button('ytc-vf-backup-paste-clear', 'ytc-bk-link', 'Clear');
-    pasteHead.append(pasteLab, clearPasteBtn);
-    const box = el('textarea', 'ytc-bk-ta');
-    box.id = 'ytc-vf-backup';
-    box.spellcheck = false;
-    box.placeholder = 'Paste exported JSON here';
-    const srcHint = el('p', 'ytc-bk-hint');
-    srcCard.append(el('p', 'ytc-bk-title', 'Choose a backup source'), fileRow, fileInput, pasteHead, box, srcHint);
-
-    const previewWrap = el('div');
-    const status = statusLine();
-    panel.append(srcCard, previewWrap, status);
-
-    let fileText = '';
-    let loadedFileName = '';
-    const errorCard = (text) => {
-      const card = el('div', 'ytc-bk-card');
-      card.append(el('p', 'ytc-bk-err', text));
-      previewWrap.append(card);
-    };
+    const source = renderSourceCard(panel, {
+      prefix: 'ytc-vf-',
+      idleHint: 'Also reads the filters inside a full Custom Collection backup.',
+      onChange: () => renderPreview(),
+    });
 
     // Both replace toggles, kept while the same text is previewed so redraws keep them
     const opts = { videos: false, presets: false };
@@ -2686,21 +2517,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     // keep: the choices, open details, search, scroll and focus to carry over when a toggle redraws the preview
     function renderPreview(keep = null) {
-      vfImportDisarm = null;
+      importDisarm = null;
       const panelTop = panel.scrollTop;
-      previewWrap.textContent = '';
-      const hasFile = Boolean(loadedFileName);
-      const hasPaste = Boolean(box.value.trim());
-      fileBtn.disabled = hasPaste;
-      clearFileBtn.hidden = !hasFile;
-      fileName.textContent = loadedFileName;
-      box.disabled = hasFile;
-      clearPasteBtn.hidden = !hasPaste;
-      if (hasFile) srcHint.textContent = 'Clear the selected file to paste JSON instead.';
-      else if (hasPaste) srcHint.textContent = 'Clear the pasted JSON to select a file instead.';
-      else srcHint.textContent = 'Also reads the filters inside a full Custom Collection backup.';
-
-      const raw = hasFile ? fileText : box.value;
+      source.preview.textContent = '';
+      const raw = source.read();
       if (raw !== lastRaw) {
         lastRaw = raw;
         opts.videos = false;
@@ -2710,7 +2530,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       if (!raw.trim()) return;
       const parsed = vfBackupParse(raw);
       if (parsed.error) {
-        errorCard(parsed.error);
+        source.error(parsed.error);
         return;
       }
       const rows = vfBackupPlan(parsed, opts);
@@ -2767,7 +2587,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
       const sync = () => {
         armed = false;
-        vfImportDisarm = null;
+        importDisarm = null;
         applyBtn.classList.remove('is-armed');
         const pickedNew = vList.filter((v) => v.kind === 'new' && picks.has(v.id)).length;
         const pickedOld = opts.videos ? vList.filter((v) => v.kind === 'saved' && picks.has(v.id)).length : 0;
@@ -2955,21 +2775,21 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           armed = true;
           applyBtn.classList.add('is-armed');
           applyBtn.textContent = `Click again to replace ${n} of yours`;
-          vfImportDisarm = sync;
+          importDisarm = sync;
           return;
         }
         const message = vfBackupApply(parsed, rows, checked, picks, opts);
         notifyChange();
         // Drawn again from what is stored now: what was imported reads as already here
         renderPreview();
-        status.textContent = message;
+        source.status.textContent = message;
         panel.focus({ preventScroll: true });
       });
       applyBtn.addEventListener('blur', () => { if (armed) sync(); });
 
       const listEl = renderChecklist(shown, checked, sync, 'ytc-vfimp');
       card.append(head, listEl, hint, applyBtn);
-      previewWrap.append(card);
+      source.preview.append(card);
       sync();
       if (keep) {
         panel.scrollTop = panelTop;
@@ -2978,42 +2798,8 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       }
     }
 
-    fileBtn.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files && fileInput.files[0];
-      fileInput.value = '';
-      if (!file) return;
-      if (file.size > BACKUP_MAX_BYTES) {
-        status.textContent = 'File is too large (max 2 MB).';
-        return;
-      }
-      try {
-        fileText = await file.text();
-        loadedFileName = file.name;
-        status.textContent = '';
-        renderPreview();
-      } catch {
-        status.textContent = 'Could not read that file.';
-      }
-    });
-    clearFileBtn.addEventListener('click', () => {
-      fileText = '';
-      loadedFileName = '';
-      status.textContent = '';
-      renderPreview();
-    });
-    clearPasteBtn.addEventListener('click', () => {
-      box.value = '';
-      status.textContent = '';
-      renderPreview();
-    });
-    box.addEventListener('input', () => {
-      status.textContent = '';
-      renderPreview();
-    });
-
     renderPreview();
-    fileBtn.focus();
+    source.focus();
   }
 
   // ---------- Video Filter presets: one preset ----------
@@ -6948,11 +6734,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
 
   function validValue(key, value) {
     if (key.endsWith('On')) return settingKeys().has(key) && typeof value === 'boolean';
-    if (key === 'bookmarks') return isMarkMap(value);
-    if (key === 'bookmarkMeta') return isMarkMetaMap(value);
     if (key === 'vfGlobal' || key === 'vfShortsFilter') return vfValidFilter(value);
-    if (key === 'vfVideos') return vfValidVideos(value);
-    if (key === 'vfPresets') return vfValidPresets(value);
     const row = rowOf(key);
     if (!row) return false;
     if (row.type === 'toggle') return typeof value === 'boolean';
@@ -6960,6 +6742,86 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     const norm = row.migrate ? row.migrate(value) : value;
     return row.options.some(([v]) => v === norm);
   }
+
+  const isPlainObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+
+  // The lists the user made. pick() keeps the good entries of a backup and counts the rest: broken ones, and those
+  // over the limit. It returns null when the value is not a list of that kind. mine() counts what the user has now
+  const BACKUP_LIBRARIES = new Map(Object.entries({
+    bookmarks: {
+      word: 'bookmark',
+      size: (map) => Object.values(map).reduce((n, list) => n + list.length, 0),
+      mine: () => allMarkedVideoIds().reduce((n, id) => n + marksFor(id).length, 0),
+      pick(value) {
+        if (!isPlainObject(value)) return null;
+        const good = [];
+        let broken = 0;
+        let over = 0;
+        for (const [id, list] of Object.entries(value)) {
+          if (!VIDEO_ID.test(id) || !Array.isArray(list)) {
+            broken++;
+            continue;
+          }
+          const marks = list.filter(isMark);
+          broken += list.length - marks.length;
+          over += Math.max(0, marks.length - MARK_LIMIT);
+          if (marks.length) good.push([id, marks.slice(0, MARK_LIMIT)]);
+        }
+        return { value: Object.fromEntries(good), broken, over };
+      },
+    },
+    // Titles follow the bookmarks, so they are never named as something that is replaced
+    bookmarkMeta: {
+      word: 'bookmark title',
+      size: (map) => Object.keys(map).length,
+      mine: () => 0,
+      pick(value) {
+        if (!isPlainObject(value)) return null;
+        const all = Object.entries(value);
+        const good = all.filter(([id, entry]) => VIDEO_ID.test(id) && isMarkMetaEntry(entry));
+        return { value: Object.fromEntries(good), broken: all.length - good.length, over: 0 };
+      },
+    },
+    vfVideos: {
+      word: 'saved video',
+      size: (map) => Object.keys(map).length,
+      mine: () => Object.keys(vfReadVideos()).length,
+      pick(value) {
+        if (!isPlainObject(value)) return null;
+        const all = Object.entries(value);
+        const good = all.filter(([id, entry]) =>
+          VIDEO_ID.test(id) &&
+          vfValidFilter(entry) &&
+          (!('at' in entry) || Number.isFinite(entry.at)) &&
+          (!('title' in entry) || (typeof entry.title === 'string' && entry.title.length <= 120))
+        );
+        // The newest stay, the same as when one more video is saved
+        const kept = good.length > VF_LIMIT ? good.slice().sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, VF_LIMIT) : good;
+        return { value: Object.fromEntries(kept), broken: all.length - good.length, over: good.length - kept.length };
+      },
+    },
+    vfPresets: {
+      word: 'preset',
+      size: (list) => list.length,
+      mine: () => vfReadPresets().length,
+      pick(value) {
+        if (!Array.isArray(value)) return null;
+        const ids = new Set();
+        const names = new Set([...VF_PRESETS.map((p) => vfNameKey(p.label)), ...VF_FIRST_RESERVED]);
+        const good = value.filter((entry) => {
+          if (!vfValidFilter(entry)) return false;
+          if (typeof entry.id !== 'string' || !VF_PRESET_ID.test(entry.id) || ids.has(entry.id)) return false;
+          if (typeof entry.name !== 'string' || !entry.name || entry.name !== vfCleanName(entry.name) || entry.name.length > VF_PRESET_NAME_MAX) return false;
+          if (names.has(entry.name.toLowerCase())) return false;
+          if ('at' in entry && !Number.isFinite(entry.at)) return false;
+          ids.add(entry.id);
+          names.add(entry.name.toLowerCase());
+          return true;
+        });
+        return { value: good.slice(0, VF_PRESET_LIMIT), broken: value.length - good.length, over: Math.max(0, good.length - VF_PRESET_LIMIT) };
+      },
+    },
+  }));
 
   const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -6981,12 +6843,12 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     return keys;
   }
 
-  function downloadJsonFile(filename, content) {
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+  function downloadBackup(name, content, format) {
+    const ext = format === 'txt' ? 'txt' : 'json';
+    const url = URL.createObjectURL(new Blob([content], { type: ext === 'txt' ? 'text/plain' : 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename;
+    a.download = `${name}-${new Date().toISOString().slice(0, 10)}.${ext}`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -7017,6 +6879,40 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     );
   }
 
+  // Backups up to 4.9 have one switch per feature. These settings do the same today
+  const OLD_SWITCHES = {
+    peopleOn: 'quietPeopleMentioned',
+    membersOn: 'quietMembersOnly',
+    expandOn: 'expandDesc',
+    shareOn: 'cleanShare',
+    playlistOn: 'playlistLength',
+    likedToolsOn: 'likedOn',
+    shortsOn: 'shortsToWatch',
+  };
+  // These have no switch of their own today: off becomes the choice that does nothing
+  const OLD_SWITCHES_OFF = { resolutionOn: ['quality', 'auto'], autoplayOn: ['behavior', 'leave'], pausedOn: ['answer', 'leave'] };
+
+  // Every backup from 5.9 on names its version. Without one, shortsOn is the old Shorts to Watch and not Shorts Custom
+  function upgradeOldBackup(data) {
+    const settings = { ...data.settings };
+    if (data.version !== undefined) return settings;
+    const take = (key) => {
+      const value = settings[key];
+      if (typeof value === 'boolean') delete settings[key];
+      return value;
+    };
+    for (const [old, key] of Object.entries(OLD_SWITCHES)) {
+      const on = take(old);
+      if (typeof on === 'boolean') settings[key] = on;
+    }
+    // Autoplay had its own Pause when tab hidden next to the one there is today
+    if (take('hiddenPause') === true && settings.autoplayOn !== false) settings.pauseHidden = true;
+    for (const [old, [key, off]] of Object.entries(OLD_SWITCHES_OFF)) {
+      if (take(old) === false) settings[key] = off;
+    }
+    return settings;
+  }
+
   // The preview and the import read the same parse, so they cannot disagree
   function parseExport(text) {
     let data;
@@ -7025,67 +6921,118 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     } catch {
       return { error: 'That is not valid JSON.' };
     }
-    const settings = data && data.settings;
-    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
-      return { error: 'That JSON has no settings object.' };
-    }
-    const src = typeof data.script === 'string' ? data.script.trim() : '';
+    const src = typeof data?.script === 'string' ? data.script.trim() : '';
     if (src && src !== 'youtube-custom-collection') {
       return { error: `This export belongs to "${src}".` };
     }
+    if (!isPlainObject(data?.settings)) {
+      if (data?.feature === 'bookmarks') return { error: 'This is a Video Bookmarks backup. Import it in Playback Custom > Video Bookmarks > Backup.' };
+      if (data?.feature === 'videoFilter') return { error: 'This is a Video Filter backup. Import it in Video Filter > Backup.' };
+      return { error: 'That JSON has no settings object.' };
+    }
     const valid = [];
+    // Names of settings that cannot be used, and per list how many entries stay out
     const skipped = [];
-    const presentKeys = new Set();
-    for (const [key, value] of Object.entries(settings)) {
-      presentKeys.add(key);
-      // Keys and values outside the current features are ignored, not trusted
-      if (validValue(key, value)) {
+    const left = [];
+    for (const [key, value] of Object.entries(upgradeOldBackup(data))) {
+      const library = BACKUP_LIBRARIES.get(key);
+      if (library) {
+        const picked = library.pick(value);
+        if (!picked) {
+          skipped.push(key);
+          continue;
+        }
+        // A list with nothing usable is left out, so it never takes the place of the user's own
+        if (library.size(picked.value)) valid.push([key, picked.value]);
+        if (picked.broken || picked.over) left.push({ word: library.word, broken: picked.broken, over: picked.over });
+      } else if (validValue(key, value)) {
+        // Keys and values outside the current features are ignored, not trusted
         const row = rowOf(key);
         valid.push([key, row?.migrate ? row.migrate(value) : value]);
       } else skipped.push(key);
     }
-    return { valid, skipped, cross: null, presentKeys, replaceKeys: settingKeys() };
+    return { valid, skipped, left };
   }
 
-  function importSettings(text) {
-    const parsed = parseExport(text);
-    if (parsed.error) return parsed.error;
-    if (typeof GM_deleteValue === 'function') {
-      for (const key of parsed.replaceKeys) GM_deleteValue(`ytc.${key}`);
+  const listWords = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join(''));
+
+  // What stays out of an import: { count, text }, for example "2 broken bookmarks and 1 unknown or invalid setting"
+  function skippedSummary(parsed) {
+    const parts = [];
+    let count = parsed.skipped.length;
+    for (const { word, broken, over } of parsed.left) {
+      if (broken) parts.push(vfPlural(broken, `broken ${word}`));
+      if (over) parts.push(`${vfPlural(over, word)} over the limit`);
+      count += broken + over;
     }
-    for (const [key, value] of parsed.valid) put(key, value);
-    const applied = parsed.valid.length;
-    const skipped = parsed.skipped;
-    notifyChange();
-    drawMenu();
-    if (!skipped.length) return `Imported ${applied} setting${applied === 1 ? '' : 's'}.`;
-    const shown = skipped.slice(0, 5).join(', ');
-    const rest = skipped.length > 5 ? ` and ${skipped.length - 5} more` : '';
-    return `Imported ${applied}, skipped ${skipped.length} unknown or invalid: ${shown}${rest}.`;
+    if (parsed.skipped.length) parts.push(vfPlural(parsed.skipped.length, 'unknown or invalid setting'));
+    return { count, text: listWords(parts) };
   }
 
-  function formatBackupValue(val) {
-    if (typeof val === 'boolean') return val ? 'On' : 'Off';
-    if (Array.isArray(val)) return `${val.length} item${val.length === 1 ? '' : 's'}`;
-    if (val && typeof val === 'object') {
-      const n = Object.keys(val).length;
-      return `${n} entr${n === 1 ? 'y' : 'ies'}`;
+  // Stored values without a row of their own in Settings, or whose row is worded as an action
+  const BACKUP_NAMES = {
+    bookmarks: 'Bookmarks',
+    bookmarkMeta: 'Bookmark titles',
+    vfGlobal: 'Global Default',
+    vfShortsFilter: 'Shorts Default',
+    vfVideos: 'Saved videos',
+    vfPresets: 'Presets',
+  };
+
+  function backupValue(key, value) {
+    const library = BACKUP_LIBRARIES.get(key);
+    if (library) {
+      const list = library.pick(value)?.value;
+      if (!list) return 'None';
+      const n = library.size(list);
+      return key === 'bookmarks' ? `${n} in ${vfPlural(Object.keys(list).length, 'video')}` : String(n);
     }
-    return String(val);
+    if (key === 'vfGlobal' || key === 'vfShortsFilter') return vfSummarize(vfNormalize(value));
+    const row = rowOf(key);
+    if (row?.options) {
+      const norm = row.migrate ? row.migrate(value) : value;
+      return row.options.find(([v]) => v === norm)?.[1] ?? String(value);
+    }
+    if (typeof value === 'boolean') return value ? 'On' : 'Off';
+    return row?.type === 'number' ? `${value}%` : String(value);
   }
 
-  function formatBackupTxt(scriptName, groups) {
-    const lines = [
-      `${scriptName} backup (${version()})`,
-      `Exported: ${new Date().toISOString()}`,
-      '',
-    ];
+  // Settings by the names and values the panel shows, in its order: [{ title, items }]. title is the page they are
+  // on, because two pages of a module can use the same name (Home is in both Video Grid and Shorts Grid)
+  function backupLines(feature, entries) {
+    const values = new Map(entries);
+    const pages = new Map();
+    for (const key of moduleKeysFor(feature.id)) {
+      if (!values.has(key)) continue;
+      const rowKey = key === 'bookmarkMeta' ? 'bookmarks' : key;
+      const title = feature.subsections.find((s) => s.rows.some((r) => r.key === rowKey))?.title || '';
+      const name = key === `${feature.id}On` ? feature.short : BACKUP_NAMES[key] || rowOf(key).label;
+      if (!pages.has(title)) pages.set(title, []);
+      pages.get(title).push(`${name}: ${backupValue(key, values.get(key))}`);
+    }
+    // What is on no page comes first
+    return [...pages].sort((a, b) => Boolean(a[0]) - Boolean(b[0])).map(([title, items]) => ({ title, items }));
+  }
+
+  const backupGroup = (f, keys, entries) => ({
+    id: f.id,
+    label: f.short,
+    keys,
+    entries,
+    count: entries.length ? vfPlural(entries.length, 'setting') : 'Defaults',
+    lines: entries.length ? backupLines(f, entries) : ['Using default values'],
+  });
+
+  function formatBackupTxt(groups) {
+    const lines = [`youtube-custom-collection backup (${version()})`, `Exported: ${new Date().toISOString()}`, ''];
     for (const g of groups) {
       lines.push(`[${g.label}]`);
-      if (!g.entries.length) {
-        lines.push('  (defaults only)');
-      } else {
-        for (const [k, v] of g.entries) lines.push(`  ${k}: ${formatBackupValue(v)}`);
+      if (!g.entries.length) lines.push('  (defaults only)');
+      else {
+        for (const { title, items } of g.lines) {
+          if (title) lines.push(`  ${title}`);
+          for (const item of items) lines.push(`${title ? '    ' : '  '}${item}`);
+        }
       }
       lines.push('');
     }
@@ -7097,13 +7044,13 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     return FEATURES.map((f) => {
       const keys = moduleKeysFor(f.id);
       const entries = Object.entries(stored).filter(([k]) => keys.has(k));
-      return { id: f.id, label: f.short, keys, entries };
+      return backupGroup(f, keys, entries);
     });
   }
 
   function exportSelected(selectedIds, format) {
     const groups = storedGroupsForExport().filter((g) => selectedIds.has(g.id));
-    if (format === 'txt') return formatBackupTxt('youtube-custom-collection', groups);
+    if (format === 'txt') return formatBackupTxt(groups);
     const settings = {};
     for (const g of groups) {
       for (const [k, v] of g.entries) settings[k] = v;
@@ -7118,51 +7065,263 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     return format === 'compact' ? JSON.stringify(payload) : JSON.stringify(payload, null, 2);
   }
 
-  const BACKUP_LIBRARY_KEYS = new Set(['bookmarks', 'bookmarkMeta', 'vfVideos', 'vfPresets']);
-
   function groupParsedImport(parsed) {
-    const byId = new Map();
+    const groups = [];
     for (const f of FEATURES) {
-      if (parsed.cross && parsed.cross.moduleId !== f.id) continue;
       const keys = moduleKeysFor(f.id);
       const entries = parsed.valid.filter(([k]) => keys.has(k));
-      if (entries.length) {
-        byId.set(f.id, { id: f.id, label: f.short, keys, entries });
-      }
+      if (entries.length) groups.push(backupGroup(f, keys, entries));
     }
-    return [...byId.values()];
+    return groups;
   }
 
-  function applyCheckedImport(parsed, checkedIds) {
-    const groups = groupParsedImport(parsed).filter((g) => checkedIds.has(g.id));
-    if (!groups.length) return 'No sections selected.';
-    if (typeof GM_deleteValue === 'function') {
-      for (const g of groups) {
-        for (const key of g.keys) {
-          if (BACKUP_LIBRARY_KEYS.has(key) && !parsed.presentKeys?.has(key)) continue;
-          GM_deleteValue(`ytc.${key}`);
-        }
-      }
-    }
+  // The user's lists a section of a backup takes the place of. The list the user already has replaces nothing
+  const importReplaces = (g) => g.entries.flatMap(([key, value]) => {
+    const library = BACKUP_LIBRARIES.get(key);
+    const n = library ? library.mine() : 0;
+    return n && JSON.stringify(get(key, null)) !== JSON.stringify(value) ? [vfPlural(n, library.word)] : [];
+  });
+
+  function applyCheckedImport(parsed, groups) {
     let applied = 0;
     for (const g of groups) {
-      for (const [key, value] of g.entries) {
-        put(key, value);
-        applied++;
+      if (typeof GM_deleteValue === 'function') {
+        // A setting the backup lacks goes back to its default. The user's lists are only ever written over
+        for (const key of g.keys) if (!BACKUP_LIBRARIES.has(key)) GM_deleteValue(`ytc.${key}`);
       }
+      const values = new Map(g.entries);
+      for (const [key, value] of values) if (key !== 'bookmarkMeta') put(key, value);
+      if (values.has('bookmarkMeta')) {
+        // Videos that have bookmarks now keep the title the user had, unless the backup brings one
+        const mine = markMetaMap();
+        const kept = allMarkedVideoIds().filter((id) => mine[id]).map((id) => [id, mine[id]]);
+        put('bookmarkMeta', { ...Object.fromEntries(kept), ...values.get('bookmarkMeta') });
+      }
+      applied += g.entries.length;
     }
     notifyChange();
     drawMenu();
-    if (!parsed.skipped.length) return `Imported ${applied} setting${applied === 1 ? '' : 's'}.`;
-    const shown = parsed.skipped.slice(0, 5).join(', ');
-    const rest = parsed.skipped.length > 5 ? ` and ${parsed.skipped.length - 5} more` : '';
-    return `Imported ${applied}, skipped ${parsed.skipped.length} unknown or invalid: ${shown}${rest}.`;
+    const { count } = skippedSummary(parsed);
+    return `Imported ${vfPlural(applied, 'setting')}${count ? `, skipped ${count}` : ''}.`;
+  }
+
+  // ---------- backup pages: parts shared by the main Backup and the Video Filter one ----------
+
+  const bkEl = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const bkButton = (id, cls, text) => {
+    const b = bkEl('button', cls, text);
+    if (id) b.id = id;
+    b.type = 'button';
+    return b;
+  };
+  const bkStatus = () => {
+    const p = bkEl('p', 'ytc-status');
+    p.setAttribute('role', 'status');
+    return p;
+  };
+  // The arrow that shows and hides the details of a row
+  function bkArrow(det, name) {
+    const exp = bkButton('', 'ytc-bk-exp', '\u203a');
+    exp.setAttribute('aria-expanded', String(!det.hidden));
+    exp.setAttribute('aria-label', name);
+    exp.addEventListener('click', () => {
+      det.hidden = !det.hidden;
+      exp.setAttribute('aria-expanded', String(!det.hidden));
+    });
+    return exp;
+  }
+
+  // Format, checklist, Copy and Download. o: { prefix, listId, title, items, make(selected, format), fileName, cls }
+  function renderExportCard(panel, o) {
+    const open = o.items.filter((g) => !g.heading && !g.off);
+    const selected = new Set(open.map((g) => g.id));
+    const card = bkEl('div', `ytc-bk-card${o.cls ? ` ${o.cls}` : ''}`);
+
+    const fmtField = bkEl('div', 'ytc-bk-field');
+    const fmtLab = bkEl('span', '', 'Format');
+    fmtLab.id = `${o.prefix}export-format-label`;
+    let format = 'json';
+    const fmtSeg = segmentedControl(`${o.prefix}export-format`, [['json', 'JSON'], ['compact', 'Compact'], ['txt', 'TXT']], format, (v) => {
+      format = v;
+      sync();
+    });
+    fmtSeg.setAttribute('aria-labelledby', fmtLab.id);
+    fmtField.append(fmtLab, fmtSeg);
+
+    const head = bkEl('div', 'ytc-bk-head');
+    const all = bkButton(`${o.prefix}export-all`, 'ytc-bk-link', 'Deselect all');
+    head.append(bkEl('span', 'ytc-bk-title', o.title), all);
+
+    const actions = bkEl('div', 'ytc-bk-actions');
+    const copyBtn = bkButton(`${o.prefix}export-copy`, 'ytc-bk-btn', 'Copy');
+    const dlBtn = bkButton(`${o.prefix}export-download`, 'ytc-bk-btn is-primary', 'Download .json');
+    actions.append(copyBtn, dlBtn);
+    const status = bkStatus();
+
+    // Clipboard blocked: the text goes where it can be selected by hand
+    const fbWrap = bkEl('div', 'ytc-bk-fallback');
+    fbWrap.hidden = true;
+    const fbLab = bkEl('label', '', 'Select and copy backup');
+    fbLab.htmlFor = `${o.prefix}export-fallback`;
+    const fbBox = bkEl('textarea');
+    fbBox.id = `${o.prefix}export-fallback`;
+    fbBox.readOnly = true;
+    fbWrap.append(fbLab, fbBox);
+    const hideFallback = () => {
+      fbWrap.hidden = true;
+      fbBox.value = '';
+    };
+
+    const sync = () => {
+      all.textContent = open.length && selected.size === open.length ? 'Deselect all' : 'Select all';
+      copyBtn.disabled = selected.size === 0;
+      dlBtn.disabled = selected.size === 0;
+      dlBtn.textContent = format === 'txt' ? 'Download .txt' : 'Download .json';
+      hideFallback();
+    };
+    const listEl = renderChecklist(o.items, selected, sync, o.listId);
+    all.addEventListener('click', () => {
+      const checkAll = selected.size !== open.length;
+      selected.clear();
+      if (checkAll) for (const g of open) selected.add(g.id);
+      for (const cb of listEl.querySelectorAll('input[type="checkbox"]:not(:disabled)')) cb.checked = checkAll;
+      sync();
+    });
+
+    let copyTimer = 0;
+    copyBtn.addEventListener('click', async () => {
+      clearTimeout(copyTimer);
+      const content = o.make(selected, format);
+      try {
+        await navigator.clipboard.writeText(content);
+        hideFallback();
+        copyBtn.textContent = 'Copied';
+        status.textContent = '';
+        copyTimer = setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
+      } catch {
+        status.textContent = 'Clipboard blocked. Select and copy below, or use Download.';
+        fbBox.value = content;
+        fbWrap.hidden = false;
+        fbBox.focus();
+        fbBox.select();
+      }
+    });
+    let dlTimer = 0;
+    dlBtn.addEventListener('click', () => {
+      clearTimeout(dlTimer);
+      downloadBackup(o.fileName, o.make(selected, format), format);
+      dlBtn.textContent = 'Downloaded';
+      dlTimer = setTimeout(() => { if (dlBtn.isConnected) sync(); }, 1500);
+    });
+
+    card.append(fmtField, head, listEl, actions, fbWrap);
+    panel.append(card, status);
+    sync();
+    panel.focus({ preventScroll: true });
+  }
+
+  // File picker and paste box; filling one turns the other off. o: { prefix, idleHint, onChange }
+  // read() brings the card up to date and returns the text to import
+  function renderSourceCard(panel, o) {
+    const card = bkEl('div', 'ytc-bk-card');
+    const fileInput = bkEl('input');
+    fileInput.id = `${o.prefix}backup-file`;
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.hidden = true;
+    fileInput.style.display = 'none';
+    const fileRow = bkEl('div', 'ytc-bk-src');
+    const fileBtn = bkButton(`${o.prefix}backup-file-btn`, 'ytc-bk-btn', 'Select .json file');
+    const fileName = bkEl('span', 'ytc-bk-file-name');
+    const clearFileBtn = bkButton(`${o.prefix}backup-file-clear`, 'ytc-bk-link', 'Clear');
+    fileRow.append(fileBtn, fileName, clearFileBtn);
+    const pasteHead = bkEl('div', 'ytc-bk-head');
+    const pasteLab = bkEl('label', '', 'Or paste JSON');
+    pasteLab.htmlFor = `${o.prefix}backup`;
+    pasteLab.style.fontSize = '12px';
+    const clearPasteBtn = bkButton(`${o.prefix}backup-paste-clear`, 'ytc-bk-link', 'Clear');
+    pasteHead.append(pasteLab, clearPasteBtn);
+    const box = bkEl('textarea', 'ytc-bk-ta');
+    box.id = `${o.prefix}backup`;
+    box.spellcheck = false;
+    box.placeholder = 'Paste exported JSON here';
+    const hint = bkEl('p', 'ytc-bk-hint');
+    card.append(bkEl('p', 'ytc-bk-title', 'Choose a backup source'), fileRow, fileInput, pasteHead, box, hint);
+
+    const preview = bkEl('div');
+    const status = bkStatus();
+    panel.append(card, preview, status);
+
+    let fileText = '';
+    let loadedName = '';
+    const changed = () => {
+      status.textContent = '';
+      o.onChange();
+    };
+    fileBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (!file) return;
+      if (file.size > BACKUP_MAX_BYTES) {
+        status.textContent = 'File is too large (max 2 MB).';
+        return;
+      }
+      try {
+        fileText = await file.text();
+        loadedName = file.name;
+        changed();
+      } catch {
+        status.textContent = 'Could not read that file.';
+      }
+    });
+    clearFileBtn.addEventListener('click', () => {
+      fileText = '';
+      loadedName = '';
+      changed();
+    });
+    clearPasteBtn.addEventListener('click', () => {
+      box.value = '';
+      changed();
+    });
+    box.addEventListener('input', changed);
+
+    return {
+      preview,
+      status,
+      focus: () => fileBtn.focus(),
+      error(text) {
+        const errCard = bkEl('div', 'ytc-bk-card');
+        errCard.append(bkEl('p', 'ytc-bk-err', text));
+        preview.append(errCard);
+      },
+      read() {
+        const hasFile = Boolean(loadedName);
+        const hasPaste = Boolean(box.value.trim());
+        fileBtn.disabled = hasPaste;
+        clearFileBtn.hidden = !hasFile;
+        fileName.textContent = loadedName;
+        box.disabled = hasFile;
+        clearPasteBtn.hidden = !hasPaste;
+        if (hasFile) hint.textContent = 'Clear the selected file to paste JSON instead.';
+        else if (hasPaste) hint.textContent = 'Clear the pasted JSON to select a file instead.';
+        // Without a sentence the line keeps its height, so nothing below it moves
+        else hint.textContent = o.idleHint || '\u00a0';
+        return hasFile ? fileText : box.value;
+      },
+    };
   }
 
   function renderChecklist(groups, selected, onToggle, idPrefix) {
     const list = document.createElement('div');
     list.className = 'ytc-bk-list';
-    // g.node: a ready element; g.lines: details, one per line; g.open: details shown;
+    // g.node: a ready element; g.count: text at the end of the row; g.open: details shown;
+    // g.lines: details, one per line, as text or as { title, items }; g.detail: details as one text;
     // g.onCheck(cb): handles the checkbox instead of selected; g.decorate(parts): last changes to the built row
     for (const g of groups) {
       if (g.node) {
@@ -7201,7 +7360,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       name.textContent = g.label;
       const cnt = document.createElement('span');
       cnt.className = 'ytc-bk-cnt';
-      cnt.textContent = g.count ?? (g.entries.length ? `${g.entries.length} key${g.entries.length === 1 ? '' : 's'}` : 'Defaults');
+      cnt.textContent = g.count;
       label.append(cb, name, cnt);
 
       const det = document.createElement('div');
@@ -7210,26 +7369,12 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       if (g.lines) {
         for (const line of g.lines) {
           const ln = document.createElement('div');
-          ln.textContent = line;
+          if (line.title) ln.append(bkEl('span', 'ytc-bk-dsub', line.title));
+          ln.append(line.items ? line.items.join(' \u00b7 ') : line);
           det.append(ln);
         }
-      } else {
-        det.textContent = g.detail ?? (g.entries.length
-          ? g.entries.map(([k, v]) => `${k}: ${formatBackupValue(v)}`).join(' · ')
-          : 'Using default values');
-      }
-
-      const exp = document.createElement('button');
-      exp.type = 'button';
-      exp.className = 'ytc-bk-exp';
-      exp.setAttribute('aria-expanded', String(!!g.open));
-      exp.setAttribute('aria-label', `Details for ${g.label}`);
-      exp.textContent = '\u203a';
-      exp.addEventListener('click', () => {
-        const open = det.hidden;
-        det.hidden = !open;
-        exp.setAttribute('aria-expanded', String(open));
-      });
+      } else det.textContent = g.detail;
+      const exp = bkArrow(det, `Details for ${g.label}`);
 
       irow.append(label, exp);
       item.append(irow, det);
@@ -7241,353 +7386,120 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
 
   function renderBackup(panel) {
     panel.textContent = '';
+    const backToBackup = () => { panelState.sub = null; render(); };
 
     if (panelState && panelState.sub === 'export') {
-      const bar = panelHeader('Export', () => { panelState.sub = null; render(); }, 'Custom Collection \u203a Backup');
-      panel.append(bar);
+      panel.append(panelHeader('Export', backToBackup, 'Custom Collection \u203a Backup'));
       panel.setAttribute('aria-label', 'Export');
-
-      const groups = storedGroupsForExport();
-      const selected = new Set(groups.map((g) => g.id));
-
-      const card = document.createElement('div');
-      card.className = 'ytc-bk-card';
-
-      const fmtField = document.createElement('div');
-      fmtField.className = 'ytc-bk-field';
-      const fmtLab = document.createElement('span');
-      fmtLab.id = 'ytc-export-format-label';
-      fmtLab.textContent = 'Format';
-      let format = 'json';
-      const fmtSeg = segmentedControl('ytc-export-format', [['json', 'JSON'], ['compact', 'Compact'], ['txt', 'TXT']], format, (v) => {
-        format = v;
-        syncExport();
+      renderExportCard(panel, {
+        prefix: 'ytc-',
+        listId: 'ytc-exp',
+        title: 'Select modules',
+        items: storedGroupsForExport(),
+        make: exportSelected,
+        fileName: 'youtube-custom-collection',
       });
-      fmtSeg.setAttribute('aria-labelledby', fmtLab.id);
-      fmtField.append(fmtLab, fmtSeg);
-
-      const head = document.createElement('div');
-      head.className = 'ytc-bk-head';
-      const incTitle = document.createElement('span');
-      incTitle.className = 'ytc-bk-title';
-      incTitle.textContent = 'Select modules';
-      const toggleAll = document.createElement('button');
-      toggleAll.type = 'button';
-      toggleAll.className = 'ytc-bk-link';
-      toggleAll.textContent = 'Deselect all';
-      head.append(incTitle, toggleAll);
-
-      const actions = document.createElement('div');
-      actions.className = 'ytc-bk-actions';
-      const copyBtn = document.createElement('button');
-      copyBtn.id = 'ytc-export-copy';
-      copyBtn.type = 'button';
-      copyBtn.className = 'ytc-bk-btn';
-      copyBtn.textContent = 'Copy';
-      const dlBtn = document.createElement('button');
-      dlBtn.id = 'ytc-export-download';
-      dlBtn.type = 'button';
-      dlBtn.className = 'ytc-bk-btn is-primary';
-      dlBtn.textContent = 'Download .json';
-      actions.append(copyBtn, dlBtn);
-
-      const status = document.createElement('p');
-      status.className = 'ytc-status';
-      status.setAttribute('role', 'status');
-
-      const fbWrap = document.createElement('div');
-      fbWrap.className = 'ytc-bk-fallback';
-      fbWrap.hidden = true;
-      const fbLab = document.createElement('label');
-      fbLab.htmlFor = 'ytc-export-fallback';
-      fbLab.textContent = 'Select and copy backup';
-      const fbBox = document.createElement('textarea');
-      fbBox.id = 'ytc-export-fallback';
-      fbBox.readOnly = true;
-      fbWrap.append(fbLab, fbBox);
-
-      const hideFallback = () => {
-        fbWrap.hidden = true;
-        fbBox.value = '';
-      };
-
-      const syncExport = () => {
-        const allChecked = selected.size === groups.length;
-        toggleAll.textContent = allChecked ? 'Deselect all' : 'Select all';
-        const empty = selected.size === 0;
-        copyBtn.disabled = empty;
-        dlBtn.disabled = empty;
-        dlBtn.textContent = format === 'txt' ? 'Download .txt' : 'Download .json';
-        hideFallback();
-      };
-
-      const listEl = renderChecklist(groups, selected, syncExport, 'ytc-exp');
-
-      toggleAll.addEventListener('click', () => {
-        const checkAll = selected.size !== groups.length;
-        selected.clear();
-        if (checkAll) for (const g of groups) selected.add(g.id);
-        for (const cb of listEl.querySelectorAll('input[type="checkbox"]')) cb.checked = checkAll;
-        syncExport();
-      });
-
-      let copyTimer = 0;
-      copyBtn.addEventListener('click', async () => {
-        clearTimeout(copyTimer);
-        const content = exportSelected(selected, format);
-        try {
-          await navigator.clipboard.writeText(content);
-          hideFallback();
-          copyBtn.textContent = 'Copied';
-          status.textContent = '';
-          copyTimer = setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
-        } catch {
-          status.textContent = 'Clipboard blocked. Select and copy below, or use Download.';
-          fbBox.value = content;
-          fbWrap.hidden = false;
-          fbBox.focus();
-          fbBox.select();
-        }
-      });
-
-      let dlTimer = 0;
-      dlBtn.addEventListener('click', () => {
-        clearTimeout(dlTimer);
-        const ext = format === 'txt' ? 'txt' : 'json';
-        const content = exportSelected(selected, format);
-        const stamp = new Date().toISOString().slice(0, 10);
-        const blob = new Blob([content], { type: ext === 'txt' ? 'text/plain' : 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `youtube-custom-collection-${stamp}.${ext}`;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        dlBtn.textContent = 'Downloaded';
-        dlTimer = setTimeout(() => { if (dlBtn.isConnected) syncExport(); }, 1500);
-      });
-
-      card.append(fmtField, head, listEl, actions, fbWrap);
-      panel.append(card, status);
-      syncExport();
-      panel.focus({ preventScroll: true });
       return;
     }
 
     if (panelState && panelState.sub === 'import') {
-      const bar = panelHeader('Import', () => { panelState.sub = null; render(); }, 'Custom Collection \u203a Backup');
-      panel.append(bar);
+      panel.append(panelHeader('Import', backToBackup, 'Custom Collection \u203a Backup'));
       panel.setAttribute('aria-label', 'Import');
-
-      const warn = document.createElement('div');
-      warn.className = 'ytc-bk-warn';
-      warn.textContent = 'Importing will replace the settings you check below. Unchecked sections stay untouched.';
-      panel.append(warn);
-
-      const srcCard = document.createElement('div');
-      srcCard.className = 'ytc-bk-card';
-
-      const srcTitle = document.createElement('p');
-      srcTitle.className = 'ytc-bk-title';
-      srcTitle.textContent = 'Choose a backup source';
-
-      const fileInput = document.createElement('input');
-      fileInput.id = 'ytc-backup-file';
-      fileInput.type = 'file';
-      fileInput.accept = '.json,application/json';
-      fileInput.hidden = true;
-      fileInput.style.display = 'none';
-
-      const fileRow = document.createElement('div');
-      fileRow.className = 'ytc-bk-src';
-      const fileBtn = document.createElement('button');
-      fileBtn.id = 'ytc-backup-file-btn';
-      fileBtn.type = 'button';
-      fileBtn.className = 'ytc-bk-btn';
-      fileBtn.textContent = 'Select .json file';
-      const fileName = document.createElement('span');
-      fileName.className = 'ytc-bk-file-name';
-      fileName.textContent = '';
-      const clearFileBtn = document.createElement('button');
-      clearFileBtn.id = 'ytc-backup-file-clear';
-      clearFileBtn.type = 'button';
-      clearFileBtn.className = 'ytc-bk-link';
-      clearFileBtn.textContent = 'Clear';
-      clearFileBtn.hidden = true;
-      fileRow.append(fileBtn, fileName, clearFileBtn);
-
-      const pasteHead = document.createElement('div');
-      pasteHead.className = 'ytc-bk-head';
-      const pasteLab = document.createElement('label');
-      pasteLab.htmlFor = 'ytc-backup';
-      pasteLab.style.fontSize = '12px';
-      pasteLab.textContent = 'Or paste JSON';
-      const clearPasteBtn = document.createElement('button');
-      clearPasteBtn.id = 'ytc-backup-paste-clear';
-      clearPasteBtn.type = 'button';
-      clearPasteBtn.className = 'ytc-bk-link';
-      clearPasteBtn.textContent = 'Clear';
-      clearPasteBtn.hidden = true;
-      pasteHead.append(pasteLab, clearPasteBtn);
-
-      const box = document.createElement('textarea');
-      box.id = 'ytc-backup';
-      box.className = 'ytc-bk-ta';
-      box.spellcheck = false;
-      box.placeholder = 'Paste exported JSON here';
-
-      const srcHint = document.createElement('p');
-      srcHint.className = 'ytc-bk-hint';
-
-      srcCard.append(srcTitle, fileRow, fileInput, pasteHead, box, srcHint);
-      panel.append(srcCard);
-
-      const previewWrap = document.createElement('div');
-      const status = document.createElement('p');
-      status.className = 'ytc-status';
-      status.setAttribute('role', 'status');
-      panel.append(previewWrap, status);
-
-      let fileText = '';
-      let loadedFileName = '';
+      panel.append(bkEl('div', 'ytc-bk-warn', 'Importing will replace the settings you check below. Unchecked sections stay untouched.'));
+      const source = renderSourceCard(panel, { prefix: 'ytc-', onChange: () => renderPreview() });
 
       function renderPreview() {
-        previewWrap.textContent = '';
-        const hasFile = Boolean(loadedFileName);
-        const hasPaste = Boolean(box.value.trim());
-
-        fileBtn.disabled = hasPaste;
-        clearFileBtn.hidden = !hasFile;
-        fileName.textContent = loadedFileName;
-
-        box.disabled = hasFile;
-        clearPasteBtn.hidden = !hasPaste;
-
-        if (hasFile) srcHint.textContent = 'Clear the selected file to paste JSON instead.';
-        else if (hasPaste) srcHint.textContent = 'Clear the pasted JSON to select a file instead.';
-        else srcHint.textContent = 'Also accepts backups exported from standalone YouTube scripts.';
-
-        const raw = hasFile ? fileText : box.value;
+        importDisarm = null;
+        source.preview.textContent = '';
+        const raw = source.read();
         if (!raw.trim()) return;
-
         const parsed = parseExport(raw);
-        if (parsed.error) {
-          const errCard = document.createElement('div');
-          errCard.className = 'ytc-bk-card';
-          const err = document.createElement('p');
-          err.className = 'ytc-bk-err';
-          err.textContent = parsed.error;
-          errCard.append(err);
-          previewWrap.append(errCard);
-          return;
-        }
-
-        const groups = groupParsedImport(parsed);
+        const groups = parsed.error ? [] : groupParsedImport(parsed);
         if (!groups.length) {
-          const errCard = document.createElement('div');
-          errCard.className = 'ytc-bk-card';
-          const err = document.createElement('p');
-          err.className = 'ytc-bk-err';
-          err.textContent = 'No recognised settings found in this backup.';
-          errCard.append(err);
-          previewWrap.append(errCard);
+          source.error(parsed.error || 'No recognised settings found in this backup.');
           return;
         }
 
         const checked = new Set(groups.map((g) => g.id));
-        const pCard = document.createElement('div');
-        pCard.className = 'ytc-bk-card';
-        pCard.id = 'ytc-import-preview';
+        const card = bkEl('div', 'ytc-bk-card');
+        card.id = 'ytc-import-preview';
+        const head = bkEl('div', 'ytc-bk-head');
+        const all = bkButton('ytc-import-all', 'ytc-bk-link', 'Deselect all');
+        const title = bkEl('span', 'ytc-bk-title');
+        head.append(title, all);
+        const applyBtn = bkButton('ytc-import', 'ytc-bk-btn is-primary', '');
+        let armed = false;
 
-        const pHead = document.createElement('div');
-        pHead.className = 'ytc-bk-head';
-        const pTitle = document.createElement('span');
-        pTitle.className = 'ytc-bk-title';
-        pTitle.textContent = 'Import preview (not applied yet)';
-        const pToggle = document.createElement('button');
-        pToggle.type = 'button';
-        pToggle.className = 'ytc-bk-link';
-        pToggle.textContent = 'Deselect all';
-        pHead.append(pTitle, pToggle);
+        // A section with a list that takes the place of the user's says so on a line of its own
+        for (const g of groups) {
+          g.replaces = importReplaces(g);
+          if (!g.replaces.length) continue;
+          g.note = bkEl('p', 'ytc-bk-note');
+          g.decorate = ({ irow }) => irow.after(g.note);
+        }
+        const swaps = () => groups.filter((g) => checked.has(g.id) && !g.done).flatMap((g) => g.replaces);
 
-        const applyBtn = document.createElement('button');
-        applyBtn.id = 'ytc-import';
-        applyBtn.type = 'button';
-        applyBtn.className = 'ytc-bk-btn is-primary';
-
-        const syncApply = () => {
-          const count = groups.filter((g) => checked.has(g.id)).reduce((sum, g) => sum + g.entries.length, 0);
-          pToggle.textContent = checked.size === groups.length ? 'Deselect all' : 'Select all';
-          applyBtn.disabled = checked.size === 0;
-          applyBtn.textContent = count
-            ? `Apply ${count} checked setting${count === 1 ? '' : 's'}`
-            : 'Select at least one section';
+        const sync = () => {
+          armed = false;
+          importDisarm = null;
+          applyBtn.classList.remove('is-armed');
+          for (const g of groups) {
+            if (g.note) g.note.textContent = `${g.done ? 'Replaced' : checked.has(g.id) ? 'Replaces' : 'Keeps'} your ${listWords(g.replaces)}`;
+          }
+          const picked = groups.filter((g) => checked.has(g.id));
+          const count = picked.reduce((sum, g) => sum + g.entries.length, 0);
+          title.textContent = `Import preview (${count && picked.every((g) => g.done) ? 'already applied' : 'not applied yet'})`;
+          all.textContent = checked.size === groups.length ? 'Deselect all' : 'Select all';
+          applyBtn.disabled = !count;
+          applyBtn.textContent = count ? `Apply ${vfPlural(count, 'checked setting')}` : 'Select at least one section';
         };
 
-        const listEl = renderChecklist(groups, checked, syncApply, 'ytc-imp');
-        pToggle.addEventListener('click', () => {
+        const listEl = renderChecklist(groups, checked, sync, 'ytc-imp');
+        all.addEventListener('click', () => {
           const checkAll = checked.size !== groups.length;
           checked.clear();
           if (checkAll) for (const g of groups) checked.add(g.id);
           for (const cb of listEl.querySelectorAll('input[type="checkbox"]')) cb.checked = checkAll;
-          syncApply();
+          sync();
         });
 
         applyBtn.addEventListener('click', () => {
-          if (!checked.size) return;
-          status.textContent = applyCheckedImport(parsed, checked);
+          const lost = swaps();
+          if (lost.length && !armed) {
+            armed = true;
+            applyBtn.classList.add('is-armed');
+            applyBtn.textContent = `Click again to replace ${lost.length === 1 ? lost[0] : 'your data'}`;
+            importDisarm = sync;
+            return;
+          }
+          const picked = groups.filter((g) => checked.has(g.id));
+          source.status.textContent = applyCheckedImport(parsed, picked);
+          for (const g of picked) g.done = true;
+          sync();
         });
+        applyBtn.addEventListener('blur', () => { if (armed) sync(); });
 
-        pCard.append(pHead, listEl);
-        if (parsed.skipped.length) {
-          const sk = document.createElement('p');
-          sk.className = 'ytc-bk-hint';
-          sk.textContent = `${parsed.skipped.length} unknown or invalid key${parsed.skipped.length === 1 ? '' : 's'} will be skipped.`;
-          pCard.append(sk);
+        card.append(head, listEl);
+        const { count, text } = skippedSummary(parsed);
+        if (count) {
+          const line = bkEl('p', 'ytc-bk-hint', `${text} will be skipped.`);
+          if (parsed.skipped.length) {
+            const item = bkEl('div', 'ytc-bk-item');
+            const irow = bkEl('div', 'ytc-bk-irow');
+            const det = bkEl('div', 'ytc-bk-det', parsed.skipped.join(', '));
+            det.hidden = true;
+            irow.append(line, bkArrow(det, 'Names of the skipped settings'));
+            item.append(irow, det);
+            card.append(item);
+          } else card.append(line);
         }
-        pCard.append(applyBtn);
-        previewWrap.append(pCard);
-        syncApply();
+        card.append(applyBtn);
+        source.preview.append(card);
+        sync();
       }
 
-      fileBtn.addEventListener('click', () => fileInput.click());
-      fileInput.addEventListener('change', async () => {
-        const file = fileInput.files && fileInput.files[0];
-        fileInput.value = '';
-        if (!file) return;
-        if (file.size > BACKUP_MAX_BYTES) {
-          status.textContent = 'File is too large (max 2 MB).';
-          return;
-        }
-        try {
-          fileText = await file.text();
-          loadedFileName = file.name;
-          status.textContent = '';
-          renderPreview();
-        } catch {
-          status.textContent = 'Could not read that file.';
-        }
-      });
-      clearFileBtn.addEventListener('click', () => {
-        fileText = '';
-        loadedFileName = '';
-        status.textContent = '';
-        renderPreview();
-      });
-      clearPasteBtn.addEventListener('click', () => {
-        box.value = '';
-        status.textContent = '';
-        renderPreview();
-      });
-      box.addEventListener('input', () => {
-        status.textContent = '';
-        renderPreview();
-      });
-
       renderPreview();
-      fileBtn.focus();
+      source.focus();
       return;
     }
 
@@ -7609,7 +7521,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       btn.append(chev);
       return btn;
     };
-    const expRow = mkNav('Export', storedCount ? `${storedCount} keys` : 'Defaults only', () => {
+    const expRow = mkNav('Export', storedCount ? vfPlural(storedCount, 'setting') : 'Defaults only', () => {
       panelState.sub = 'export';
       render();
     });
