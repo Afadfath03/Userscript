@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.29
+// @version      8.30
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1067,6 +1067,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietDescChannelCard', label: 'Hide channel & links card', type: 'toggle', group: 'Description', def: false },
             { key: 'quietDescVideoDetails', label: 'Hide Video details', type: 'toggle', group: 'Description', def: false },
             { key: 'quietDescMusic', label: 'Hide Music section', type: 'toggle', group: 'Description', def: false },
+            { key: 'quietDescGame', label: 'Hide Game section', type: 'toggle', group: 'Description', def: false },
           ],
           summary: () => {
             const sub = featureById('quiet').subsections[2];
@@ -6238,6 +6239,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-desc-video-details ytd-structured-description-content-renderer ytd-item-section-renderer[section-identifier="video-details-section"]{display:none!important}' +
       // Only the card list that holds a video's songs; other card lists in the description stay
       'html.ytc-quiet-desc-music ytd-structured-description-content-renderer ytd-horizontal-card-list-renderer[has-video-attribute-view-models]{display:none!important}' +
+      'html.ytc-quiet-desc-game [data-ytc-quiet-game]{display:none!important}' +
       'html.ytc-quiet-shorts-like ytd-shorts like-button-view-model,' +
       'html.ytc-quiet-shorts-like reel-action-bar-view-model like-button-view-model,' +
       'html.ytc-quiet-shorts-like ytd-shorts #like-button{display:none!important}' +
@@ -6305,11 +6307,14 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'berita',
     ]);
     const NEWS_ATTR = 'data-ytc-quiet-news';
-    let newsRaf = 0;
-    let newsObserver = null;
+    // The description's Game, Album and Podcast cards are the same element. The badge is the only
+    // difference, and it reads "Game" on both English and Indonesian YouTube
+    const GAME_BADGE = 'game';
+    const GAME_ATTR = 'data-ytc-quiet-game';
+    let marksRaf = 0;
+    let marksObserver = null;
 
     function syncNews() {
-      newsRaf = 0;
       if (!flag('quietNews')) {
         for (const el of document.querySelectorAll(`[${NEWS_ATTR}]`)) el.removeAttribute(NEWS_ATTR);
         return;
@@ -6323,8 +6328,29 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       }
     }
 
-    const scheduleNews = () => {
-      if (!newsRaf) newsRaf = requestAnimationFrame(syncNews);
+    function syncGame() {
+      if (!flag('quietDescGame')) {
+        for (const el of document.querySelectorAll(`[${GAME_ATTR}]`)) el.removeAttribute(GAME_ATTR);
+        return;
+      }
+      for (const section of document.querySelectorAll('ytd-structured-description-content-renderer ytd-item-section-renderer[section-identifier="hero-card"]')) {
+        const badges = [...section.querySelectorAll('.ytHeroCardBodyViewModelBadge')];
+        const isGame = badges.length > 0 && badges.every((badge) => badge.textContent.trim().toLowerCase() === GAME_BADGE);
+        section.toggleAttribute(GAME_ATTR, isGame);
+      }
+    }
+
+    // News shelves and Game sections are told apart by their text, so they are marked again when the page changes
+    const marksOn = () => flag('quietNews') || flag('quietDescGame');
+
+    function syncMarks() {
+      marksRaf = 0;
+      syncNews();
+      syncGame();
+    }
+
+    const scheduleMarks = () => {
+      if (!marksRaf) marksRaf = requestAnimationFrame(syncMarks);
     };
 
     function apply() {
@@ -6333,25 +6359,21 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-ambient', flag('quietAmbient'));
       root.classList.toggle('ytc-quiet-shorts', flag('quietShorts'));
       root.classList.toggle('ytc-quiet-top-live-games', flag('quietTopLiveGames'));
-      const newsOn = flag('quietNews');
-      root.classList.toggle('ytc-quiet-news', newsOn);
-      if (newsOn) {
-        if (!newsObserver && document.documentElement) {
-          newsObserver = new MutationObserver(scheduleNews);
-          newsObserver.observe(document.documentElement, { childList: true, subtree: true });
+      root.classList.toggle('ytc-quiet-news', flag('quietNews'));
+      if (marksOn()) {
+        if (!marksObserver) {
+          marksObserver = new MutationObserver(scheduleMarks);
+          // A reused card can change only the text of its badge
+          marksObserver.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
         }
-        syncNews();
       } else {
-        if (newsObserver) {
-          newsObserver.disconnect();
-          newsObserver = null;
+        if (marksObserver) {
+          marksObserver.disconnect();
+          marksObserver = null;
         }
-        if (newsRaf) {
-          cancelAnimationFrame(newsRaf);
-          newsRaf = 0;
-        }
-        for (const el of document.querySelectorAll(`[${NEWS_ATTR}]`)) el.removeAttribute(NEWS_ATTR);
+        if (marksRaf) cancelAnimationFrame(marksRaf);
       }
+      syncMarks();
       root.classList.toggle('ytc-quiet-comments', flag('quietComments'));
       root.classList.toggle('ytc-quiet-chat', flag('quietChat'));
       root.classList.toggle('ytc-quiet-promos', flag('quietPromos'));
@@ -6382,6 +6404,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-desc-channel-card', flag('quietDescChannelCard'));
       root.classList.toggle('ytc-quiet-desc-video-details', flag('quietDescVideoDetails'));
       root.classList.toggle('ytc-quiet-desc-music', flag('quietDescMusic'));
+      root.classList.toggle('ytc-quiet-desc-game', flag('quietDescGame'));
       root.classList.toggle('ytc-quiet-shorts-like', flag('quietShortsLike'));
       root.classList.toggle('ytc-quiet-shorts-dislike', flag('quietShortsDislike'));
       root.classList.toggle('ytc-quiet-shorts-comment', flag('quietShortsComment'));
@@ -6432,7 +6455,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
 
     document.addEventListener('yt-navigate-finish', () => {
       paused = new WeakMap();
-      if (flag('quietNews')) scheduleNews();
+      if (marksOn()) scheduleMarks();
     });
     document.addEventListener('ytc-change', () => { paused = new WeakMap(); apply(); });
     apply();

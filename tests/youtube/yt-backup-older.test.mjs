@@ -103,6 +103,15 @@ sections.push(async () => {
   check('8.27: every value comes in', r.get('vfShortsFilter').contrast === 90 && r.get('vfHeight') === 'medium' && r.get('watchSplitFill') === 'width' && r.get('shortsOn') === true && !r.preview.includes('skipped'), r.preview.slice(-120));
 });
 
+// 4. 8.29 has no Hide Game section: it stays off, and the switches next to it come in
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietDescMusic: true, quietDescVideoDetails: true, quietDescChannelCard: false }), version: '8.29' });
+  check('8.29: the description switches come in and Hide Game section uses its default',
+    r.get('quietDescMusic') === true && r.get('quietDescVideoDetails') === true && r.get('quietDescChannelCard') === false && r.get('quietDescGame') === undefined && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ quietDescGame: true }), version: '8.30' });
+  check('8.30: Hide Game section comes in', next.get('quietDescGame') === true && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
 await Promise.all(sections.map((s) => s()));
 await browser.close();
 server.close();

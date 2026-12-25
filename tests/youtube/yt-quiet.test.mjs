@@ -4,6 +4,11 @@ import http from 'node:http';
 
 const SCRIPT = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
+// YouTube uses the same section for a game, an album and a podcast; only the badge tells them apart
+const heroCard = (id, badge, title) => `<ytd-item-section-renderer id="${id}" section-identifier="hero-card"><div id="contents"><yt-card-view-model>
+  <yt-hero-card-body-view-model><yt-thumbnail-badge-view-model class="ytHeroCardBodyViewModelBadge"><badge-shape><div class="ytBadgeShapeText">${badge}</div></badge-shape></yt-thumbnail-badge-view-model>
+  <yt-content-metadata-view-model><span>${title}</span></yt-content-metadata-view-model></yt-hero-card-body-view-model></yt-card-view-model></div></ytd-item-section-renderer>`;
+
 const FIXTURE = `<!doctype html><html><body>
   <ytd-thumbnail id="thumb"><video id="preview" muted playsinline></video></ytd-thumbnail>
   <div id="movie_player"><video id="main" muted playsinline></video></div>
@@ -86,6 +91,9 @@ const FIXTURE = `<!doctype html><html><body>
           <yt-video-attributes-section-view-model id="desc-places"><div class="videoAttributesSectionViewModelHost"><h3 class="videoAttributesSectionViewModelTitle">Places mentioned</h3></div></yt-video-attributes-section-view-model>
           <ytd-horizontal-card-list-renderer id="desc-music" has-video-attribute-view-models>Music 1 song</ytd-horizontal-card-list-renderer>
           <ytd-horizontal-card-list-renderer id="desc-cards">Another card list</ytd-horizontal-card-list-renderer>
+          ${heroCard('desc-game', 'Game', 'Minecraft')}
+          ${heroCard('desc-album', 'Album', 'Game')}
+          ${heroCard('desc-podcast', 'Podcast', 'The Game Show')}
         </div>
       </ytd-structured-description-content-renderer>
     </div>
@@ -198,7 +206,7 @@ const sections = ['#shelf', '#section', '#search-shorts-grid', '#search-regular-
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
   '#suggested', '#bigpanel', '#miniplayer',
   '#action-like', '#action-ask', '#action-download', '#action-share', '#action-clip', '#action-thanks',
-  '#desc-summary', '#desc-ask', '#desc-transcript', '#desc-channel-card', '#desc-video-details', '#desc-places', '#desc-music', '#desc-cards',
+  '#desc-summary', '#desc-ask', '#desc-transcript', '#desc-channel-card', '#desc-video-details', '#desc-places', '#desc-music', '#desc-cards', '#desc-game', '#desc-album', '#desc-podcast',
   '#shorts-nav-container', '#shorts-like', '#shorts-dislike',
   '#shorts-comment', '#shorts-save', '#shorts-share', '#shorts-remix', '#shorts-sound'];
 const visible = [];
@@ -240,6 +248,41 @@ await set('ytc.quietTickets', false);
 await page.waitForTimeout(80);
 check('Music section and event tickets come back when switched off',
   (await display('#desc-music')) !== 'none' && (await display('#ticket-shelf')) !== 'none');
+
+// Game section: the album and podcast cards share its element, so only the badge decides
+const setBadge = (id, text) =>
+  page.evaluate(([i, t]) => { document.querySelector(`#${i} .ytBadgeShapeText`).firstChild.data = t; }, [id, text]);
+await set('ytc.quietDescGame', true);
+await page.waitForTimeout(80);
+check('Game section hides when switched on', (await display('#desc-game')) === 'none');
+check('album and podcast cards stay, also when their title says Game',
+  (await display('#desc-album')) !== 'none' && (await display('#desc-podcast')) !== 'none');
+await setBadge('desc-game', 'Album');
+await setBadge('desc-podcast', 'Game');
+await page.waitForTimeout(120);
+check('a section YouTube reuses for the next video follows its new badge',
+  (await display('#desc-game')) !== 'none' && (await display('#desc-podcast')) === 'none');
+await setBadge('desc-game', 'Game');
+await setBadge('desc-podcast', 'Podcast');
+await page.evaluate(() => {
+  const late = document.getElementById('desc-game').cloneNode(true);
+  late.id = 'desc-game-late';
+  late.removeAttribute('data-ytc-quiet-game');
+  document.querySelector('#structured-description #items').append(late);
+});
+await page.waitForTimeout(120);
+check('a Game section added later is hidden too', (await display('#desc-game-late')) === 'none' && (await display('#desc-game')) === 'none');
+await set('ytc.quietNews', true);
+await set('ytc.quietNews', false);
+await setBadge('desc-podcast', 'Game');
+await page.waitForTimeout(120);
+check('Hide Game section keeps working after Hide news shelves is switched off', (await display('#desc-podcast')) === 'none');
+await setBadge('desc-podcast', 'Podcast');
+await set('ytc.quietDescGame', false);
+await page.waitForTimeout(80);
+check('Game section comes back when switched off, with no marker left behind',
+  (await display('#desc-game')) !== 'none' && (await page.locator('[data-ytc-quiet-game]').count()) === 0);
+await page.evaluate(() => document.getElementById('desc-game-late').remove());
 
 // Turning a section on hides only that section
 await set('ytc.quietComments', true);
