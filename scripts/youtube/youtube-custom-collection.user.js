@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.30
+// @version      8.31
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1111,6 +1111,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quietChannelVideo', label: 'Hide channel featured video', type: 'toggle', group: 'Channel', def: false },
             { key: 'quietSuggested', label: 'Hide player suggestion bubble', type: 'toggle', group: 'Player', def: false },
             { key: 'quietMiniplayer', label: 'Hide miniplayer', type: 'toggle', group: 'Player', def: false },
+            { key: 'quietResumeMini', label: 'Close "Continue watching" miniplayer', type: 'toggle', group: 'Player', def: false },
           ],
           summary: () => {
             const sub = featureById('quiet').subsections[4];
@@ -6194,6 +6195,11 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-suggested .ytp-suggested-action{display:none!important}' +
       'html.ytc-quiet-info-panels ytd-info-panel-container-renderer{display:none!important}' +
       'html.ytc-quiet-miniplayer ytd-miniplayer{display:none!important}' +
+      // The Continue watching miniplayer opens with an empty subtitle, one the user opens never does. It stays
+      // hidden until its label arrives and it can be closed, for 5 seconds at most
+      '@keyframes ytc-quiet-resume-wait{from,to{opacity:0;visibility:hidden}}' +
+      'html.ytc-quiet-resume ytd-miniplayer:has(.ytdMiniplayerInfoBarSubtitle h1:empty) .ytdMiniplayerComponentContent{animation:ytc-quiet-resume-wait 5s}' +
+      'html.ytc-quiet-resume ytd-miniplayer[data-ytc-quiet-resume] .ytdMiniplayerComponentContent{opacity:0!important;visibility:hidden!important}' +
       'html.ytc-quiet-action-ask ytd-watch-metadata #actions yt-button-view-model:has(button[aria-label="Ask" i],button[aria-label="Tanya" i]),' +
       'html.ytc-quiet-action-ask ytd-watch-metadata #actions ytd-button-renderer:has(button[aria-label="Ask" i],button[aria-label="Tanya" i]),' +
       'html.ytc-quiet-action-ask #ytc-watch-more-btns [data-ytc-more-kind="ask"],' +
@@ -6311,6 +6317,13 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     // difference, and it reads "Game" on both English and Indonesian YouTube
     const GAME_BADGE = 'game';
     const GAME_ATTR = 'data-ytc-quiet-game';
+    // The subtitle of the miniplayer YouTube opens by itself for the last unfinished video. The account
+    // remembers that video, so it also shows up in another browser
+    const RESUME_LABELS = new Set(['continue watching', 'teruskan menonton']);
+    const RESUME_ATTR = 'data-ytc-quiet-resume';
+    let miniplayer = null;
+    // The close button already clicked for the miniplayer that is open now
+    let resumeClose = null;
     let marksRaf = 0;
     let marksObserver = null;
 
@@ -6340,8 +6353,22 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       }
     }
 
-    // News shelves and Game sections are told apart by their text, so they are marked again when the page changes
-    const marksOn = () => flag('quietNews') || flag('quietDescGame');
+    // Runs on every page change, not once per frame: a frame later the miniplayer could already be seen
+    function syncResume() {
+      if (!miniplayer?.isConnected) miniplayer = document.querySelector('ytd-miniplayer');
+      if (!miniplayer) return;
+      const label = miniplayer.querySelector('.ytdMiniplayerInfoBarSubtitle h1')?.textContent.trim().toLowerCase();
+      // Only a playlist shows its position there, so one that has the same name is left alone
+      const resume = RESUME_LABELS.has(label) && !miniplayer.querySelector('.ytdMiniplayerInfoBarPlaylistIndex') && flag('quietResumeMini');
+      miniplayer.toggleAttribute(RESUME_ATTR, resume);
+      const close = resume ? miniplayer.querySelector('.ytp-miniplayer-close-button') : null;
+      const isNew = close !== resumeClose;
+      resumeClose = close;
+      if (close && isNew) close.click();
+    }
+
+    // These are told apart by their text, so they are checked again when the page changes
+    const marksOn = () => flag('quietNews') || flag('quietDescGame') || flag('quietResumeMini');
 
     function syncMarks() {
       marksRaf = 0;
@@ -6362,7 +6389,10 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-news', flag('quietNews'));
       if (marksOn()) {
         if (!marksObserver) {
-          marksObserver = new MutationObserver(scheduleMarks);
+          marksObserver = new MutationObserver(() => {
+            syncResume();
+            scheduleMarks();
+          });
           // A reused card can change only the text of its badge
           marksObserver.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
         }
@@ -6374,6 +6404,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
         if (marksRaf) cancelAnimationFrame(marksRaf);
       }
       syncMarks();
+      syncResume();
       root.classList.toggle('ytc-quiet-comments', flag('quietComments'));
       root.classList.toggle('ytc-quiet-chat', flag('quietChat'));
       root.classList.toggle('ytc-quiet-promos', flag('quietPromos'));
@@ -6390,6 +6421,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       root.classList.toggle('ytc-quiet-suggested', flag('quietSuggested'));
       root.classList.toggle('ytc-quiet-info-panels', flag('quietInfoPanels'));
       root.classList.toggle('ytc-quiet-miniplayer', flag('quietMiniplayer'));
+      root.classList.toggle('ytc-quiet-resume', flag('quietResumeMini'));
       root.classList.toggle('ytc-quiet-action-ask', flag('quietActionAsk'));
       root.classList.toggle('ytc-quiet-action-download', flag('quietActionDownload'));
       root.classList.toggle('ytc-quiet-action-share', flag('quietActionShare'));

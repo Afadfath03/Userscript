@@ -112,6 +112,15 @@ sections.push(async () => {
   check('8.30: Hide Game section comes in', next.get('quietDescGame') === true && !next.preview.includes('skipped'), next.preview.slice(-120));
 });
 
+// 5. 8.30 has no Close "Continue watching" miniplayer: it stays off, and Hide miniplayer comes in
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietMiniplayer: true, quietSuggested: false }), version: '8.30' });
+  check('8.30: the player switches come in and Close "Continue watching" miniplayer uses its default',
+    r.get('quietMiniplayer') === true && r.get('quietSuggested') === false && r.get('quietResumeMini') === undefined && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ quietResumeMini: true }), version: '8.31' });
+  check('8.31: Close "Continue watching" miniplayer comes in', next.get('quietResumeMini') === true && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
 await Promise.all(sections.map((s) => s()));
 await browser.close();
 server.close();
