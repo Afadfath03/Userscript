@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.32
+// @version      8.33
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -1062,13 +1062,15 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           rows: [
             { key: 'quietPreviews', label: 'Stop thumbnail previews', type: 'toggle', def: true },
             { key: 'quietEndScreen', label: 'Hide end screen', type: 'toggle', def: true },
+            { key: 'quietInfoCards', label: 'Hide info cards', sub: 'The "i" button and pop-ups on the video.', type: 'toggle', def: false },
             { key: 'quietAmbient', label: 'Disable ambient mode', type: 'toggle', def: true },
             { key: 'answer', label: 'Dismiss paused prompt', type: 'choice', def: 'yes', options: PROMPTS },
           ],
           summary: () => {
             const t = ['quietPreviews', 'quietEndScreen', 'quietAmbient'].filter((k) => get(k, true) === true).length;
+            const c = get('quietInfoCards', false) === true ? 1 : 0;
             const p = get('answer', 'yes') !== 'leave' ? 1 : 0;
-            return `${t + p} of 4 on`;
+            return `${t + c + p} of 5 on`;
           },
         },
         {
@@ -1099,6 +1101,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           rows: [
             { key: 'quietComments', label: 'Hide comments', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietChat', label: 'Hide live chat', type: 'toggle', group: 'Panels', def: false },
+            { key: 'quietRelated', label: 'Hide related videos', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietMerch', label: 'Hide merch shelf', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietTickets', label: 'Hide event tickets', type: 'toggle', group: 'Panels', def: false },
             { key: 'quietDonation', label: 'Hide donation shelves', type: 'toggle', group: 'Panels', def: false },
@@ -6288,6 +6291,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     style.id = 'ytc-quiet';
     style.textContent =
       'html.ytc-quiet-end .ytp-ce-element,html.ytc-quiet-end .ytp-videowall-still,html.ytc-quiet-end .ytp-endscreen-content{display:none!important}' +
+      'html.ytc-quiet-cards .ytp-cards-button,html.ytc-quiet-cards .ytp-cards-teaser,html.ytc-quiet-cards .iv-drawer{display:none!important}' +
       'html.ytc-quiet-ambient #cinematics{display:none!important}' +
       'html.ytc-quiet-shorts ytd-reel-shelf-renderer,' +
       'html.ytc-quiet-shorts ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),' +
@@ -6304,6 +6308,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       'html.ytc-quiet-news grid-shelf-view-model:has(a[href="/feed/news_destination"],a[href^="/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"]){display:none!important}' +
       'html.ytc-quiet-comments ytd-comments#comments{display:none!important}' +
       'html.ytc-quiet-chat ytd-live-chat-frame#chat{display:none!important}' +
+      // Hidden, not removed: autoplay picks the next video from these links
+      'html.ytc-quiet-related ytd-watch-flexy #related{display:none!important}' +
       'html.ytc-quiet-promos ytd-mealbar-promo-renderer,' +
       'html.ytc-quiet-promos ytd-statement-banner-renderer,' +
       'html.ytc-quiet-promos ytd-banner-promo-renderer{display:none!important}' +
@@ -6510,6 +6516,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     function apply() {
       const root = document.documentElement;
       root.classList.toggle('ytc-quiet-end', flag('quietEndScreen'));
+      root.classList.toggle('ytc-quiet-cards', flag('quietInfoCards'));
       root.classList.toggle('ytc-quiet-ambient', flag('quietAmbient'));
       root.classList.toggle('ytc-quiet-shorts', flag('quietShorts'));
       root.classList.toggle('ytc-quiet-top-live-games', flag('quietTopLiveGames'));
@@ -6534,6 +6541,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       syncResume();
       root.classList.toggle('ytc-quiet-comments', flag('quietComments'));
       root.classList.toggle('ytc-quiet-chat', flag('quietChat'));
+      root.classList.toggle('ytc-quiet-related', flag('quietRelated'));
       root.classList.toggle('ytc-quiet-promos', flag('quietPromos'));
       root.classList.toggle('ytc-quiet-merch', flag('quietMerch'));
       root.classList.toggle('ytc-quiet-tickets', flag('quietTickets'));

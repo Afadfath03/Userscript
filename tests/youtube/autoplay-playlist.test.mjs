@@ -4,7 +4,7 @@ import http from 'node:http';
 
 const PAGE = (items, selected, related = 'RELATED001') => `<!doctype html><html><body>
   <div id="movie_player"><video></video><div class="ytp-right-controls"></div></div>
-  <div id="secondary">
+  <ytd-watch-flexy><div id="secondary">
     <ytd-playlist-panel-renderer>
       ${items
         .map(
@@ -15,10 +15,10 @@ const PAGE = (items, selected, related = 'RELATED001') => `<!doctype html><html>
         )
         .join('')}
     </ytd-playlist-panel-renderer>
-    <ytd-watch-next-secondary-results-renderer>
+    <div id="related"><ytd-watch-next-secondary-results-renderer>
       <ytd-compact-video-renderer><a id="thumbnail" href="/watch?v=${related}">related</a></ytd-compact-video-renderer>
-    </ytd-watch-next-secondary-results-renderer>
-  </div>
+    </ytd-watch-next-secondary-results-renderer></div>
+  </div></ytd-watch-flexy>
 </body></html>`;
 
 const scripts = {
@@ -32,6 +32,7 @@ const check = (name, ok) => {
   if (!ok) failures++;
 };
 
+let relatedDisplay = '';
 async function run({ which, items, selected, store, wait = 120, advance = null }) {
   const html = PAGE(items, selected);
   const server = http.createServer((req, res) => {
@@ -92,6 +93,7 @@ async function run({ which, items, selected, store, wait = 120, advance = null }
   }
   await page.waitForTimeout(wait);
   const clicked = await page.evaluate(() => window.__clicked);
+  relatedDisplay = await page.evaluate(() => getComputedStyle(document.getElementById('related')).display);
   await ctx.close();
   server.close();
   return clicked || '';
@@ -113,6 +115,9 @@ check('a hidden playlist item is skipped', withHidden.includes('/watch?v=AAA4'))
 
 const atEnd = await run({ which: 'collection', items: three, selected: 2, store: { 'ytc.behavior': 'next' } });
 check('the end of a playlist falls back to related, like YouTube', atEnd.includes('/watch?v=RELATED001'));
+
+const quietNext = await run({ which: 'collection', items: three, selected: 2, store: { 'ytc.behavior': 'next', 'ytc.quietRelated': true } });
+check('Hide related videos still lets autoplay open one', relatedDisplay === 'none' && quietNext.includes('/watch?v=RELATED001'));
 
 const waitMode = await run({
   which: 'collection',

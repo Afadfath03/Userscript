@@ -141,6 +141,16 @@ sections.push(async () => {
   check('8.32: a file that names its Player size is taken as it is', size(r) === 'low,width,,520' && !r.preview.includes('skipped'), size(r));
 });
 
+// 8.32 has no Hide related videos and Hide info cards: both stay off, and the switches next to them come in
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietChat: true, quietEndScreen: false }), version: '8.32' });
+  check('8.32: the switches come in, and Hide related videos and Hide info cards use their default',
+    r.get('quietChat') === true && r.get('quietEndScreen') === false && r.get('quietRelated') === undefined && r.get('quietInfoCards') === undefined && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ quietRelated: true, quietInfoCards: true }), version: '8.33' });
+  check('8.33: Hide related videos and Hide info cards come in',
+    next.get('quietRelated') === true && next.get('quietInfoCards') === true && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
 await Promise.all(sections.map((s) => s()));
 await browser.close();
 server.close();

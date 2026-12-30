@@ -13,6 +13,17 @@ const FIXTURE = `<!doctype html><html><body>
   <ytd-thumbnail id="thumb"><video id="preview" muted playsinline></video></ytd-thumbnail>
   <div id="movie_player"><video id="main" muted playsinline></video></div>
   <div class="ytp-ce-element" id="card">end screen card</div>
+  <button class="ytp-button ytp-cards-button" id="info-button">i</button>
+  <div class="ytp-cards-teaser" id="info-teaser">teaser</div>
+  <div class="iv-drawer" id="info-drawer">cards</div>
+  <button class="ytp-button ytp-settings-button" id="player-settings">settings</button>
+  <ytd-watch-flexy id="flexy">
+    <div id="chat-container">chat</div>
+    <ytd-playlist-panel-renderer id="side-playlist">playlist</ytd-playlist-panel-renderer>
+    <div id="donation-shelf">donation</div>
+    <div id="related"><ytd-watch-next-secondary-results-renderer><a href="/watch?v=rel12345678">related</a></ytd-watch-next-secondary-results-renderer></div>
+  </ytd-watch-flexy>
+  <div id="outside"><div id="related">YouTube keeps a second element with this id outside the watch page</div></div>
   <div id="cinematics">ambient glow</div>
   <ytd-reel-shelf-renderer id="shelf">shorts</ytd-reel-shelf-renderer>
   <ytd-rich-section-renderer id="section"><ytd-reel-shelf-renderer>shorts</ytd-reel-shelf-renderer></ytd-rich-section-renderer>
@@ -189,9 +200,23 @@ await page.getByRole('button', { name: 'Back', exact: true }).click();
 await page.waitForTimeout(60);
 await page.getByRole('button', { name: /Playback/ }).click();
 await page.waitForTimeout(60);
+const infoCardsRow = page.locator('#ytc-panel button', { hasText: 'Hide info cards' });
+check('Playback sub-section has Hide info cards off by default', (await infoCardsRow.getAttribute('aria-pressed')) === 'false');
 check('Playback sub-section has 3 toggles on plus Dismiss paused prompt',
   (await page.locator('#ytc-panel button[aria-pressed="true"]').count()) === 3 &&
   (await page.getByLabel('Dismiss paused prompt').inputValue()) === 'yes');
+await infoCardsRow.click();
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(60);
+check('Playback counts Hide info cards: 5 of 5 on', (await page.getByRole('button', { name: /^Playback/ }).textContent()).includes('5 of 5 on'));
+await set('ytc.quietInfoCards', false);
+await page.getByRole('button', { name: /^Watch Page/ }).click();
+await page.waitForTimeout(60);
+check('Watch Page has Hide related videos right after Hide live chat, off by default', await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('#ytc-panel button[aria-pressed]')];
+  const at = rows.findIndex((b) => b.textContent.includes('Hide related videos'));
+  return at > 0 && rows[at].getAttribute('aria-pressed') === 'false' && rows[at - 1].textContent.includes('Hide live chat');
+}));
 await page.getByRole('button', { name: 'Close' }).click();
 
 // Defaults: playback levers on, every section visible
@@ -201,7 +226,7 @@ check('main player is untouched', (await page.evaluate(() => window.wasPaused('m
 check('end screen hidden by default', (await display('#card')) === 'none');
 check('ambient hidden by default', (await display('#cinematics')) === 'none');
 
-const sections = ['#shelf', '#section', '#search-shorts-grid', '#search-regular-grid', '#games-section', '#news-section', '#news-link-section', '#video-titled-news', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#ticket-shelf', '#guide',
+const sections = ['#info-button', '#info-teaser', '#info-drawer', '#flexy #related', '#shelf', '#section', '#search-shorts-grid', '#search-regular-grid', '#games-section', '#news-section', '#news-link-section', '#video-titled-news', '#regular-section', '#comments', '#chat', '#promo', '#merch-shelf', '#ticket-shelf', '#guide',
   '#sec-primary', '#sec-you', '#sec-you-collapsible', '#sec-subs', '#sec-more', '#sec-explore', '#footer',
   '#donation', '#chips', '#postcard', '#clarification', '#playlist', '#nudge', '#chvideo',
   '#suggested', '#bigpanel', '#miniplayer',
@@ -283,6 +308,31 @@ await page.waitForTimeout(80);
 check('Game section comes back when switched off, with no marker left behind',
   (await display('#desc-game')) !== 'none' && (await page.locator('[data-ytc-quiet-game]').count()) === 0);
 await page.evaluate(() => document.getElementById('desc-game-late').remove());
+
+// Info cards: the button, the pop-out and the opened list, but no other player button
+const shown = async (...list) => (await Promise.all(list.map(display))).map((d) => d !== 'none').join();
+await set('ytc.quietInfoCards', true);
+await page.waitForTimeout(80);
+check('info cards hide when switched on', (await shown('#info-button', '#info-teaser', '#info-drawer')) === 'false,false,false');
+check('other player buttons and the related videos stay', (await shown('#player-settings', '#flexy #related')) === 'true,true');
+await set('ytc.quietInfoCards', false);
+await page.waitForTimeout(80);
+check('info cards come back when switched off', (await shown('#info-button', '#info-teaser', '#info-drawer')) === 'true,true,true');
+
+// Related videos: only the block on the watch page. Its links stay in the page for autoplay
+await set('ytc.quietRelated', true);
+await page.waitForTimeout(80);
+check('related videos hide when switched on', (await display('#flexy #related')) === 'none');
+check('chat, playlist, donation shelf and info cards stay', (await shown('#flexy #chat-container', '#side-playlist', '#flexy #donation-shelf', '#info-button')) === 'true,true,true,true');
+check('the second element with the same id is not touched', (await display('#outside #related')) !== 'none');
+check('links of the hidden related videos stay in the page', (await page.locator('#flexy #related a[href*="/watch?v="]').count()) === 1);
+await set('ytc.quietOn', false);
+await page.waitForTimeout(80);
+check('related videos come back when Quiet Page is off', (await display('#flexy #related')) !== 'none');
+await set('ytc.quietOn', true);
+await set('ytc.quietRelated', false);
+await page.waitForTimeout(80);
+check('related videos come back when switched off', (await display('#flexy #related')) !== 'none');
 
 // Turning a section on hides only that section
 await set('ytc.quietComments', true);
