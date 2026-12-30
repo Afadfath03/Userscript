@@ -87,7 +87,7 @@ sections.push(async () => {
 sections.push(async () => {
   const r = await importBackup({ ...old({ shortsOn: false, shortsToWatch: true, watchSplitFill: true }), version: '8.24' });
   check('8.24: shortsOn stays the module switch', r.get('shortsOn') === false && r.get('shortsToWatch') === true);
-  check('8.24: Player fills the video side reads as Full size', r.get('watchSplitFill') === 'full');
+  check('8.24: Player fills the video side reads as Custom with Full size', r.get('watchPlayer') === 'custom' && r.get('watchSplitFill') === 'full');
 });
 
 // 3. The last released version, 8.25 and 8.27: what the file lacks uses the default, user data stays
@@ -100,7 +100,7 @@ sections.push(async () => {
   r = await importBackup({ ...old({ vfPresets: [preset] }), version: '8.25' });
   check('8.25: a preset whose name was reserved later still comes in', r.get('vfPresets')?.[0]?.name === 'Shorts Default');
   r = await importBackup({ ...old({ vfGlobal: { contrast: 110 }, vfShorts: true, vfShortsFilter: { contrast: 90 }, vfHeight: 'medium', watchSplitFill: 'width', shortsOn: true }), version: '8.27' });
-  check('8.27: every value comes in', r.get('vfShortsFilter').contrast === 90 && r.get('vfHeight') === 'medium' && r.get('watchSplitFill') === 'width' && r.get('shortsOn') === true && !r.preview.includes('skipped'), r.preview.slice(-120));
+  check('8.27: every value comes in', r.get('vfShortsFilter').contrast === 90 && r.get('vfHeight') === 'medium' && r.get('watchPlayer') === 'custom' && r.get('watchSplitFill') === 'width' && r.get('shortsOn') === true && !r.preview.includes('skipped'), r.preview.slice(-120));
 });
 
 // 4. 8.29 has no Hide Game section: it stays off, and the switches next to it come in
@@ -119,6 +119,26 @@ sections.push(async () => {
     r.get('quietMiniplayer') === true && r.get('quietSuggested') === false && r.get('quietResumeMini') === undefined && !r.preview.includes('skipped'), r.preview.slice(-120));
   const next = await importBackup({ ...old({ quietResumeMini: true }), version: '8.31' });
   check('8.31: Close "Continue watching" miniplayer comes in', next.get('quietResumeMini') === true && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
+// 6. 8.31 and earlier kept the player size in watchSplitFill alone. It takes the place of the size in use now
+sections.push(async () => {
+  const mine = { 'ytc.watchSplitOn': true, 'ytc.watchSplit': 60, 'ytc.watchPlayer': 'high', 'ytc.watchPlayerHeight': 700, 'ytc.watchSplitFill': 'height' };
+  const split = { watchSplitOn: true, watchSplit: 75 };
+  const size = (r) => [r.get('watchPlayer'), r.get('watchSplitFill'), r.get('watchSplitVideoFill'), r.get('watchPlayerHeight')].join();
+  let r = await importBackup({ ...old({ ...split, watchSplitFill: 'width', watchSplitVideoFill: 'blur' }), version: '8.31' }, mine);
+  check('8.31: Width only with Blurred bg comes in as Custom with both', size(r) === 'custom,width,blur,' && !r.preview.includes('skipped'), size(r));
+  for (const [name, fill] of [['Off', 'off'], ['the older false', false]]) {
+    r = await importBackup({ ...old({ ...split, watchSplitFill: fill }), version: '8.31' }, mine);
+    check(`8.31: ${name} comes in as YouTube default, with nothing skipped`, r.get('watchPlayer') === 'default' && r.get('watchSplitVideoFill') === undefined && !r.preview.includes('skipped'), `${size(r)} ${r.preview.slice(-120)}`);
+  }
+  r = await importBackup({ ...old(split), version: '8.31' }, mine);
+  check('8.31: a file without a player size gives the default', size(r) === ',,,' && r.get('watchSplit') === 75, size(r));
+  // A broken value is not a player size: it is skipped and brings no setting of its own along
+  r = await importBackup({ ...old({ ...split, watchSplitFill: 'bogus' }), version: '8.31' }, mine);
+  check('8.31: a broken player size is skipped and nothing is made up for it', size(r) === ',,,' && r.preview.includes('1 unknown or invalid setting '), `${size(r)} ${r.preview.slice(-120)}`);
+  r = await importBackup({ ...old({ ...split, watchPlayer: 'low', watchPlayerHeight: 520, watchSplitFill: 'width' }), version: '8.32' }, mine);
+  check('8.32: a file that names its Player size is taken as it is', size(r) === 'low,width,,520' && !r.preview.includes('skipped'), size(r));
 });
 
 await Promise.all(sections.map((s) => s()));

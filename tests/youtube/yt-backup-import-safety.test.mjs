@@ -213,15 +213,16 @@ sections.push(async () => {
 });
 sections.push(async () => {
   const p = await openBackup(mine, 'Import');
-  await p.paste(file({ speed: 1.5, watchSplitFill: true, bookmarks: { ccccccccccc: [mark(1), mark(2)] }, gridHome: false, shortsGridHome: true, bogus: 1, quality: 'ultra' }));
+  await p.paste(file({ speed: 1.5, watchSplitFill: true, watchPlayerHeight: 520, watchSplitVideoFill: 'blur', bookmarks: { ccccccccccc: [mark(1), mark(2)] }, gridHome: false, shortsGridHome: true, bogus: 1, quality: 'ultra' }));
   const all = await p.preview();
-  check('the preview counts settings, not keys', all.includes('3 settings') && !/\bkeys?\b/.test(all), all);
+  check('the preview counts settings, not keys', all.includes('6 settings') && !/\bkeys?\b/.test(all), all);
   check('skipped settings are counted without their internal names', all.includes('2 unknown or invalid settings will be skipped.') && !all.includes('bogus'), all);
   await p.page.getByRole('button', { name: 'Names of the skipped settings' }).click();
   check('the arrow shows the internal names', (await p.preview()).includes('bogus, quality'), await p.preview());
   await p.page.getByRole('button', { name: 'Details for Playback Custom' }).click();
   const play = await p.preview();
-  check('details use the names and values of Settings', ['Speed: 1.5x', 'Player size: Full size', 'Bookmarks: 2 in 1 video'].every((t) => play.includes(t)), play);
+  check('details use the names and values of Settings', ['Speed: 1.5x', 'Player size: Custom', 'Size: Full size', 'Height: 520px', 'Bookmarks: 2 in 1 video'].every((t) => play.includes(t)), play);
+  check('details name the page under a page', /Watch Page Player size: Custom/.test(play) && /Watch Page > Advanced Extra space: Blurred bg/.test(play), play);
   await p.page.getByRole('button', { name: 'Details for General Custom' }).click();
   const general = await p.preview();
   check('settings with the same name are told apart by their page', general.includes('Video Grid Home: Off') && general.includes('Shorts Grid Home: On'), general);

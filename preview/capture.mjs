@@ -119,13 +119,6 @@ const groups = [
     await snap('03c-yt-collection-autoplay-dark.png');
 
     await clickIn('#ytc-panel', BACK);
-    await clickIn('#ytc-panel', /^Watch Page/);
-    // Shown switched on, then switched off again so the later screenshots keep the defaults
-    await clickIn('#ytc-panel', /^Custom column widths/);
-    await snap('03g-yt-collection-watch-page-dark.png');
-    await clickIn('#ytc-panel', /^Custom column widths/);
-
-    await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', /General Custom/);
     await clickIn('#ytc-panel', /^Video Grid/);
@@ -133,6 +126,22 @@ const groups = [
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', /^Shorts Grid/);
     await snap('03h-yt-collection-shorts-grid-dark.png');
+  },
+  // Apart from the group above, because Player size and Advanced only work once other settings are changed
+  async ({ page, loadPreview, clickIn, snap }) => {
+    await loadPreview('dark');
+    await clickIn('#menu-yt-collection', /^Settings$/);
+    await clickIn('#ytc-panel', /Playback Custom/);
+    await clickIn('#ytc-panel', /^Watch Page/);
+    await clickIn('#ytc-panel', /^Custom column widths/);
+    await clickIn('#ytc-panel', /^-$/);
+    await page.selectOption('#ytc-ctl-watchPlayer', 'high');
+    await page.waitForTimeout(80);
+    await snap('03g-yt-collection-watch-page-dark.png');
+
+    await page.selectOption('#ytc-ctl-watchPlayer', 'custom');
+    await clickIn('#ytc-panel', /^Advanced/);
+    await snap('03i-yt-collection-watch-advanced-dark.png');
   },
   async ({ page, loadPreview, clickIn, snap }) => {
     await loadPreview('dark');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.31
+// @version      8.32
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -681,9 +681,19 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   // Share of the watch page row for the video side; the sidebar gets the rest. Auto leaves YouTube's own
   // widths, which are close to 71:29, so it sits between 70:30 and 75:25 and a step from it is a small one
   const WATCH_SPLITS = [[50, '50:50'], [55, '55:45'], [60, '60:40'], [65, '65:35'], [70, '70:30'], ['auto', 'Auto'], [75, '75:25'], [80, '80:20']];
-  const WATCH_FILL_MODES = [['off', 'Off'], ['full', 'Full size'], ['width', 'Width only'], ['height', 'Height only']];
+  // Low to Extra high give every video the same player. Custom uses the choice in WATCH_FILL_MODES
+  const WATCH_PLAYERS = [['default', 'YouTube default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['extra', 'Extra high'], ['custom', 'Custom']];
+  const WATCH_PLAYER_NOTES = {
+    default: "YouTube's own size for each video.",
+    low: 'Same size for every video. More room for the page.',
+    medium: 'Same size for every video. Good for wide films.',
+    high: 'Same size for every video. Best for 16:9.',
+    extra: 'Same size for every video. Good for 4:3.',
+    custom: 'Uses the size in Advanced.',
+  };
+  const WATCH_FILL_MODES = [['px', 'Custom height'], ['full', 'Full size'], ['width', 'Width only'], ['height', 'Height only']];
   const WATCH_FILL_NOTES = {
-    off: "YouTube's fit-the-window size.",
+    px: 'Same size for every video.',
     full: 'Fills column width; can exceed window.',
     width: 'Fills width; keeps YouTube height.',
     height: 'Fills window height; fits column.',
@@ -694,7 +704,26 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     stretch: 'Stretches video to fill player.',
     blur: 'Blurred video fills empty bars.',
   };
-  const migrateWatchFill = (v) => (v === true ? 'full' : v === false ? 'off' : v);
+  // The Video Filter popover opens inside the player and needs the minimum
+  const WATCH_HEIGHT_MIN = 360;
+  const WATCH_HEIGHT_MAX = 4000;
+  // The tallest player this window has room for
+  const watchHeightLimit = () => Math.min(WATCH_HEIGHT_MAX, Math.max(240, window.innerHeight - 80));
+  const watchHeightNote = () => {
+    const limit = watchHeightLimit();
+    return read(rowOf('watchPlayerHeight')) > limit ? `Limited to ${limit}px by this window.` : `Up to ${limit}px in this window.`;
+  };
+  // There is no Off here, because YouTube default does the same
+  const migrateWatchFill = (v) => (v === true ? 'full' : v === false || v === 'off' ? 'px' : v);
+  // 8.31 and earlier kept the player size in watchSplitFill alone. Takes the value as it was stored
+  const watchPlayerFromFill = (fill) => {
+    if ([true, 'full', 'width', 'height'].includes(fill)) return 'custom';
+    return fill === false || fill === 'off' ? 'default' : null;
+  };
+  if (get('watchPlayer', null) === null) {
+    const player = watchPlayerFromFill(get('watchSplitFill', null));
+    if (player) put('watchPlayer', player);
+  }
   const WATCH_ACTION_STYLES = [['label', 'Icon + text'], ['icon', 'Icon only']];
   // YouTube's own narrowest sidebar: 320px plus its 16px padding
   const WATCH_SIDE_MIN = 336;
@@ -802,8 +831,18 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'expandDesc', label: 'Auto expand description', type: 'toggle', def: true },
             { key: 'watchSplitOn', label: 'Custom column widths', sub: 'Set how wide the video side and the sidebar are.', type: 'toggle', group: 'Columns', def: false },
             { key: 'watchSplit', label: 'Video side width', type: 'choice', ui: 'stepper', group: 'Columns', def: 'auto', options: WATCH_SPLITS, disabled: () => get('watchSplitOn', false) !== true },
-            { key: 'watchSplitFill', label: 'Player size', sub: () => WATCH_FILL_NOTES[read(rowOf('watchSplitFill'))], fixedSub: true, type: 'choice', group: 'Columns', def: 'off', options: WATCH_FILL_MODES, migrate: migrateWatchFill, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
-            { key: 'watchSplitVideoFill', label: 'Extra space', sub: () => WATCH_VIDEO_FILL_NOTES[read(rowOf('watchSplitVideoFill'))], fixedSub: true, type: 'choice', group: 'Columns', def: 'off', options: WATCH_VIDEO_FILL_MODES, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
+            { key: 'watchPlayer', label: 'Player size', sub: () => WATCH_PLAYER_NOTES[read(rowOf('watchPlayer'))], fixedSub: true, type: 'choice', group: 'Columns', def: 'default', options: WATCH_PLAYERS, disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto' },
+            {
+              type: 'page',
+              page: 'watch-advanced',
+              label: 'Advanced',
+              value: () => {
+                const vf = read(rowOf('watchSplitVideoFill'));
+                return vf === 'off' ? '' : WATCH_VIDEO_FILL_MODES.find(([v]) => v === vf)[1];
+              },
+              group: 'Columns',
+              disabled: () => get('watchSplitOn', false) !== true || read(rowOf('watchSplit')) === 'auto',
+            },
             { key: 'watchExpandActions', label: 'Expand More (...) menu', sub: 'Move More menu items into the action bar.', type: 'toggle', group: 'Action bar', def: false },
             { key: 'watchExpandActionsStyle', label: 'Expanded button style', type: 'choice', group: 'Action bar', def: 'label', options: WATCH_ACTION_STYLES, disabled: () => get('watchExpandActions', false) !== true },
           ],
@@ -817,9 +856,10 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
                 parts.push(splitText);
               } else {
                 const tags = [];
-                const pf = read(rowOf('watchSplitFill'));
+                const pf = watchPlayerInUse();
                 const vf = read(rowOf('watchSplitVideoFill'));
-                if (pf !== 'off') tags.push({ full: 'Full', width: 'Width', height: 'Height' }[pf]);
+                if (pf === 'px') tags.push(`${read(rowOf('watchPlayerHeight'))}px`);
+                else if (pf !== 'default') tags.push({ full: 'Full', width: 'Width', height: 'Height' }[pf] || WATCH_PLAYERS.find(([v]) => v === pf)[1]);
                 if (vf !== 'off') tags.push({ stretch: 'Stretch', blur: 'Blur' }[vf]);
                 parts.push(tags.length ? `${splitText} (${tags.join(', ')})` : splitText);
               }
@@ -827,6 +867,18 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             if (get('watchExpandActions', false) === true) parts.push('Expand actions');
             return parts.length ? parts.join(', ') : 'Off';
           },
+        },
+        {
+          id: 'watch-advanced',
+          title: 'Advanced',
+          // Opened from its row on Watch Page, so the module page does not list it
+          parent: 'watch',
+          desc: 'What fills the space around the video, and a player size of your own.',
+          rows: [
+            { key: 'watchSplitVideoFill', label: 'Extra space', sub: () => WATCH_VIDEO_FILL_NOTES[read(rowOf('watchSplitVideoFill'))], fixedSub: true, type: 'choice', def: 'off', options: WATCH_VIDEO_FILL_MODES },
+            { key: 'watchSplitFill', label: 'Size', sub: () => WATCH_FILL_NOTES[read(rowOf('watchSplitFill'))], fixedSub: true, type: 'choice', group: 'Custom player size', groupNote: 'Used when Player size is set to Custom.', def: 'px', options: WATCH_FILL_MODES, migrate: migrateWatchFill, disabled: () => read(rowOf('watchPlayer')) !== 'custom' },
+            { key: 'watchPlayerHeight', label: 'Height', sub: watchHeightNote, fixedSub: true, type: 'number', unit: 'px', group: 'Custom player size', min: WATCH_HEIGHT_MIN, max: WATCH_HEIGHT_MAX, end: () => Math.max(WATCH_HEIGHT_MIN, watchHeightLimit()), def: 480, disabled: () => watchPlayerInUse() !== 'px' },
+          ],
         },
         {
           id: 'bookmarks',
@@ -1309,7 +1361,8 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
       ],
     },
   ];
-  for (const f of FEATURES) f.rows = [...(f.pageRows || []), ...f.subsections.flatMap((s) => s.rows)];
+  // A row without a key only opens a page and is not a setting
+  for (const f of FEATURES) f.rows = [...(f.pageRows || []), ...f.subsections.flatMap((s) => s.rows.filter((r) => r.key))];
 
   const featureById = (id) => FEATURES.find((f) => f.id === id);
   const rowOf = (key) => {
@@ -1670,6 +1723,7 @@ html:not([dark]) #ytc-panel :is(.ytc-bk-btn.is-primary,.ytc-bm-btn.is-primary,.y
 #ytc-panel .ytc-badge:hover{border-color:var(--yt-spec-text-secondary,#606060)}
 #ytc-panel .ytc-badge:focus-within{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:1px}
 #ytc-panel .ytc-badge .ytc-num{width:25px;min-height:0;height:100%;margin:0;padding:0 1px 0 0;border:0;background:none;outline:0;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
+#ytc-panel .ytc-badge .ytc-num.is-wide{width:33px}
 #ytc-panel .ytc-num::-webkit-inner-spin-button,#ytc-panel .ytc-num::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
 #ytc-panel .ytc-preview-box.is-grid{display:grid;align-content:start;align-items:start;gap:6px}
 #ytc-panel .ytc-preview-box.is-shorts-grid{height:78px;display:grid;align-items:center;justify-items:center;align-content:center;gap:6px}
@@ -1908,9 +1962,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         return;
       }
       if (panelState && panelState.view === 'sub') {
-        panelState.view = 'settings';
-        panelState.sub = null;
-        render();
+        leaveSub();
         return;
       }
       closePanel();
@@ -2149,25 +2201,27 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
   // A slider for quick changes and a number box for an exact value; both show the same number
   function sliderControl(id, row, value, onChange) {
+    const unit = row.unit || '%';
+    const end = () => (row.end ? row.end() : row.max);
     const box = document.createElement('div');
     box.className = 'ytc-slide';
     const field = (type) => {
       const input = document.createElement('input');
       input.type = type;
       input.min = String(row.min);
-      input.max = String(row.max);
+      input.max = String(end());
       return input;
     };
     const range = field('range');
     range.id = id;
     const num = field('number');
-    num.className = 'ytc-num';
+    num.className = row.max > 999 ? 'ytc-num is-wide' : 'ytc-num';
     num.setAttribute('aria-label', `${row.label}, exact value`);
     let saved = value;
     const show = (v) => {
       range.value = String(v);
       num.value = String(v);
-      range.setAttribute('aria-valuetext', `${v}%`);
+      range.setAttribute('aria-valuetext', `${v}${unit}`);
     };
     const save = (v) => {
       show(v);
@@ -2176,8 +2230,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       onChange(v);
     };
     const saveTyped = () => {
+      // A saved value past the end of the slider stays until another one is typed
+      if (num.value === String(saved)) return;
       const typed = num.value.trim() === '' ? NaN : Math.round(Number(num.value));
-      save(Number.isFinite(typed) ? Math.min(row.max, Math.max(row.min, typed)) : saved);
+      save(Number.isFinite(typed) ? Math.min(end(), Math.max(row.min, typed)) : saved);
     };
     range.addEventListener('input', () => show(Number(range.value)));
     // Stored on release only, so a drag is one write
@@ -2193,10 +2249,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       range.focus();
     });
     show(value);
-    // A label, so a click on the percent sign also starts typing
+    // A label, so a click on the unit also starts typing
     const badge = document.createElement('label');
     badge.className = 'ytc-badge';
-    badge.append(num, '%');
+    badge.append(num, unit);
     box.append(range, badge);
     return box;
   }
@@ -2207,16 +2263,36 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     const value = read(row);
     let ctlRow = null;
     const subText = () => (typeof row.sub === 'function' ? row.sub() : row.sub);
-    const save = (v) => {
-      put(row.key, v);
+    const syncSub = () => {
       const subEl = ctlRow?.querySelector('.ytc-ctl-sub');
       if (subEl && typeof row.sub === 'function') subEl.textContent = row.sub();
+    };
+    const save = (v) => {
+      put(row.key, v);
+      syncSub();
       onChange(v);
     };
     if (row.type === 'number') ctlRow = controlRow(id, row.label, sliderControl(id, row, value, save), { sub: subText(), fixedSub: Boolean(row.fixedSub), stacked: true });
     else if (row.ui === 'stepper') ctlRow = controlRow(id, row.label, stepperControl(id, row.label, row.options, value, row.def, save), { sub: subText(), fixedSub: Boolean(row.fixedSub) });
     else ctlRow = controlRow(id, row.label, selectControl(id, row.options, value, row.def, save), { sub: subText(), fixedSub: Boolean(row.fixedSub) });
+    if (row.end) {
+      const [range, num] = ctlRow.querySelectorAll('input');
+      onWindowResize(ctlRow, () => {
+        range.max = num.max = String(row.end());
+        range.value = String(read(row));
+        syncSub();
+      });
+    }
     return ctlRow;
+  }
+
+  // Calls sync on every window resize until el has left the page
+  function onWindowResize(el, sync) {
+    const onResize = () => {
+      if (el.isConnected) sync();
+      else window.removeEventListener('resize', onResize);
+    };
+    window.addEventListener('resize', onResize);
   }
 
   // The split the watch page really gets: the sidebar never goes under YouTube's own minimum, and a
@@ -2239,6 +2315,20 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
   const splitLabel = (left) => `${left}:${100 - left}`;
 
+  // The player size the watch page gets: a WATCH_PLAYERS value, with Custom replaced by the size it stands for
+  function watchPlayerInUse() {
+    const player = read(rowOf('watchPlayer'));
+    return player === 'custom' ? read(rowOf('watchSplitFill')) : player;
+  }
+
+  // The fixed heights of the ytc-watch-split styles in px, for a player w wide. None for a size that follows the video
+  function watchFixedHeight(size, w) {
+    const high = Math.min(w * 0.5625, window.innerHeight - 116);
+    const ofHigh = (share) => Math.max(high * share, Math.min(WATCH_HEIGHT_MIN, high));
+    const limit = watchHeightLimit();
+    return { low: ofHigh(0.65), medium: ofHigh(0.8), high, extra: Math.min(w * 0.75, limit), px: Math.min(read(rowOf('watchPlayerHeight')), limit) }[size];
+  }
+
   function drawSplitPreview(box, note) {
     const on = get('watchSplitOn', false) === true;
     const { want, auto, used, oneColumn, limited } = watchSplitInUse();
@@ -2251,8 +2341,15 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       return el;
     };
     const player = block('ytc-pv-player');
-    const fillMode = on && !auto && !oneColumn ? read(rowOf('watchSplitFill')) : 'off';
-    if (fillMode === 'off') {
+    const fillMode = on && !auto && !oneColumn ? watchPlayerInUse() : 'default';
+    const width = (document.documentElement.clientWidth * shown) / 100 - 32;
+    const height = watchFixedHeight(fillMode, width);
+    if (height) {
+      // High is drawn like Width only, a lower player in proportion, and one as tall as the window allows fills the preview
+      const high = watchFixedHeight('high', width);
+      const drawn = height <= high ? (40 * height) / high : 40 + (22 * (height - high)) / (watchHeightLimit() - high);
+      player.style.flex = `0 0 ${Math.round(drawn)}px`;
+    } else if (fillMode === 'default') {
       player.style.width = '76%';
       player.style.margin = '0 auto';
     } else if (fillMode === 'width') {
@@ -2341,6 +2438,15 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     armedMark = null;
     panelState.view = 'hub';
     render();
+  }
+
+  // Back and Escape on a sub-view. One opened from another page goes back there, where the user left it
+  function leaveSub() {
+    const parent = featureById(panelState.feature)?.subsections.find((s) => s.id === panelState.sub)?.parent;
+    panelState.view = parent ? 'sub' : 'settings';
+    panelState.sub = parent || null;
+    render();
+    if (parent) document.getElementById('ytc-panel').scrollTop = panelState.parentTop;
   }
 
   const chevron = () => {
@@ -3018,11 +3124,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         return;
       }
       panel.textContent = '';
-      const bar = panelHeader(sub.title, () => {
-        panelState.view = 'settings';
-        panelState.sub = null;
-        render();
-      }, feature.short);
+      const bar = panelHeader(sub.title, leaveSub, sub.parent ? feature.subsections.find((s) => s.id === sub.parent).title : feature.short);
       const desc = document.createElement('p');
       desc.className = 'ytc-desc';
       desc.textContent = sub.desc;
@@ -3529,6 +3631,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           heading.className = 'ytc-section';
           heading.textContent = group;
           panel.append(heading);
+          if (row.groupNote) {
+            const note = document.createElement('p');
+            note.className = 'ytc-split-note';
+            note.textContent = row.groupNote;
+            panel.append(note);
+          }
         }
         let el;
         if (row.type === 'toggle') {
@@ -3539,6 +3647,14 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
             notifyChange();
             syncSplit();
           }, read(row), row.sub);
+        } else if (row.type === 'page') {
+          el = settingRow(row.label, row.value(), () => {
+            panelState.parentTop = panel.scrollTop;
+            panelState.sub = row.page;
+            render();
+            panel.scrollTop = 0;
+          });
+          el.append(chevron());
         } else if (row.type === 'list') {
           el = settingRow(row.label, markCountLabel(), () => {
             resetBmState();
@@ -3566,11 +3682,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
           note.id = 'ytc-split-note';
           note.className = 'ytc-split-note';
           syncSplit = () => drawSplitPreview(preview, note);
-          const onResize = () => {
-            if (note.isConnected) syncSplit();
-            else window.removeEventListener('resize', onResize);
-          };
-          window.addEventListener('resize', onResize);
+          onWindowResize(note, syncSplit);
           syncSplit();
           panel.append(preview, note);
         }
@@ -3663,7 +3775,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         groupWrap.append(ctl);
       }
 
-      for (const sub of feature.subsections) {
+      for (const sub of feature.subsections.filter((s) => !s.parent)) {
         const subDisabled = !on || (typeof sub.disabled === 'function' && sub.disabled());
         const btn = settingRow(sub.title, sub.summary(), () => {
           armedFeature = null;
@@ -4069,6 +4181,12 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     // YouTube decides when the page has two columns; fullscreen is left alone
     const page = 'html.ytc-watch-split ytd-watch-flexy[is-two-columns_]:not([fullscreen])';
     const playerScope = 'ytd-watch-flexy[is-two-columns_]:not([fullscreen]):not([theater])';
+    // Heights that do not depend on the video, so every video gets the same player; watchFixedHeight() has them in px.
+    // A percentage counts from the player's width. They are no variables on the root, because YouTube's own is not set there
+    const high = 'min(56.25%,var(--ytd-watch-flexy-max-player-height,calc(100vh - 116px)))';
+    const ofHigh = (share) => `max(calc(${high}*${share}),min(${WATCH_HEIGHT_MIN}px,${high}))`;
+    const limit = 'max(240px,calc(100vh - 80px))';
+    const heights = { low: ofHigh(0.65), medium: ofHigh(0.8), high, extra: `min(75%,${limit})`, px: `min(var(--ytc-watch-player-h),${limit})` };
     const style = document.createElement('style');
     style.id = 'ytc-watch-split';
     style.textContent =
@@ -4089,6 +4207,10 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       // Height only: fills usable window height while staying inside column width
       `html.ytc-watch-fill-height ${playerScope} #player-container-outer.ytd-watch-flexy{max-width:min(100%,calc(max(240px,calc(100vh - 80px)) * var(--ytd-watch-flexy-width-ratio,16) / var(--ytd-watch-flexy-height-ratio,9)))!important}` +
       `html.ytc-watch-fill-height ${playerScope} #player-container-inner.ytd-watch-flexy{padding-top:0!important;width:100%!important;height:max(240px,calc(100vh - 80px))!important}` +
+      // Fixed heights: the whole video side wide, with black bars around a video of another shape
+      `html.ytc-watch-fixed ${playerScope} #player-container-outer.ytd-watch-flexy{max-width:none!important}` +
+      `html.ytc-watch-fixed ${playerScope} #movie_player{background:#000!important}` +
+      Object.entries(heights).map(([size, height]) => `html.ytc-watch-fixed-${size} ${playerScope} #player-container-inner.ytd-watch-flexy{padding-top:${height}!important}`).join('') +
       // Extra space: stretch video or paint live blurred canvas behind it (skip ads)
       `html.ytc-watch-video-stretch ${playerScope} #movie_player:not(.ad-showing) .html5-video-container{width:100%!important;height:100%!important}` +
       `html.ytc-watch-video-stretch ${playerScope} #movie_player:not(.ad-showing) video{width:100%!important;height:100%!important;left:0!important;top:0!important;transform:none!important;object-fit:fill!important}` +
@@ -4209,19 +4331,24 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     function apply() {
       const root = document.documentElement;
       const on = enabled();
-      const fill = on ? read(rowOf('watchSplitFill')) : 'off';
+      const fill = on ? watchPlayerInUse() : 'default';
+      const px = fill === 'px' ? `${read(rowOf('watchPlayerHeight'))}px` : '';
       const videoFill = on ? read(rowOf('watchSplitVideoFill')) : 'off';
       const split = read(rowOf('watchSplit'));
       root.classList.toggle('ytc-watch-split', on);
       root.classList.toggle('ytc-watch-fill', on && fill === 'full');
       root.classList.toggle('ytc-watch-fill-width', on && fill === 'width');
       root.classList.toggle('ytc-watch-fill-height', on && fill === 'height');
+      root.classList.toggle('ytc-watch-fixed', fill in heights);
+      for (const size of Object.keys(heights)) root.classList.toggle(`ytc-watch-fixed-${size}`, fill === size);
+      // An empty value removes it
+      root.style.setProperty('--ytc-watch-player-h', px);
       root.classList.toggle('ytc-watch-video-stretch', on && videoFill === 'stretch');
       root.classList.toggle('ytc-watch-video-blur', on && videoFill === 'blur');
       if (on) root.style.setProperty('--ytc-watch-split', String(split));
       else root.style.removeProperty('--ytc-watch-split');
       syncBg();
-      const next = on ? `${split}|${fill}|${videoFill}` : '';
+      const next = on ? `${split}|${fill}${px}|${videoFill}` : '';
       if (next === state && !(force && on)) return;
       state = next;
       force = false;
@@ -6950,6 +7077,9 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
   // Every backup from 5.9 on names its version. Without one, shortsOn is the old Shorts to Watch and not Shorts Custom
   function upgradeOldBackup(data) {
     const settings = { ...data.settings };
+    // 8.31 names its version too, and still kept the player size in watchSplitFill alone
+    const player = 'watchPlayer' in settings ? null : watchPlayerFromFill(settings.watchSplitFill);
+    if (player) settings.watchPlayer = player;
     if (data.version !== undefined) return settings;
     const take = (key) => {
       const value = settings[key];
@@ -7049,7 +7179,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       return row.options.find(([v]) => v === norm)?.[1] ?? String(value);
     }
     if (typeof value === 'boolean') return value ? 'On' : 'Off';
-    return row?.type === 'number' ? `${value}%` : String(value);
+    return row?.type === 'number' ? `${value}${row.unit || '%'}` : String(value);
   }
 
   // Settings by the names and values the panel shows, in its order: [{ title, items }]. title is the page they are
@@ -7060,7 +7190,9 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     for (const key of moduleKeysFor(feature.id)) {
       if (!values.has(key)) continue;
       const rowKey = key === 'bookmarkMeta' ? 'bookmarks' : key;
-      const title = feature.subsections.find((s) => s.rows.some((r) => r.key === rowKey))?.title || '';
+      const page = feature.subsections.find((s) => s.rows.some((r) => r.key === rowKey));
+      const parent = page?.parent && feature.subsections.find((s) => s.id === page.parent);
+      const title = parent ? `${parent.title} > ${page.title}` : page?.title || '';
       const name = key === `${feature.id}On` ? feature.short : BACKUP_NAMES[key] || rowOf(key).label;
       if (!pages.has(title)) pages.set(title, []);
       pages.get(title).push(`${name}: ${backupValue(key, values.get(key))}`);
