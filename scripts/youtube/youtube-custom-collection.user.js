@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.39
+// @version      8.40
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -9299,8 +9299,9 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
       null;
 
     shortsActionBar = () => getActionsContainer();
-    // Auto-advance waits while the Video Filter popover is open
     const filterOpen = () => Boolean(document.getElementById('ytc-vf-popover'));
+    // While the Video Filter popover is open the Short loops, whatever Loop Short and Auto-advance say
+    const loopWanted = () => filterOpen() || sBool('shortsLoop', true);
 
     function isAdShowing(reel = getActiveReel()) {
       if (!isOnShorts()) return true;
@@ -9470,7 +9471,7 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
 
     function applyLoopState(video = attachedVideo) {
       if (!video || !playerActive() || isAdShowing()) return;
-      const wantLoop = sBool('shortsLoop', true);
+      const wantLoop = loopWanted();
       settingLoopInternally = true;
       try { video.loop = wantLoop; } finally { settingLoopInternally = false; }
       if (wantLoop) cancelAdvanceCountdown();
@@ -9911,7 +9912,7 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
 
     function onVideoEnded() {
       if (!playerActive() || !isOnShorts() || isAdShowing()) return;
-      if (sBool('shortsLoop', true)) { applyLoopState(); return; }
+      if (loopWanted()) { applyLoopState(); return; }
       if (!sBool('shortsAutoAdvance', false)) {
         applyLoopState();
         stoppedAtEndShortId = attachedShortId;
@@ -9919,7 +9920,7 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
         if (attachedVideo && typeof attachedVideo.pause === 'function') attachedVideo.pause();
         return;
       }
-      if (document.hidden || filterOpen() || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) return;
+      if (document.hidden || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) return;
       const now = Date.now();
       if (now - lastAdvanceAt < 800) return;
       lastAdvanceAt = now;
@@ -9929,7 +9930,7 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
       advanceRemaining = delay;
       showHud(`Next in ${advanceRemaining}s`, 0);
       advanceCountdownTimer = setInterval(() => {
-        if (!playerActive() || !isOnShorts() || sBool('shortsLoop', true) || !sBool('shortsAutoAdvance', false) || document.hidden || filterOpen() || isAdShowing() || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) {
+        if (!playerActive() || !isOnShorts() || loopWanted() || !sBool('shortsAutoAdvance', false) || document.hidden || isAdShowing() || (sBool('shortsPauseAdvanceComments', true) && isCommentsOpen())) {
           cancelAdvanceCountdown();
           return;
         }
@@ -9941,7 +9942,7 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
 
     function onVideoMetaOrPlay() {
       if (!playerActive() || !isOnShorts() || isAdShowing()) return;
-      if (!sBool('shortsLoop', true) && !sBool('shortsAutoAdvance', false) &&
+      if (!loopWanted() && !sBool('shortsAutoAdvance', false) &&
           stoppedAtEndShortId === attachedShortId && Date.now() < stoppedAtEndUntil &&
           attachedVideo && attachedVideo.currentTime < 0.5) {
         if (typeof attachedVideo.pause === 'function') attachedVideo.pause();
@@ -10028,7 +10029,7 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
           video.addEventListener('seeking', onVideoSeeking);
           videoLoopObserver = new MutationObserver(() => {
             if (settingLoopInternally || !playerActive() || isAdShowing()) return;
-            const wantLoop = sBool('shortsLoop', true);
+            const wantLoop = loopWanted();
             if (Boolean(video.loop) !== wantLoop) applyLoopState(video);
           });
           videoLoopObserver.observe(video, { attributes: true, attributeFilter: ['loop'] });
@@ -10195,8 +10196,13 @@ ${SHORTS_ACTION_CSS}.${NS}-watch-fallback{position:absolute;top:64px;right:12px;
       syncShorts(false);
     });
     document.addEventListener('ytc-reapply', () => syncShorts(true));
-    // A Short that ended before or while the filter popover was open goes on to the next one after it closes
-    document.addEventListener('ytc-vf-closed', () => { if (attachedVideo?.ended) onVideoEnded(); });
+    // The filter popover opened or closed. Opening it plays a Short that had ended again
+    document.addEventListener('ytc-vf-toggle', () => {
+      // Read before the loop is set: a looping video never counts as ended
+      const replay = filterOpen() && attachedVideo?.ended;
+      applyLoopState();
+      if (replay) attachedVideo.play()?.catch?.(() => {});
+    });
     syncShorts(true);
   }
 
@@ -16060,24 +16066,6 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
     pop.style.bottom = `${Math.round(window.innerHeight - bottom + (over ? 12 : 0))}px`;
   }
 
-  // Opening the popover on Shorts pauses the Short. Closing it plays on, unless the Short was already paused, the
-  // user pressed Play in between, or another Short is on screen by then
-  let vfHeld = null;
-  const vfDropHold = () => { vfHeld = null; };
-  function vfHoldShort() {
-    const video = vfShortsActiveVideo();
-    if (!video || video.paused) return;
-    video.pause();
-    vfHeld = { video, page: vfPageId() };
-    video.addEventListener('play', vfDropHold, { once: true });
-  }
-  function vfReleaseShort() {
-    const held = vfHeld;
-    vfHeld = null;
-    held?.video.removeEventListener('play', vfDropHold);
-    if (held && held.page === vfPageId() && held.video === vfShortsActiveVideo()) held.video.play()?.catch?.(() => {});
-  }
-
   let vfDeleteArmed = false;
   // True while a redraw nobody asked for removes the old popover content (see vfRenderPopover)
   let vfQuietRedraw = false;
@@ -16133,8 +16121,7 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
     const pop = document.getElementById('ytc-vf-popover');
     pop?.remove();
     vfUpdateBtn();
-    vfReleaseShort();
-    if (pop) document.dispatchEvent(new Event('ytc-vf-closed'));
+    if (pop) document.dispatchEvent(new Event('ytc-vf-toggle'));
   }
 
   function vfOutsidePointer(e) {
@@ -16703,8 +16690,7 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
         return;
       }
       const shorts = vfShortsWanted();
-      if (shorts) vfHoldShort();
-      else vfCloseNativePlayerPopups(playerEl(), btn);
+      if (!shorts) vfCloseNativePlayerPopups(playerEl(), btn);
       if (vfPageId() !== vfLive.videoId) vfLoadCurrent();
       vfRenderPopover();
       // On Shorts the popover is far from the button in the page, so the keyboard is taken there
@@ -16714,6 +16700,7 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
       document.addEventListener('click', vfOutsidePointer, true);
       document.addEventListener('keydown', vfPopoverKey, true);
       window.addEventListener('resize', vfPositionPopover);
+      document.dispatchEvent(new Event('ytc-vf-toggle'));
     });
     return btn;
   }

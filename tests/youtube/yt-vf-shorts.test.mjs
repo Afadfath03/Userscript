@@ -1,4 +1,4 @@
-// Video Filter on Shorts: the Filter button, the Short paused while the popover is open, where the popover opens,
+// Video Filter on Shorts: the Filter button, the Short looping while the popover is open, where the popover opens,
 // Shorts Default in the popover, in Settings and in both backups.
 import { chromium, scriptPath } from '../harness.mjs';
 import { readFileSync } from 'node:fs';
@@ -6,8 +6,24 @@ import http from 'node:http';
 
 const COLLECTION = readFileSync(scriptPath('youtube-custom-collection.user.js'), 'utf8');
 
+// 0.6s of silence as a real clip (8 kHz, 8 bit WAV), so playing, ending and looping are the browser's own
+const WAV = Buffer.alloc(44 + 4800, 128);
+WAV.write('RIFF', 0);
+WAV.writeUInt32LE(36 + 4800, 4);
+WAV.write('WAVEfmt ', 8);
+WAV.writeUInt32LE(16, 16);
+WAV.writeUInt16LE(1, 20);
+WAV.writeUInt16LE(1, 22);
+WAV.writeUInt32LE(8000, 24);
+WAV.writeUInt32LE(8000, 28);
+WAV.writeUInt16LE(1, 32);
+WAV.writeUInt16LE(8, 34);
+WAV.write('data', 36);
+WAV.writeUInt32LE(4800, 40);
+const CLIP = `data:audio/wav;base64,${WAV.toString('base64')}`;
+
 const reel = (n, active) => `<ytd-reel-video-renderer id="r${n}" ${active ? 'is-active' : ''}>
-  <div id="player-container"><div class="html5-video-player" ${active ? 'id="shorts-player"' : ''}><video id="s${n}" muted playsinline></video></div></div>
+  <div id="player-container"><div class="html5-video-player" ${active ? 'id="shorts-player"' : ''}><video id="s${n}" src="${CLIP}" muted playsinline></video></div></div>
   <div id="actions"><button class="yt">Like</button><button class="yt">Share</button></div>
 </ytd-reel-video-renderer>`;
 const SHORTS = `<!doctype html><html dark><head><style>
@@ -63,16 +79,9 @@ async function setup(store = {}, { path = '/shorts/abcdefghij0', width = 1920, h
     window.GM_unregisterMenuCommand = () => {};
     window.GM_info = { script: { version: '8.27' } };
     window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
-    // The fixture has no video file: play and pause only keep the state and fire their events
-    const state = new WeakMap();
-    const of = (v) => state.get(v) || state.set(v, { paused: true, ended: false, plays: 0 }).get(v);
-    const M = HTMLMediaElement.prototype;
-    Object.defineProperty(M, 'paused', { get() { return of(this).paused; } });
-    Object.defineProperty(M, 'ended', { get() { return of(this).ended; } });
-    M.play = function () { const s = of(this); s.plays++; s.ended = false; if (s.paused) { s.paused = false; this.dispatchEvent(new Event('play')); } return Promise.resolve(); };
-    M.pause = function () { const s = of(this); if (!s.paused) { s.paused = true; this.dispatchEvent(new Event('pause')); } };
-    window.__end = (v) => { const s = of(v); s.paused = true; s.ended = true; v.dispatchEvent(new Event('ended')); };
-    window.__plays = (v) => of(v).plays;
+    // What the clip does: ended events, and seeks (the browser goes back to the start of a looping clip with one)
+    window.__seen = { ended: 0, seeking: 0, play: 0 };
+    for (const t of Object.keys(window.__seen)) document.addEventListener(t, () => { window.__seen[t]++; }, true);
   }, store);
   await page.goto(base + path);
   await page.addScriptTag({ content: COLLECTION });
@@ -88,6 +97,15 @@ const filterOf = (page, id = 's0') => page.evaluate((i) => document.getElementBy
 const stored = (page, key) => page.evaluate((k) => window.__store[k], key);
 const playing = (page, id = 's0') => page.evaluate((i) => { document.getElementById(i).play(); }, id);
 const open = async (page) => { await btn(page).click(); await pop(page).waitFor(); };
+const close = (page) => page.locator('.ytc-vf-close').click();
+// True once the page gets there, false after 4s
+const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 4000, polling: 50 }).then(() => true, () => false);
+const stops = (page) => until(page, () => { const v = document.getElementById('s0'); return v.ended && v.paused; });
+// From now on the clip goes back to its start n times and never ends
+const loops = async (page, n = 2) => {
+  await page.evaluate(() => { window.__seen.ended = window.__seen.seeking = 0; });
+  return (await until(page, (k) => window.__seen.seeking >= k, n)) && (await page.evaluate(() => window.__seen.ended)) === 0;
+};
 const slide = (page, id, value) => page.evaluate(([i, v]) => {
   const el = document.getElementById(i);
   el.value = String(v);
@@ -141,47 +159,47 @@ sections.push(async () => {
   await ctx.close();
 });
 
-// 2. The Short is paused while the popover is open
+// 2. The popover leaves the Short playing or paused, as it was
 sections.push(async () => {
   const { ctx, page } = await setup({ ...ON, ...GLOBAL });
   await playing(page);
   await open(page);
-  check('opening pauses the Short', await paused(page));
+  check('opening keeps the Short playing', !(await paused(page)));
   check('opening moves the focus into the popover and marks the button as open',
     (await page.evaluate(() => document.activeElement.id)) === 'ytc-vf-popover' && (await btn(page).getAttribute('aria-expanded')) === 'true');
   await slide(page, 'ytc-vf-sl-saturation', 140);
-  check('a slider changes the paused Short at once', (await filterOf(page)).includes('saturate(140%)') && (await paused(page)));
-  await page.locator('.ytc-vf-close').click();
-  check('closing plays on', !(await paused(page)) && (await pop(page).count()) === 0);
+  check('a slider changes the playing Short at once', (await filterOf(page)).includes('saturate(140%)') && !(await paused(page)));
+  await close(page);
+  check('closing keeps it playing', !(await paused(page)) && (await pop(page).count()) === 0);
 
   await open(page);
   await page.keyboard.press('Escape');
-  check('Escape closes, plays on and gives the focus back to the button', !(await paused(page)) && (await page.evaluate(() => document.activeElement.id)) === 'ytc-vf-shorts-btn');
+  check('Escape closes and gives the focus back to the button', !(await paused(page)) && (await page.evaluate(() => document.activeElement.id)) === 'ytc-vf-shorts-btn');
 
   await open(page);
   await page.locator('#elsewhere').click();
-  check('a click elsewhere closes and plays on', !(await paused(page)) && (await pop(page).count()) === 0);
+  check('a click elsewhere closes', !(await paused(page)) && (await pop(page).count()) === 0);
 
   await open(page);
   await page.mouse.click(1000, 300);
   check('a click on the Short keeps the popover open', (await pop(page).count()) === 1);
-  await playing(page);
-  check('Play while open: the Short plays and the popover stays', !(await paused(page)) && (await pop(page).count()) === 1);
   await page.evaluate(() => document.getElementById('s0').pause());
-  await page.locator('.ytc-vf-close').click();
-  check('paused by the user after that: closing leaves it paused', await paused(page));
+  await close(page);
+  check('paused by the user while open: closing leaves it paused', await paused(page));
 
   await open(page);
+  check('paused before opening: it stays paused', await paused(page));
   await btn(page).click();
-  check('already paused before opening: the button closes and it stays paused', (await paused(page)) && (await pop(page).count()) === 0);
+  check('the button closes it too, still paused', (await paused(page)) && (await pop(page).count()) === 0);
 
   await playing(page);
   await open(page);
   await slide(page, 'ytc-vf-sl-saturation', 180);
-  const before = await page.evaluate(() => window.__plays(document.getElementById('s0')));
+  const plays = () => page.evaluate(() => window.__seen.play);
+  const before = await plays();
   await swipe(page);
-  check('swipe while open: the popover closes and the old Short is not played again',
-    (await pop(page).count()) === 0 && (await page.evaluate(() => window.__plays(document.getElementById('s0')))) === before && (await paused(page)));
+  const closed = await until(page, () => !document.getElementById('ytc-vf-popover'));
+  check('swipe while open: the popover closes and plays nothing by itself', closed && (await plays()) === before);
   check('swipe while open: unsaved changes stay behind', (await filterOf(page, 's1')) === 'contrast(110%)' && (await filterOf(page)) === '', await filterOf(page, 's1'));
   await ctx.close();
 });
@@ -277,22 +295,55 @@ sections.push(async () => {
   await page.locator('.ytc-vf-sliders').hover();
   await page.mouse.wheel(0, 2000);
   await page.waitForTimeout(150);
-  check('the wheel scrolls the list and does not go on to the next Short', (await page.locator('.ytc-vf-sliders').evaluate((el) => el.scrollTop)) > 100 && show(await page.evaluate(() => window.__got)) === '[]');
+  check('the wheel scrolls the list and does not go on to the next Short', (await page.evaluate(() => document.querySelector('.ytc-vf-sliders').scrollTop)) > 100 && show(await page.evaluate(() => window.__got)) === '[]');
   await ctx.close();
 });
 
-// 6. Auto-advance waits
+// 6. The Short loops while the popover is open, whatever Loop Short and Auto-advance say
 sections.push(async () => {
-  const { ctx, page } = await setup({ ...ON, 'ytc.shortsLoop': false, 'ytc.shortsAutoAdvance': true, 'ytc.shortsAutoAdvanceDelay': 1 });
-  await page.evaluate(() => { window.__next = 0; document.querySelector('#navigation-button-down button').addEventListener('click', () => { window.__next++; }); });
+  const OFF = { ...ON, 'ytc.shortsLoop': false };
+  let { ctx, page } = await setup(OFF);
   await playing(page);
-  await page.evaluate(() => window.__end(document.getElementById('s0')));
+  check('Loop Short off: the Short stops at its end', await stops(page));
   await open(page);
-  await page.waitForTimeout(1500);
-  check('auto-advance waits while the popover is open', (await page.evaluate(() => window.__next)) === 0 && (await pop(page).count()) === 1);
-  await page.locator('.ytc-vf-close').click();
-  await page.waitForTimeout(1300);
-  check('and goes on once it closes', (await page.evaluate(() => window.__next)) === 1);
+  check('opening then plays it again, and it loops', await loops(page));
+  await page.evaluate(() => { document.getElementById('s0').loop = false; });
+  check('it still loops when YouTube turns the loop off', await loops(page));
+  check('Loop Short itself stays off', (await stored(page, 'ytc.shortsLoop')) === false && (await page.locator('[data-ytc-shorts-loop-btn]').first().getAttribute('aria-pressed')) === 'false');
+  await close(page);
+  check('after closing it stops at its end again', await stops(page));
+  await ctx.close();
+
+  ({ ctx, page } = await setup(OFF));
+  await open(page);
+  await page.waitForTimeout(300);
+  check('Loop Short off: a paused Short is not played', await paused(page));
+  await playing(page);
+  check('and loops once the user plays it', await loops(page));
+  await ctx.close();
+
+  ({ ctx, page } = await setup({ ...OFF, 'ytc.shortsAutoAdvance': true, 'ytc.shortsAutoAdvanceDelay': 1 }));
+  await page.evaluate(() => {
+    window.__next = 0;
+    document.querySelector('#navigation-button-down button').addEventListener('click', () => { window.__next++; });
+    // Opened from inside the page, so a slow run cannot miss the countdown of one second
+    document.getElementById('s0').addEventListener('ended', () => setTimeout(() => document.getElementById('ytc-vf-shorts-btn').click(), 100), { once: true });
+  });
+  await playing(page);
+  await pop(page).waitFor();
+  check('auto-advance: opening during the countdown stops it, and the Short loops', (await loops(page, 3)) && (await page.evaluate(() => window.__next)) === 0);
+  await close(page);
+  check('after closing it ends and goes on to the next Short', await until(page, () => window.__next === 1));
+  await ctx.close();
+
+  // YouTube loops every Short itself
+  ({ ctx, page } = await setup({ ...ON, 'ytc.shortsOn': false }));
+  await page.evaluate(() => { document.getElementById('s0').loop = true; });
+  await playing(page);
+  await open(page);
+  check('Shorts Custom off: the Short goes on looping', await loops(page));
+  await close(page);
+  check('and after closing too', await loops(page));
   await ctx.close();
 });
 
