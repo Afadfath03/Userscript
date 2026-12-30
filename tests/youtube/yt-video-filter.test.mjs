@@ -666,6 +666,53 @@ for (const { label, script, btnId, popId } of [
   await odd.ctx.close();
 }
 
+// A redraw nobody asked for gives the focus back without scrolling to it: the slider list stays where it is, and so
+// does the page when the user has scrolled away from the player
+{
+  const { ctx, page } = await setup(COLLECTION, { 'ytc.vfGlobal': { brightness: 110 } });
+  await page.evaluate(() => { document.body.style.height = '4000px'; });
+  await page.click('#ytc-vf-btn');
+  const stays = async (where, focus, id) => {
+    await page.evaluate(() => { scrollTo(0, 0); document.querySelector('.ytc-vf-sliders').scrollTop = 0; });
+    await focus();
+    const got = await page.evaluate(async () => {
+      const list = () => document.querySelector('.ytc-vf-sliders');
+      list().scrollTop = 120;
+      scrollTo(0, 1500);
+      document.dispatchEvent(new Event('ytc-change'));
+      await new Promise((r) => setTimeout(r, 40));
+      return `list ${list().scrollTop}, page ${scrollY}, focus ${document.activeElement.id || document.activeElement.textContent}`;
+    });
+    check(`redraw with the focus on ${where}: ${got}`, got === `list 120, page 1500, focus ${id}`);
+  };
+  await stays('a slider', () => page.locator('#ytc-vf-sl-brightness').focus(), 'ytc-vf-sl-brightness');
+  await stays('an open value field', () => page.click('#ytc-vf-val-brightness'), 'ytc-vf-num-brightness');
+  await page.keyboard.press('Escape');
+  await stays('a Save filter item', () => page.click('#ytc-vf-save'), 'Save for this video');
+  await stays('the preset name', () => page.click('#ytc-vf-save-preset'), 'ytc-vf-pop-name');
+  await page.click('#ytc-vf-pop-cancel');
+  await stays('a Save filter item that turns grey', async () => {
+    await page.click('#ytc-vf-save');
+    await page.locator('#ytc-vf-save-preset').focus();
+    await page.evaluate(() => { window.__store['ytc.vfPresets'] = [{ id: 'psame0001', name: 'Same', at: 1, brightness: 110 }]; });
+  }, 'Save for this video');
+  await page.keyboard.press('Escape');
+
+  // The user's own click still brings the field of a value cut off by the edge of the list into view
+  const cut = await page.evaluate(() => {
+    scrollTo(0, 0);
+    const list = document.querySelector('.ytc-vf-sliders');
+    list.scrollTop = 120;
+    const edge = list.getBoundingClientRect().top;
+    const r = [...list.querySelectorAll('.ytc-vf-val')].map((el) => el.getBoundingClientRect()).find((v) => v.top < edge && v.bottom > edge + 3);
+    return { x: r.left + r.width / 2, y: r.bottom - 2 };
+  });
+  await page.mouse.click(cut.x, cut.y);
+  check('a click on a value cut off by the edge of the list shows its whole field', await page.evaluate(() =>
+    document.querySelector('.ytc-vf-num').getBoundingClientRect().top >= document.querySelector('.ytc-vf-sliders').getBoundingClientRect().top));
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');

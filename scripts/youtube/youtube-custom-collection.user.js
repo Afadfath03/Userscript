@@ -16394,7 +16394,7 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
         syncRow();
       });
       input.addEventListener('input', () => onUpdate(Number(input.value), true));
-      valBtn.addEventListener('click', () => {
+      valBtn.addEventListener('click', (e) => {
         // A plain text field (no up and down arrows); Enter or leaving it keeps the value, Escape cancels
         const numIn = document.createElement('input');
         numIn.type = 'text';
@@ -16418,7 +16418,8 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
         });
         numIn.addEventListener('blur', () => { if (!vfQuietRedraw) finish(true); });
         valBtn.replaceWith(numIn);
-        numIn.focus();
+        // Scrolls to the field for the user's own click, not when a redraw opens it again
+        numIn.focus({ preventScroll: !e.isTrusted });
         numIn.select();
       });
       rowReset.addEventListener('click', () => {
@@ -16613,12 +16614,13 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
 
     pop.append(head, top, sliders, foot);
     sliders.scrollTop = listTop;
+    // The focus goes back without scrolling to it: the list and the page stay where the user left them
     if (menuWasOpen) {
       menu.hidden = false;
       saveBtn.setAttribute('aria-expanded', 'true');
       const again = menu.querySelectorAll('button')[menuFocus];
-      if (again && !again.disabled) again.focus();
-      else if (menuFocus >= 0) (items()[0] || saveBtn).focus();
+      if (again && !again.disabled) again.focus({ preventScroll: true });
+      else if (menuFocus >= 0) (items()[0] || saveBtn).focus({ preventScroll: true });
     }
     if (typing) {
       document.getElementById(`ytc-vf-val-${typing.key}`)?.click();
@@ -16629,11 +16631,11 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
       }
     } else if (focusId && !nameHadFocus) {
       const again = document.getElementById(focusId);
-      if (again && !again.disabled && !again.closest('[hidden]')) again.focus();
+      if (again && !again.disabled && !again.closest('[hidden]')) again.focus({ preventScroll: true });
     }
     if (vfNaming && nameHadFocus) {
       const nameIn = document.getElementById('ytc-vf-pop-name');
-      nameIn?.focus();
+      nameIn?.focus({ preventScroll: true });
       nameIn?.setSelectionRange(...nameSel);
     }
     vfPositionPopover();
