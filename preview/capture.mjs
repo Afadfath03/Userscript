@@ -218,6 +218,17 @@ const groups = [
     await snap('03j-yt-collection-section-loop-dark.png');
 
     await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Player Extras/);
+    await clickIn('#ytc-panel', /^Volume booster button/);
+    await clickIn('#ytc-panel', /^Cinema mode button/);
+    await snap('03k-yt-collection-player-extras-dark.png');
+
+    await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Mini Player/);
+    await clickIn('#ytc-panel', /^Mini player/);
+    await snap('03l-yt-collection-mini-player-dark.png');
+
+    await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', /^Reapply Settings/);
     await snap('05b-yt-collection-reapply-dark.png');

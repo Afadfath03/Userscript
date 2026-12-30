@@ -177,6 +177,30 @@ sections.push(async () => {
   check('8.36: Newest comments first comes in', Object.entries({ commentsNewest: true }).every(([k, v]) => next.get(k) === v) && !next.preview.includes('skipped'), next.preview.slice(-120));
 });
 
+// 8.36 has no Wheel and Speed: the defaults are used
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietRelated: true }), version: '8.36' });
+  check('8.36: Wheel and Speed uses its defaults', r.get('quietRelated') === true && ['wheelSpeed', 'wheelVolume', 'speedStep', 'speedMax', 'speed'].every((k) => r.get(k) === undefined) && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ wheelSpeed: true, wheelVolume: true, speedStep: 0.05, speedMax: 4, speed: 3 }), version: '8.37' });
+  check('8.37: the Wheel and Speed settings come in', Object.entries({ wheelSpeed: true, wheelVolume: true, speedStep: 0.05, speedMax: 4, speed: 3 }).every(([k, v]) => next.get(k) === v) && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
+// 8.37 has no Player Extras: the defaults are used
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietRelated: true }), version: '8.37' });
+  check('8.37: Player Extras uses its defaults', r.get('quietRelated') === true && ['boostOn', 'cinemaOn', 'cinemaDark', 'pipHotkey'].every((k) => r.get(k) === undefined) && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ boostOn: true, cinemaOn: true, cinemaDark: 65, pipHotkey: true }), version: '8.38' });
+  check('8.38: the Player Extras settings come in', Object.entries({ boostOn: true, cinemaOn: true, cinemaDark: 65, pipHotkey: true }).every(([k, v]) => next.get(k) === v) && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
+// 8.38 has no Mini Player: the defaults are used
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietRelated: true }), version: '8.38' });
+  check('8.38: Mini Player uses its defaults', r.get('quietRelated') === true && ['miniOn', 'miniSize', 'miniCorner'].every((k) => r.get(k) === undefined) && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ miniOn: true, miniSize: 'large', miniCorner: 'left' }), version: '8.39' });
+  check('8.39: the Mini Player settings come in', Object.entries({ miniOn: true, miniSize: 'large', miniCorner: 'left' }).every(([k, v]) => next.get(k) === v) && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
 await Promise.all(sections.map((s) => s()));
 await browser.close();
 server.close();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.36
+// @version      8.39
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -53,6 +53,9 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   let openLikedToolsDialog = () => {};
   // Set by Shorts Custom, used by the Video Filter button on Shorts: the active Short's column of buttons
   let shortsActionBar = () => null;
+  const isTyping = (target) =>
+    !!target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
+
   // Set by Section Loop, asked by autoplay, which leaves the end of the video to a running loop
   const sectionLoop = { runs: () => false };
 
@@ -697,7 +700,11 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   const STALL_TIMEOUTS = [[3, '3s'], [5, '5s'], [8, '8s'], [10, '10s'], [15, '15s'], [20, '20s']];
   const SCREENSHOT_ACTIONS = [['download', 'Download'], ['copy', 'Copy to clipboard']];
   const SCREENSHOT_FORMATS = [['png', 'PNG'], ['webp', 'WebP'], ['jpeg', 'JPEG']];
-  const SPEEDS = [['leave', 'Leave as-is'], [0.75, '0.75x'], [1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [1.75, '1.75x'], [2, '2x']];
+  const SPEEDS = [['leave', 'Leave as-is'], [0.75, '0.75x'], [1, '1x'], [1.25, '1.25x'], [1.5, '1.5x'], [1.75, '1.75x'], [2, '2x'], [2.5, '2.5x'], [3, '3x'], [4, '4x']];
+  const MINI_SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
+  const MINI_CORNERS = [['right', 'Bottom right'], ['left', 'Bottom left']];
+  const SPEED_STEPS = [[0.05, '0.05x'], [0.1, '0.1x'], [0.25, '0.25x']];
+  const SPEED_LIMITS = [[2, '2x'], [3, '3x'], [4, '4x']];
   const VOLUMES = [['leave', 'Leave as-is'], [0, '0%'], [10, '10%'], [20, '20%'], [30, '30%'], [40, '40%'], [50, '50%'], [60, '60%'], [70, '70%'], [80, '80%'], [90, '90%'], [100, '100%']];
   const ONOFF = [['leave', 'Leave as-is'], ['on', 'On'], ['off', 'Off']];
   const THEATERS = ONOFF;
@@ -827,8 +834,12 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'quality', label: 'Quality', type: 'choice', def: 'auto', options: QUALITY },
             { key: 'speed', label: 'Speed', type: 'choice', def: 'leave', options: SPEEDS },
             { key: 'hotkeys', label: 'Speed hotkeys', type: 'toggle', def: false },
+            { key: 'wheelSpeed', label: 'Speed with Ctrl + wheel', sub: 'Scroll over the player while holding Ctrl.', type: 'toggle', def: false },
+            { key: 'speedStep', label: 'Speed step', sub: 'For the keys and the wheel.', type: 'choice', def: 0.25, options: SPEED_STEPS, disabled: () => get('hotkeys', false) !== true && get('wheelSpeed', false) !== true },
+            { key: 'speedMax', label: 'Top speed', sub: 'For the keys and the wheel.', type: 'choice', def: 2, options: SPEED_LIMITS, disabled: () => get('hotkeys', false) !== true && get('wheelSpeed', false) !== true },
             { key: 'theater', label: 'Theater mode', type: 'choice', def: 'leave', options: THEATERS },
             { key: 'volume', label: 'Volume', type: 'choice', def: 'leave', options: VOLUMES },
+            { key: 'wheelVolume', label: 'Volume with wheel', sub: 'The page does not scroll while the pointer is over the player.', type: 'toggle', def: false },
             { key: 'subtitles', label: 'Subtitles', type: 'choice', def: 'leave', options: SUBTITLES },
           ],
           summary: () => {
@@ -863,6 +874,18 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'loopHotkey', label: 'Shortcut (Shift+L)', sub: 'Press for the start, again for the end, and once more to clear.', type: 'toggle', def: true, disabled: () => get('loopOn', false) !== true },
           ],
           summary: () => (get('loopOn', false) === true ? 'On' : 'Off'),
+        },
+        {
+          id: 'extras',
+          title: 'Player Extras',
+          desc: 'Volume booster, cinema mode, and Picture-in-Picture.',
+          rows: [
+            { key: 'boostOn', label: 'Volume booster button', sub: 'Makes quiet videos louder, up to 400%.', type: 'toggle', def: false },
+            { key: 'cinemaOn', label: 'Cinema mode button', sub: 'Darkens the page around the video.', type: 'toggle', def: false },
+            { key: 'cinemaDark', label: 'Darkness', type: 'number', min: 50, max: 95, def: 80, disabled: () => get('cinemaOn', false) !== true },
+            { key: 'pipHotkey', label: 'Picture-in-Picture (Shift+I)', sub: document.pictureInPictureEnabled ? 'Press again to close it.' : 'This browser does not let scripts open it.', type: 'toggle', def: false, disabled: () => !document.pictureInPictureEnabled },
+          ],
+          summary: () => [['boostOn', 'Booster'], ['cinemaOn', 'Cinema'], ['pipHotkey', 'PiP key']].filter(([k]) => get(k, false) === true).map(([, name]) => name).join(', ') || 'Off',
         },
         {
           id: 'watch',
@@ -909,6 +932,17 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             if (get('watchExpandActions', false) === true) parts.push('Expand actions');
             return parts.length ? parts.join(', ') : 'Off';
           },
+        },
+        {
+          id: 'mini',
+          title: 'Mini Player',
+          desc: 'Keeps the playing video in sight while you read the comments.',
+          rows: [
+            { key: 'miniOn', label: 'Mini player', sub: 'Keeps the video in a corner while you scroll down.', type: 'toggle', def: false },
+            { key: 'miniSize', label: 'Size', type: 'choice', def: 'medium', options: MINI_SIZES, disabled: () => get('miniOn', false) !== true },
+            { key: 'miniCorner', label: 'Corner', type: 'choice', def: 'right', options: MINI_CORNERS, disabled: () => get('miniOn', false) !== true },
+          ],
+          summary: () => (get('miniOn', false) === true ? MINI_SIZES.find(([v]) => v === read(rowOf('miniSize')))[1] : 'Off'),
         },
         {
           id: 'watch-advanced',
@@ -4974,16 +5008,117 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
 
     function hookVideo() {
       const video = currentVideo();
+      syncWheel();
       if (!video || hookedVideo.has(video)) return;
       hookedVideo.add(video);
       video.addEventListener('loadedmetadata', startSync);
     }
 
-    function stepRate(delta) {
+    // direction: 1 faster, -1 slower, 0 back to 1x
+    function stepRate(direction) {
       const video = currentVideo();
       if (!video) return;
-      const next = delta === 0 ? 1 : video.playbackRate + delta;
-      video.playbackRate = Math.min(2, Math.max(0.25, Math.round(next * 4) / 4));
+      const step = read(rowOf('speedStep'));
+      const max = read(rowOf('speedMax'));
+      const now = video.playbackRate;
+      let next = 1;
+      if (direction) {
+        next = Number((Math.round((now + direction * step) / step) * step).toFixed(2));
+        // A speed chosen above the limit elsewhere is not pulled down by going faster
+        next = Math.min(Math.max(max, direction > 0 ? now : 0), Math.max(0.25, next));
+      }
+      video.playbackRate = next;
+      showValue(`${Number(video.playbackRate.toFixed(2))}x`);
+    }
+
+    // Goes through YouTube's player, so its slider follows
+    function stepVolume(direction) {
+      const player = playerEl();
+      const video = currentVideo();
+      if (!player || !video) return;
+      const own = typeof player.setVolume === 'function' && typeof player.getVolume === 'function';
+      const now = own ? player.getVolume() : video.volume * 100;
+      const next = Math.min(100, Math.max(0, Math.round((now + direction * 5) / 5) * 5));
+      if (direction > 0) {
+        if (own && player.isMuted?.()) player.unMute?.();
+        if (video.muted) video.muted = false;
+      }
+      if (own) player.setVolume(next);
+      else video.volume = next / 100;
+      showValue(`Volume ${next}%`);
+    }
+
+    // The value on the player. The visible part follows every step; the spoken part waits for the last one
+    let valueTimer = 0;
+    let spokenTimer = 0;
+    function showValue(text) {
+      const player = playerEl();
+      if (!player) return;
+      let box = document.getElementById('ytc-value');
+      if (!box || box.parentElement !== player) {
+        box?.remove();
+        box = document.createElement('div');
+        box.id = 'ytc-value';
+        box.style.cssText = 'position:absolute;left:50%;top:10%;z-index:60;transform:translateX(-50%);pointer-events:none';
+        const seen = document.createElement('div');
+        seen.setAttribute('aria-hidden', 'true');
+        seen.style.cssText = 'padding:8px 14px;border-radius:18px;background:rgba(28,28,28,.9);color:#fff;font:500 16px/1.2 Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap';
+        const spoken = document.createElement('div');
+        spoken.setAttribute('role', 'status');
+        spoken.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+        box.append(seen, spoken);
+        player.append(box);
+      }
+      box.firstChild.textContent = text;
+      box.firstChild.style.visibility = 'visible';
+      clearTimeout(spokenTimer);
+      spokenTimer = setTimeout(() => { box.lastChild.textContent = text; }, 400);
+      clearTimeout(valueTimer);
+      valueTimer = setTimeout(() => {
+        box.firstChild.style.visibility = 'hidden';
+        // Long enough for a screen reader to have read it
+        valueTimer = setTimeout(() => box.remove(), 1500);
+      }, 800);
+    }
+
+    const wheelSpeed = () => enabled() && get('wheelSpeed', false) === true;
+    const wheelVolume = () => enabled() && get('wheelVolume', false) === true;
+    // Menus and panels inside the player keep their own scrolling
+    const WHEEL_SKIP = '#ytc-vf-popover,#ytc-loop-pop,#ytc-boost-pop,.ytp-popup,.ytp-playlist-menu,.iv-drawer,.ytp-suggested-action,.ytp-fullscreen-grid';
+    let wheelSum = 0;
+    let wheelAt = 0;
+    let wheelStepAt = 0;
+
+    function onWheel(e) {
+      if (location.pathname !== '/watch' || !e.deltaY || e.altKey || e.metaKey || e.shiftKey) return;
+      const forSpeed = e.ctrlKey;
+      if (!(forSpeed ? wheelSpeed() : wheelVolume())) return;
+      if (e.target instanceof Element && e.target.closest(WHEEL_SKIP)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (forSpeed && playerEl()?.classList.contains('ad-showing')) return;
+      const moved = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
+      const now = performance.now();
+      if (now - wheelAt > 300 || Math.sign(moved) !== Math.sign(wheelSum)) wheelSum = 0;
+      wheelAt = now;
+      wheelSum += moved;
+      // A mouse sends one large move per notch, a touchpad many small ones that are added up
+      if (Math.abs(moved) < 40 && Math.abs(wheelSum) < 60) return;
+      wheelSum = 0;
+      if (now - wheelStepAt < 30) return;
+      wheelStepAt = now;
+      (forSpeed ? stepRate : stepVolume)(moved < 0 ? 1 : -1);
+    }
+
+    let wheelHost = null;
+    function syncWheel() {
+      const host = wheelSpeed() || wheelVolume() ? playerEl() : null;
+      if (host === wheelHost) return;
+      // YouTube's player has an addEventListener of its own, for its own events, in front of the browser's
+      const { addEventListener, removeEventListener } = EventTarget.prototype;
+      if (wheelHost) removeEventListener.call(wheelHost, 'wheel', onWheel, true);
+      wheelHost = host;
+      if (wheelHost) addEventListener.call(wheelHost, 'wheel', onWheel, { capture: true, passive: false });
     }
 
     document.addEventListener(
@@ -4996,7 +5131,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
         e.preventDefault();
         e.stopPropagation();
-        stepRate(e.key === '0' ? 0 : e.key === ']' ? 0.25 : -0.25);
+        stepRate(e.key === '0' ? 0 : e.key === ']' ? 1 : -1);
       },
       true
     );
@@ -6116,7 +6251,7 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       if (!e.isTrusted) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest('#ytc-loop-pop, #ytc-loop-btn')) return;
-      if (target && playerEl()?.contains(target) && !target.closest('#ytc-vf-btn, .ytp-settings-button')) return;
+      if (target && playerEl()?.contains(target) && !target.closest('#ytc-vf-btn, #ytc-boost-btn, .ytp-settings-button')) return;
       closeLoopPanel(false);
     }
 
@@ -6277,12 +6412,585 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       stepLoop();
     }, true);
 
+    document.addEventListener('ytc-mini', () => closeLoopPanel(false));
     document.addEventListener('yt-navigate-finish', scheduleLoopSync);
     window.addEventListener('yt-page-data-updated', scheduleLoopSync);
     document.addEventListener('ytc-change', scheduleLoopSync);
     document.addEventListener('ytc-reapply', scheduleLoopSync);
     document.addEventListener('ytc-buffer-recovered', scheduleLoopSync);
     scheduleLoopSync();
+  }
+
+  // ---------- player extras: volume booster, cinema mode, picture-in-picture ----------
+
+  if (isTop) {
+    const extrasHere = () => moduleOn('playback') && location.pathname === '/watch' && Boolean(videoIdFromUrl());
+    const boostOn = () => extrasHere() && get('boostOn', false) === true;
+    const cinemaOn = () => extrasHere() && get('cinemaOn', false) === true;
+    const inAd = () => Boolean(playerEl()?.classList.contains('ad-showing'));
+    const say = (text) => quickToast('ytc-extras-toast', text, document.fullscreenElement);
+
+    // ----- volume booster -----
+
+    // A video can be routed through the browser's audio system once, and stays there until the page reloads
+    let audio = null;
+    let boost = 100;
+    let boostId = '';
+
+    function routeSound(video) {
+      if (audio?.video === video) return true;
+      const Context = window.AudioContext;
+      // Sound from another site would come out silent; YouTube feeds its player from the page itself
+      if (!Context || /^https?:/.test(video.currentSrc)) return false;
+      let context = audio?.context;
+      try {
+        context ||= new Context();
+        const source = context.createMediaElementSource(video);
+        const gain = context.createGain();
+        const limiter = context.createDynamicsCompressor();
+        limiter.threshold.value = -6;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.25;
+        gain.connect(limiter);
+        limiter.connect(context.destination);
+        source.connect(context.destination);
+        audio = { video, context, source, gain, boosted: false };
+        return true;
+      } catch {
+        if (!audio) context?.close?.();
+        return false;
+      }
+    }
+
+    // At 100%, and during ads, the sound goes straight out, untouched
+    function applyBoost() {
+      if (!audio) return;
+      const wanted = boost > 100 && !inAd();
+      audio.gain.gain.value = boost / 100;
+      if (wanted !== audio.boosted) {
+        audio.source.disconnect();
+        audio.source.connect(wanted ? audio.gain : audio.context.destination);
+        audio.boosted = wanted;
+      }
+      if (audio.context.state !== 'running') audio.context.resume().catch(() => {});
+    }
+
+    function setBoost(value) {
+      const video = currentVideo();
+      if (!video) return;
+      if (value > 100 && !routeSound(video)) {
+        boost = 100;
+        say("Another extension is using this video's sound");
+      } else {
+        boost = value;
+        boostId = videoIdFromUrl();
+      }
+      applyBoost();
+      paintExtras();
+    }
+
+    document.addEventListener('playing', (e) => { if (e.target === audio?.video) applyBoost(); }, true);
+
+    // ----- cinema mode -----
+
+    let cinemaTimer = 0;
+    let cinemaSize = null;
+
+    // One dark layer with a hole where the player is, so nothing in the page has to move
+    function placeCinema() {
+      const layer = document.getElementById('ytc-cinema');
+      const box = playerEl()?.getBoundingClientRect();
+      if (!layer || !box) return;
+      const [l, t, r, b] = [box.left, box.top, box.right, box.bottom].map((n) => Math.round(n));
+      const c = parseFloat(getComputedStyle(playerEl()).borderTopLeftRadius) || 0;
+      const w = Math.max(innerWidth, r);
+      const h = Math.max(innerHeight, b);
+      const path = `path(evenodd,"M0 0H${w}V${h}H0Z M${l + c} ${t}H${r - c}Q${r} ${t} ${r} ${t + c}V${b - c}Q${r} ${b} ${r - c} ${b}H${l + c}Q${l} ${b} ${l} ${b - c}V${t + c}Q${l} ${t} ${l + c} ${t}Z")`;
+      if (layer.dataset.path !== path) {
+        layer.dataset.path = path;
+        layer.style.clipPath = path;
+      }
+    }
+
+    function stopCinema() {
+      const layer = document.getElementById('ytc-cinema');
+      if (!layer) return;
+      layer.remove();
+      clearInterval(cinemaTimer);
+      cinemaSize?.disconnect();
+      cinemaSize = null;
+      window.removeEventListener('scroll', placeCinema, true);
+      window.removeEventListener('resize', placeCinema);
+      document.removeEventListener('keydown', cinemaKey, true);
+      paintExtras();
+    }
+
+    function cinemaKey(e) {
+      if (e.key !== 'Escape' || document.fullscreenElement) return;
+      if (document.querySelector('#ytc-panel, #ytc-dialog, #ytc-vf-popover, #ytc-loop-pop, #ytc-boost-pop') || isTyping(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stopCinema();
+    }
+
+    function startCinema() {
+      const player = playerEl();
+      if (!player || document.getElementById('ytc-cinema')) return;
+      const layer = document.createElement('div');
+      layer.id = 'ytc-cinema';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.style.cssText = 'position:fixed;inset:0;z-index:2201';
+      layer.style.background = `rgba(0,0,0,${read(rowOf('cinemaDark')) / 100})`;
+      layer.addEventListener('click', (e) => {
+        e.stopPropagation();
+        stopCinema();
+      });
+      document.body.append(layer);
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) layer.animate?.([{ opacity: 0 }, { opacity: 1 }], 200);
+      cinemaSize = new ResizeObserver(placeCinema);
+      cinemaSize.observe(player);
+      window.addEventListener('scroll', placeCinema, true);
+      window.addEventListener('resize', placeCinema);
+      document.addEventListener('keydown', cinemaKey, true);
+      // Parts of the page above the player can still load and push it down
+      cinemaTimer = setInterval(placeCinema, 500);
+      placeCinema();
+      paintExtras();
+    }
+
+    // ----- picture-in-picture -----
+
+    async function togglePip() {
+      try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else await currentVideo().requestPictureInPicture();
+      } catch {
+        say("Picture-in-Picture can't open for this video");
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (!extrasHere() || get('pipHotkey', false) !== true || !document.pictureInPictureEnabled) return;
+      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.key.toLowerCase() !== 'i') return;
+      if (document.querySelector('#ytc-panel, #ytc-dialog, #ytc-vf-popover') || isTyping(e.target) || !currentVideo()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      togglePip();
+    }, true);
+
+    // ----- buttons and the booster panel -----
+
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      if (tag === 'button') node.type = 'button';
+      return node;
+    };
+    function icon(paths) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      for (const d of paths) {
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', d);
+        svg.append(path);
+      }
+      return svg;
+    }
+
+    function ensureExtrasStyle() {
+      if (document.getElementById('ytc-extras-style')) return;
+      const st = make('style');
+      st.id = 'ytc-extras-style';
+      const btn = ':is(#ytc-boost-btn,#ytc-cinema-btn)';
+      st.textContent = `
+${btn}{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}
+#movie_player.ytp-delhi-modern ${btn}{width:48px;height:40px;padding:0;box-sizing:border-box}
+${btn}:hover,${btn}.is-on{opacity:1}
+${btn}:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-3px;opacity:1}
+${btn} svg,#movie_player.ytp-delhi-modern ${btn} svg{display:block;width:20px;height:20px;padding:0;box-sizing:content-box;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+${btn}.is-on{color:#3ea6ff}
+${btn}.is-on::after{content:'';position:absolute;left:14px;right:14px;bottom:3px;height:3px;border-radius:2px;background:#3ea6ff}
+#movie_player.ytp-autohide:has(#ytc-boost-pop) :is(.ytp-chrome-bottom,.ytp-gradient-bottom,.ytp-progress-bar-container){opacity:1!important;visibility:visible!important}
+#ytc-boost-pop,#ytc-boost-pop *{box-sizing:border-box}
+#ytc-boost-pop{position:absolute;right:12px;bottom:68px;z-index:2200;width:264px;padding:0 16px 12px;border-radius:12px;background:rgba(28,28,28,.96);color:#f1f1f1;box-shadow:0 12px 32px rgba(0,0,0,.6);font:400 13px/1.4 Roboto,Arial,sans-serif;text-align:left;cursor:default}
+#ytc-boost-pop:focus{outline:0}
+#ytc-boost-pop :is(button,input):focus-visible{outline:2px solid #3ea6ff;outline-offset:1px}
+#ytc-boost-pop .ytc-boost-head{display:flex;align-items:center;gap:8px;margin-right:-8px;padding-top:6px;white-space:nowrap}
+#ytc-boost-pop .ytc-boost-title{font-size:15px;font-weight:500}
+#ytc-boost-pop output{color:#aaa;font-size:12px;font-variant-numeric:tabular-nums}
+#ytc-boost-pop output.is-on{color:#7cc2ff}
+#ytc-boost-pop button{height:32px;padding:0 8px;border:0;border-radius:16px;background:none;color:#ddd;font:500 12.5px Roboto,Arial,sans-serif;cursor:pointer}
+#ytc-boost-pop button:hover:not(:disabled){background:rgba(255,255,255,.1)}
+#ytc-boost-pop button:disabled{opacity:.35;cursor:default}
+#ytc-boost-pop .ytc-boost-reset{margin-left:auto}
+#ytc-boost-pop .ytc-boost-close{display:inline-flex;align-items:center;justify-content:center;width:32px;padding:0}
+#ytc-boost-pop svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#ytc-boost-pop input{display:block;width:100%;height:24px;margin:4px 0 0;accent-color:#3ea6ff;cursor:pointer}
+#ytc-boost-pop .ytc-boost-ends{display:flex;justify-content:space-between;color:#aaa;font-size:12px}`;
+      (document.head || document.documentElement).append(st);
+    }
+
+    function paintExtras() {
+      const boosted = boost > 100;
+      const boostBtn = document.getElementById('ytc-boost-btn');
+      if (boostBtn) {
+        boostBtn.classList.toggle('is-on', boosted);
+        boostBtn.setAttribute('aria-label', boosted ? `Volume booster, ${boost}%` : 'Volume booster');
+        boostBtn.setAttribute('aria-expanded', String(Boolean(document.getElementById('ytc-boost-pop'))));
+        boostBtn.title = boosted ? `Volume booster (${boost}%)` : 'Volume booster';
+      }
+      const cinemaBtn = document.getElementById('ytc-cinema-btn');
+      if (cinemaBtn) {
+        const on = Boolean(document.getElementById('ytc-cinema'));
+        cinemaBtn.classList.toggle('is-on', on);
+        cinemaBtn.setAttribute('aria-pressed', String(on));
+      }
+      const pop = document.getElementById('ytc-boost-pop');
+      if (!pop) return;
+      const range = pop.querySelector('input');
+      if (Number(range.value) !== boost) range.value = String(boost);
+      range.setAttribute('aria-valuetext', `${boost}%`);
+      const value = pop.querySelector('output');
+      value.textContent = `${boost}%`;
+      value.classList.toggle('is-on', boosted);
+      pop.querySelector('.ytc-boost-reset').disabled = !boosted;
+    }
+
+    const placeBoost = () => popoverAboveBar(document.getElementById('ytc-boost-pop'), document.getElementById('ytc-boost-btn'), playerEl());
+
+    function closeBoost(focusButton) {
+      document.removeEventListener('pointerdown', boostOutside, true);
+      document.removeEventListener('click', boostOutside, true);
+      document.removeEventListener('keydown', boostKey, true);
+      window.removeEventListener('resize', placeBoost);
+      const pop = document.getElementById('ytc-boost-pop');
+      if (!pop) return;
+      pop.remove();
+      paintExtras();
+      if (focusButton) document.getElementById('ytc-boost-btn')?.focus();
+    }
+
+    // Presses on the player keep it open; the other panels use the same place, so opening them closes it
+    function boostOutside(e) {
+      if (!e.isTrusted) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('#ytc-boost-pop, #ytc-boost-btn')) return;
+      if (target && playerEl()?.contains(target) && !target.closest('#ytc-vf-btn, #ytc-loop-btn, .ytp-settings-button')) return;
+      closeBoost(false);
+    }
+
+    function boostKey(e) {
+      if (e.key !== 'Escape' || document.querySelector('#ytc-panel, #ytc-dialog')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeBoost(true);
+    }
+
+    function openBoost() {
+      const player = playerEl();
+      if (!player) return;
+      vfCloseNativePlayerPopups(player, document.getElementById('ytc-boost-btn'));
+      const pop = make('div');
+      pop.id = 'ytc-boost-pop';
+      pop.tabIndex = -1;
+      pop.setAttribute('role', 'dialog');
+      pop.setAttribute('aria-label', 'Volume Booster');
+      const head = make('div', 'ytc-boost-head');
+      const reset = make('button', 'ytc-boost-reset', 'Reset');
+      const close = make('button', 'ytc-boost-close');
+      close.setAttribute('aria-label', 'Close');
+      close.append(icon(['M6 6l12 12', 'M18 6L6 18']));
+      close.addEventListener('click', () => closeBoost(true));
+      head.append(make('span', 'ytc-boost-title', 'Volume Booster'), make('output'), reset, close);
+      const range = make('input');
+      Object.assign(range, { type: 'range', min: '100', max: '400', step: '10', value: String(boost) });
+      range.setAttribute('aria-label', 'Volume boost');
+      range.addEventListener('input', () => setBoost(Number(range.value)));
+      reset.addEventListener('click', () => {
+        setBoost(100);
+        range.focus();
+      });
+      const ends = make('div', 'ytc-boost-ends');
+      ends.setAttribute('aria-hidden', 'true');
+      ends.append(make('span', '', '100%'), make('span', '', '400%'));
+      pop.append(head, range, ends);
+      for (const type of ['click', 'dblclick', 'mousedown', 'pointerdown', 'keydown', 'keyup']) pop.addEventListener(type, (e) => e.stopPropagation());
+      player.append(pop);
+      document.addEventListener('pointerdown', boostOutside, true);
+      document.addEventListener('click', boostOutside, true);
+      document.addEventListener('keydown', boostKey, true);
+      window.addEventListener('resize', placeBoost);
+      paintExtras();
+      placeBoost();
+      pop.focus({ preventScroll: true });
+    }
+
+    function putButton(id, wanted, controls, before, build) {
+      let btn = document.getElementById(id);
+      if (!wanted) {
+        btn?.remove();
+        return;
+      }
+      if (!btn) {
+        btn = make('button', 'ytp-button');
+        btn.id = id;
+        build(btn);
+      }
+      const anchor = controls.querySelector(before);
+      const host = anchor?.parentElement || controls;
+      if (btn.parentElement === host) return;
+      if (anchor) host.insertBefore(btn, anchor);
+      else host.prepend(btn);
+    }
+
+    // Returns false while the player is not ready for the buttons yet
+    function syncExtras() {
+      if (boost > 100 && (!boostOn() || boostId !== videoIdFromUrl())) {
+        boost = 100;
+        applyBoost();
+      }
+      if (!boostOn()) closeBoost(false);
+      if (!cinemaOn()) stopCinema();
+      const layer = document.getElementById('ytc-cinema');
+      if (layer) layer.style.background = `rgba(0,0,0,${read(rowOf('cinemaDark')) / 100})`;
+      const wanted = boostOn() || cinemaOn();
+      if (wanted) ensureExtrasStyle();
+      else document.getElementById('ytc-extras-style')?.remove();
+      const controls = playerEl()?.querySelector('.ytp-right-controls');
+      if (!controls) return !wanted;
+      const rest = '#ytc-loop-btn, #ytc-shot-btn, #ytc-buf-refresh, #ytc-vf-btn, #ytvf-btn, .ytp-settings-button';
+      putButton('ytc-boost-btn', boostOn(), controls, rest, (btn) => {
+        btn.setAttribute('aria-controls', 'ytc-boost-pop');
+        btn.append(icon(['M11 5L6 9H2v6h4l5 4z', 'M16 12h6', 'M19 9v6']));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (document.getElementById('ytc-boost-pop')) closeBoost(true);
+          else openBoost();
+        });
+      });
+      putButton('ytc-cinema-btn', cinemaOn(), controls, `#ytc-boost-btn, ${rest}`, (btn) => {
+        btn.title = 'Cinema mode';
+        btn.setAttribute('aria-label', 'Cinema mode');
+        btn.append(icon(['M3 5h18v14H3z', 'M7 9h10v6H7z']));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (document.getElementById('ytc-cinema')) stopCinema();
+          else startCinema();
+        });
+      });
+      watchAds();
+      paintExtras();
+      return true;
+    }
+
+    // An ad must never be louder than the video, so the boost follows the player's own mark for ads
+    let adPlayer = null;
+    const adWatch = new MutationObserver(() => { if (boost > 100) applyBoost(); });
+    function watchAds() {
+      const player = boostOn() ? playerEl() : null;
+      if (player === adPlayer) return;
+      adWatch.disconnect();
+      adPlayer = player;
+      if (player) adWatch.observe(player, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    let extrasTimer = 0;
+    function scheduleExtras() {
+      clearTimeout(extrasTimer);
+      let tries = 0;
+      const tick = () => {
+        if (syncExtras() || ++tries >= 8) return;
+        extrasTimer = setTimeout(tick, 400);
+      };
+      tick();
+    }
+    for (const type of ['yt-navigate-finish', 'ytc-change', 'ytc-reapply']) document.addEventListener(type, scheduleExtras);
+    document.addEventListener('ytc-mini', () => {
+      closeBoost(false);
+      stopCinema();
+    });
+    window.addEventListener('yt-page-data-updated', scheduleExtras);
+    scheduleExtras();
+  }
+
+  // ---------- mini player while scrolling ----------
+
+  if (isTop) {
+    const WIDTHS = { small: 320, medium: 400, large: 480 };
+    const miniOn = () => moduleOn('playback') && get('miniOn', false) === true && location.pathname === '/watch' && Boolean(videoIdFromUrl());
+    // The box that was moved to the corner, and the place it left in the page
+    let box = null;
+    let place = null;
+    let closedId = '';
+
+    const style = document.createElement('style');
+    style.id = 'ytc-mini-style';
+    style.textContent = `
+[data-ytc-mini]{position:fixed!important;top:auto!important;bottom:16px!important;z-index:2000!important;width:var(--ytc-mini-w)!important;height:var(--ytc-mini-h)!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;overflow:hidden!important;border-radius:12px!important;background:#000!important;box-shadow:0 8px 28px rgba(0,0,0,.5)!important}
+[data-ytc-mini-up]{z-index:2000!important}
+[data-ytc-mini=right]{left:auto!important;right:16px!important}
+[data-ytc-mini=left]{left:16px!important;right:auto!important}
+[data-ytc-mini] :is(.ytp-right-controls,.ytp-chrome-top,.ytp-gradient-top,.ytp-ce-element,.ytp-cards-button,.ytp-cards-teaser,.ytp-paid-content-overlay){display:none!important}
+#ytc-mini-bar{position:absolute;top:8px;right:8px;z-index:70;display:flex;gap:6px}
+#ytc-mini-bar button{display:grid;place-items:center;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:50%;background:rgba(15,15,15,.75);color:#fff;cursor:pointer}
+#ytc-mini-bar button:hover{background:#0f0f0f}
+#ytc-mini-bar button:focus-visible{outline:2px solid #3ea6ff;outline-offset:2px}
+#ytc-mini-bar svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
+
+    // YouTube fits the picture to its player only when the window reports a new size
+    const tellPlayer = () => {
+      window.dispatchEvent(new Event('resize'));
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+    };
+
+    // The same area for a tall video as for a wide one, so it does not fill the window
+    function sizeMini() {
+      const video = currentVideo();
+      const ratio = video?.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+      const side = Math.min(WIDTHS[read(rowOf('miniSize'))], innerWidth * 0.45);
+      box.style.setProperty('--ytc-mini-w', `${Math.round(ratio >= 1 ? side : side * ratio)}px`);
+      box.style.setProperty('--ytc-mini-h', `${Math.round(ratio >= 1 ? side / ratio : side)}px`);
+      box.setAttribute('data-ytc-mini', read(rowOf('miniCorner')));
+    }
+
+    function button(label, paths, action) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      for (const d of paths) {
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', d);
+        svg.append(path);
+      }
+      btn.append(svg);
+      btn.addEventListener('click', action);
+      return btn;
+    }
+
+    function enterMini() {
+      const player = playerEl();
+      box = player.closest('#player-container') || player;
+      place = box.parentElement;
+      const height = place.offsetHeight;
+      // The panels need more room than the small player has
+      vfClosePopover();
+      document.dispatchEvent(new CustomEvent('ytc-mini'));
+      document.documentElement.append(style);
+      sizeMini();
+      // In theater mode and in one column the player sits in a layer below the rest of the page. That layer is raised
+      for (let el = place; el && el !== document.body; el = el.parentElement) {
+        const { zIndex, viewTransitionName } = getComputedStyle(el);
+        // A view transition name makes a layer too, even without a z-index
+        const layer = zIndex !== 'auto' || (viewTransitionName && viewTransitionName !== 'none');
+        if (layer && !(Number(zIndex) >= 2000)) el.setAttribute('data-ytc-mini-up', '');
+      }
+      // Where the place gets its height from the player, it is held open, so the page does not jump
+      if (place.offsetHeight < height - 1) {
+        place.style.minHeight = `${height}px`;
+        place.setAttribute('data-ytc-mini-place', '');
+      }
+      const bar = document.createElement('div');
+      bar.id = 'ytc-mini-bar';
+      bar.append(
+        button('Back to video', ['M12 19V5', 'M5 12l7-7 7 7'], () => {
+          window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }),
+        button('Close mini player', ['M6 6l12 12', 'M18 6L6 18'], () => {
+          closedId = videoIdFromUrl();
+          leaveMini();
+        })
+      );
+      for (const type of ['click', 'dblclick', 'mousedown', 'pointerdown', 'keydown', 'keyup']) bar.addEventListener(type, (e) => e.stopPropagation());
+      player.append(bar);
+      tellPlayer();
+    }
+
+    function leaveMini() {
+      if (!box) return;
+      document.getElementById('ytc-mini-bar')?.remove();
+      box.removeAttribute('data-ytc-mini');
+      box.style.removeProperty('--ytc-mini-w');
+      box.style.removeProperty('--ytc-mini-h');
+      if (place.hasAttribute('data-ytc-mini-place')) {
+        place.style.removeProperty('min-height');
+        place.removeAttribute('data-ytc-mini-place');
+      }
+      for (const el of document.querySelectorAll('[data-ytc-mini-up]')) el.removeAttribute('data-ytc-mini-up');
+      style.remove();
+      box = null;
+      place = null;
+      tellPlayer();
+    }
+
+    function checkMini() {
+      const player = playerEl();
+      if (!player || !miniOn() || document.fullscreenElement) {
+        leaveMini();
+        return;
+      }
+      // YouTube moved the player to another layout, for example into theater mode
+      if (box && (!box.isConnected || box.parentElement !== place || !box.contains(player))) leaveMini();
+      const rect = (box ? place : player).getBoundingClientRect();
+      if (!rect.height) return;
+      // YouTube's search bar covers the first 56px of the window
+      const seen = (Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 56)) / rect.height;
+      if (box) {
+        if (seen > 0.35) leaveMini();
+        return;
+      }
+      const id = videoIdFromUrl();
+      if (closedId && closedId !== id) closedId = '';
+      const video = currentVideo();
+      if (seen < 0.2 && rect.top < 56 && closedId !== id && video && !video.paused && !video.ended) enterMini();
+    }
+
+    let queued = false;
+    const queueCheck = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        checkMini();
+      });
+    };
+
+    let listening = false;
+    function syncMini() {
+      const wanted = miniOn();
+      if (wanted !== listening) {
+        listening = wanted;
+        const act = wanted ? 'addEventListener' : 'removeEventListener';
+        window[act]('scroll', queueCheck, { passive: true });
+        window[act]('resize', onResize);
+        document[act]('playing', queueCheck, true);
+        document[act]('fullscreenchange', checkMini);
+      }
+      if (box && wanted) {
+        sizeMini();
+        tellPlayer();
+      }
+      checkMini();
+    }
+    function onResize(e) {
+      // Its own signal to the player has no user behind it
+      if (box && e.isTrusted) sizeMini();
+      queueCheck();
+    }
+
+    // Before YouTube takes the player to another page, everything is back in its place
+    document.addEventListener('yt-navigate-start', leaveMini);
+    for (const type of ['yt-navigate-finish', 'ytc-change', 'ytc-reapply']) document.addEventListener(type, syncMini);
+    syncMini();
   }
 
   // ---------- watch action bar expand & popup menu filter ----------
@@ -14872,7 +15580,7 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
       list.addEventListener('click', () => openPanel('playback', 'list', { openedFrom: 'player' }));
     }
     const host = controls.querySelector('.ytp-right-controls-left') || controls;
-    const anchor = host.querySelector('#ytc-shot-btn, #ytc-buf-refresh, #ytc-vf-btn, #ytvf-btn, .ytp-settings-button');
+    const anchor = host.querySelector('#ytc-cinema-btn, #ytc-boost-btn, #ytc-loop-btn, #ytc-shot-btn, #ytc-buf-refresh, #ytc-vf-btn, #ytvf-btn, .ytp-settings-button');
     if (anchor) {
       if (add.parentElement !== host || list.parentElement !== host || add.nextElementSibling !== list || list.nextElementSibling !== anchor) {
         host.insertBefore(add, anchor);
@@ -14896,9 +15604,6 @@ html[dark] #ytc-dialog .ytc-primary{color:#0f0f0f}
     add.setAttribute('aria-label', `Add bookmark at ${at}`);
     add.title = `Add bookmark at ${at}`;
   }
-
-  const isTyping = (target) =>
-    !!target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
 
   document.addEventListener(
     'keydown',
