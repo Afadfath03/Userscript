@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.33
+// @version      8.34
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -53,6 +53,33 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
   let openLikedToolsDialog = () => {};
   // Set by Shorts Custom, used by the Video Filter button on Shorts: the active Short's column of buttons
   let shortsActionBar = () => null;
+  // Set by Section Loop, asked by autoplay, which leaves the end of the video to a running loop
+  const sectionLoop = { runs: () => false };
+
+  function isLiveStream(el) {
+    if (!el) return false;
+    try {
+      if (typeof el.getVideoData === 'function' && el.getVideoData()?.isLive === true) return true;
+    } catch {}
+    return Boolean(el.querySelector('.ytp-live'));
+  }
+
+  // A short message in the corner. One per id: a new one replaces the old one
+  const quickToastTimers = {};
+  function quickToast(id, text, host) {
+    document.getElementById(id)?.remove();
+    clearTimeout(quickToastTimers[id]);
+    const box = document.createElement('div');
+    box.id = id;
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    box.textContent = text;
+    box.style.cssText =
+      'position:fixed;left:24px;bottom:24px;z-index:2147483647;padding:12px 16px;border-radius:8px;background:#0f0f0f;color:#fff;font:14px Roboto,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none';
+    (host || document.body || document.documentElement).append(box);
+    quickToastTimers[id] = setTimeout(() => box.remove(), 2000);
+  }
+
   const videoIdFromUrl = () => {
     if (location.pathname === '/watch') return new URLSearchParams(location.search).get('v') || '';
     if (location.protocol === 'file:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
@@ -822,6 +849,17 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             { key: 'pauseBlur', label: 'Pause when window loses focus', type: 'toggle', def: false },
           ],
           summary: () => BEHAVIORS.find(([v]) => v === get('behavior', 'leave'))?.[1] || 'Leave as-is',
+        },
+        {
+          id: 'sectionLoop',
+          title: 'Section Loop',
+          desc: 'Repeats a part of the video, from a start to an end that you choose.',
+          rows: [
+            { key: 'loopOn', label: 'Section Loop', sub: 'Repeat a part of the video on watch pages.', type: 'toggle', def: false },
+            { key: 'loopButton', label: 'Show loop button on player', type: 'toggle', def: true, disabled: () => get('loopOn', false) !== true },
+            { key: 'loopHotkey', label: 'Shortcut (Shift+L)', sub: 'Press for the start, again for the end, and once more to clear.', type: 'toggle', def: true, disabled: () => get('loopOn', false) !== true },
+          ],
+          summary: () => (get('loopOn', false) === true ? 'On' : 'Off'),
         },
         {
           id: 'watch',
@@ -4625,6 +4663,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
       if (player && player.classList.contains('ad-showing')) return;
       const mode = behavior();
       if (mode === 'leave') return;
+      if (sectionLoop.runs()) return;
       cancelCountdown();
       if (mode === 'stop') {
         setAutoplay(false);
@@ -4684,7 +4723,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
     // In playlists and Mixes, YouTube hides the autoplay toggle and advances immediately on ended;
     // arming a precision timer near the end pauses playback before ended even if timeupdate is sparse.
     function onTimeUpdate() {
-      if (!enabled() || !inPlaylist()) {
+      if (!enabled() || !inPlaylist() || sectionLoop.runs()) {
         clearPreEndTimer();
         return;
       }
@@ -4731,7 +4770,7 @@ html:not([dark]) #ytc-ra-float .ytc-raf-icon{color:#137333}
         const armedId = curId;
         preEndTimer = setTimeout(() => {
           preEndTimer = 0;
-          if (!enabled() || !inPlaylist() || behavior() === 'leave') return;
+          if (!enabled() || !inPlaylist() || behavior() === 'leave' || sectionLoop.runs()) return;
           if (videoIdFromUrl() !== armedId || playlistEndHandled) return;
           const v = currentVideo();
           const p = playerEl();
@@ -5076,14 +5115,6 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       const m = Math.floor((s % 3600) / 60);
       const r = s % 60;
       return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
-    }
-
-    function isLiveStream(el) {
-      if (!el) return false;
-      try {
-        if (typeof el.getVideoData === 'function' && el.getVideoData()?.isLive === true) return true;
-      } catch {}
-      return Boolean(el.querySelector('.ytp-live'));
     }
 
     function closeBufferFloat() {
@@ -5500,19 +5531,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
       return { mime: 'image/png', ext: 'png', quality: undefined };
     };
 
-    let shotToastTimer = 0;
     function shotToast(text) {
-      document.getElementById('ytc-shot-toast')?.remove();
-      clearTimeout(shotToastTimer);
-      const box = document.createElement('div');
-      box.id = 'ytc-shot-toast';
-      box.setAttribute('role', 'status');
-      box.setAttribute('aria-live', 'polite');
-      box.textContent = text;
-      box.style.cssText =
-        'position:fixed;left:24px;bottom:24px;z-index:2147483647;padding:12px 16px;border-radius:8px;background:#0f0f0f;color:#fff;font:14px Roboto,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none';
-      (document.body || document.documentElement).append(box);
-      shotToastTimer = setTimeout(() => box.remove(), 2000);
+      quickToast('ytc-shot-toast', text);
     }
 
     function ensureShotStyle() {
@@ -5693,6 +5713,441 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     document.addEventListener('ytc-change', scheduleShotSync);
     document.addEventListener('ytc-reapply', scheduleShotSync);
     scheduleShotSync();
+  }
+
+  // ---------- section loop ----------
+
+  {
+    const MIN_GAP = 1;
+    const loopEnabled = () => isTop && moduleOn('playback') && get('loopOn', false) === true;
+    const loopButtonOn = () => loopEnabled() && get('loopButton', true) === true;
+    const loopHotkeyOn = () => loopEnabled() && get('loopHotkey', true) === true;
+    // In memory only: a loop belongs to the video it was made on. Times keep their fractions, the panel shows seconds
+    const loop = { id: '', start: null, end: null };
+    // True while playback has not passed the end yet. A seek past the end clears it, so the video can play on there
+    let beforeEnd = true;
+    let loopTimer = 0;
+
+    const inAd = () => Boolean(playerEl()?.classList.contains('ad-showing'));
+    const runs = () => loopEnabled() && loop.start !== null && loop.end !== null && loop.id === videoIdFromUrl();
+    const lengthOf = (video) => (Number.isFinite(video?.duration) && video.duration > 0 ? video.duration : 0);
+    const label = (sec) => clock(sec, lengthOf(currentVideo()) >= 3600);
+    const loopToast = (text) => quickToast('ytc-loop-toast', text, document.fullscreenElement);
+
+    function backToStart() {
+      const video = currentVideo();
+      clearTimeout(loopTimer);
+      loopTimer = 0;
+      if (!video) return;
+      const ended = video.ended;
+      beforeEnd = true;
+      video.currentTime = loop.start;
+      if (ended) video.play()?.catch?.(() => {});
+    }
+
+    // timeupdate comes about four times a second, so the last stretch runs on a timer
+    function watchEnd() {
+      clearTimeout(loopTimer);
+      loopTimer = 0;
+      if (loop.id && loop.id !== videoIdFromUrl()) clearLoop();
+      const video = currentVideo();
+      if (!runs() || !video || video.paused || video.seeking || inAd()) return;
+      const length = lengthOf(video);
+      if (!length) return;
+      const rate = video.playbackRate || 1;
+      // YouTube moves on by itself when the video ends, so the jump comes just before that
+      const last = length - Math.max(document.hidden ? 1 : 0.3, rate * 0.2);
+      const at = beforeEnd ? Math.min(loop.end, last) : last;
+      const left = (at - video.currentTime) / rate;
+      if (left <= 0.01) backToStart();
+      else if (left < 1.5) loopTimer = setTimeout(watchEnd, left * 1000);
+    }
+
+    sectionLoop.runs = () => runs() && !inAd();
+
+    function clearLoop() {
+      clearTimeout(loopTimer);
+      loopTimer = 0;
+      Object.assign(loop, { id: '', start: null, end: null });
+      beforeEnd = true;
+      paintLoop();
+    }
+
+    // Sets one side; a side that comes after the other one swaps with it. Returns false when they are too close
+    function setSide(side, sec) {
+      const video = currentVideo();
+      const length = lengthOf(video);
+      if (!length) return false;
+      hookLoopVideo();
+      const id = videoIdFromUrl();
+      const next = loop.id === id ? { start: loop.start, end: loop.end } : { start: null, end: null };
+      next[side] = Math.min(Math.max(0, sec), length);
+      if (next.start !== null && next.end !== null) {
+        if (next.start > next.end) [next.start, next.end] = [next.end, next.start];
+        if (next.end - next.start < MIN_GAP) {
+          loopToast('Start and end need 1 second between them');
+          return false;
+        }
+      }
+      Object.assign(loop, { id, ...next });
+      if (runs()) {
+        const now = video.currentTime;
+        beforeEnd = true;
+        if (now < loop.start || now >= loop.end) backToStart();
+      }
+      paintLoop();
+      watchEnd();
+      return true;
+    }
+
+    function stepLoop() {
+      const video = currentVideo();
+      if (!video || !lengthOf(video)) return;
+      if (isLiveStream(playerEl())) {
+        loopToast("Live streams can't be looped");
+        return;
+      }
+      if (inAd()) {
+        loopToast('Wait for the ad to end');
+        return;
+      }
+      if (runs()) {
+        clearLoop();
+        loopToast('Loop cleared');
+        return;
+      }
+      const side = loop.id === videoIdFromUrl() && loop.start !== null ? 'end' : 'start';
+      if (!setSide(side, video.currentTime)) return;
+      loopToast(runs() ? `Looping ${label(loop.start)} to ${label(loop.end)}` : `Loop start ${label(loop.start)}`);
+    }
+
+    // ----- button, panel and marks -----
+
+    const loopEl = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      if (tag === 'button') node.type = 'button';
+      return node;
+    };
+
+    function loopSvg(paths) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      for (const d of paths) {
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', d);
+        svg.append(path);
+      }
+      return svg;
+    }
+
+    function ensureLoopStyle() {
+      if (document.getElementById('ytc-loop-style')) return;
+      const st = document.createElement('style');
+      st.id = 'ytc-loop-style';
+      st.textContent = `
+#ytc-loop-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:100%;padding:0;border:0;background:none;color:#fff;cursor:pointer;opacity:.9;vertical-align:top}
+#movie_player.ytp-delhi-modern #ytc-loop-btn{width:48px;height:40px;padding:0;box-sizing:border-box}
+#ytc-loop-btn:hover,#ytc-loop-btn.is-on{opacity:1}
+#ytc-loop-btn:focus-visible{outline:2px solid var(--yt-spec-call-to-action,#065fd4);outline-offset:-3px;opacity:1}
+#ytc-loop-btn svg,#movie_player.ytp-delhi-modern #ytc-loop-btn svg{display:block;width:20px;height:20px;padding:0;box-sizing:content-box;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ytc-loop-btn.is-on{color:#3ea6ff}
+#ytc-loop-btn.is-on::after{content:'';position:absolute;left:14px;right:14px;bottom:3px;height:3px;border-radius:2px;background:#3ea6ff}
+#movie_player.ytp-autohide:has(#ytc-loop-pop) :is(.ytp-chrome-bottom,.ytp-gradient-bottom,.ytp-progress-bar-container){opacity:1!important;visibility:visible!important}
+#movie_player.ytp-autohide #ytc-loop-pop{cursor:default}
+#ytc-loop-pop,#ytc-loop-pop *{box-sizing:border-box}
+#ytc-loop-pop{position:absolute;right:12px;bottom:68px;z-index:2200;width:264px;padding:0 16px 6px;border-radius:12px;background:rgba(28,28,28,.96);color:#f1f1f1;box-shadow:0 12px 32px rgba(0,0,0,.6);font:400 13px/1.4 Roboto,Arial,sans-serif;text-align:left}
+#ytc-loop-pop:focus{outline:0}
+#ytc-loop-pop :is(button,input):focus-visible{outline:2px solid #3ea6ff;outline-offset:1px}
+#ytc-loop-pop .ytc-loop-head{display:flex;align-items:center;gap:8px;margin-right:-8px;padding-top:6px;white-space:nowrap}
+#ytc-loop-pop .ytc-loop-title{font-size:15px;font-weight:500}
+#ytc-loop-pop .ytc-loop-state{color:#aaa;font-size:12px}
+#ytc-loop-pop .ytc-loop-state.is-on{color:#7cc2ff}
+#ytc-loop-pop button{height:32px;padding:0 10px;border:0;border-radius:16px;background:none;color:#3ea6ff;font:500 12.5px Roboto,Arial,sans-serif;white-space:nowrap;cursor:pointer}
+#ytc-loop-pop button:hover:not(:disabled){background:rgba(255,255,255,.1)}
+#ytc-loop-pop button:disabled{color:#bbb;opacity:.35;cursor:default}
+#ytc-loop-pop .ytc-loop-clear{margin-left:auto;padding:0 8px;color:#ddd}
+#ytc-loop-pop .ytc-loop-close{display:inline-flex;align-items:center;justify-content:center;width:32px;padding:0;color:#ddd}
+#ytc-loop-pop svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#ytc-loop-pop .ytc-loop-row{display:grid;grid-template-columns:40px 72px 1fr;align-items:center;gap:8px;min-height:38px}
+#ytc-loop-pop .ytc-loop-row label{color:#e8e8e8;font-size:12px;font-weight:500;cursor:pointer}
+#ytc-loop-pop .ytc-loop-row button{justify-self:end}
+#ytc-loop-pop input{width:72px;height:32px;margin:0;padding:0 4px;border:1px solid rgba(255,255,255,.18);border-radius:8px;background:#181818;color:#f1f1f1;font:400 13px Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;text-align:center}
+#ytc-loop-pop input::placeholder{color:#aaa;opacity:1}
+#ytc-loop-pop input:disabled{opacity:.5}
+#ytc-loop-marks{position:absolute;inset:0;z-index:42;pointer-events:none}
+#ytc-loop-marks span{position:absolute;top:50%;transform:translateY(-50%)}
+#ytc-loop-marks .ytc-loop-band{height:8px;background:rgba(62,166,255,.55)}
+#ytc-loop-marks .ytc-loop-tick{width:3px;height:16px;margin-left:-1px;border-radius:1px;background:#3ea6ff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}`;
+      (document.head || document.documentElement).append(st);
+    }
+
+    function paintMarks() {
+      const bar = playerEl()?.querySelector('.ytp-progress-bar');
+      const length = lengthOf(currentVideo());
+      let marks = document.getElementById('ytc-loop-marks');
+      const mine = loopEnabled() && loop.id && loop.id === videoIdFromUrl() && !inAd();
+      if (!mine || !bar || !length) {
+        marks?.remove();
+        return;
+      }
+      const key = `${loop.start} ${loop.end} ${length}`;
+      if (marks?.parentElement === bar && marks.dataset.key === key) return;
+      marks?.remove();
+      marks = loopEl('div');
+      marks.id = 'ytc-loop-marks';
+      marks.dataset.key = key;
+      marks.setAttribute('aria-hidden', 'true');
+      const percent = (sec) => `${(sec / length) * 100}%`;
+      if (loop.start !== null && loop.end !== null) {
+        const band = loopEl('span', 'ytc-loop-band');
+        band.style.left = percent(loop.start);
+        band.style.width = percent(loop.end - loop.start);
+        marks.append(band);
+      }
+      for (const sec of [loop.start, loop.end]) {
+        if (sec === null) continue;
+        const tick = loopEl('span', 'ytc-loop-tick');
+        tick.style.left = percent(sec);
+        marks.append(tick);
+      }
+      bar.append(marks);
+    }
+
+    function paintButton() {
+      const btn = document.getElementById('ytc-loop-btn');
+      if (!btn) return;
+      const on = runs();
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-label', on ? `Section Loop, on from ${label(loop.start)} to ${label(loop.end)}` : 'Section Loop');
+      btn.setAttribute('aria-expanded', String(Boolean(document.getElementById('ytc-loop-pop'))));
+      btn.title = loopHotkeyOn() ? 'Loop a section (Shift+L)' : 'Loop a section';
+    }
+
+    function paintPanel() {
+      const pop = document.getElementById('ytc-loop-pop');
+      if (!pop) return;
+      const on = runs();
+      const state = pop.querySelector('.ytc-loop-state');
+      const text = on ? 'On' : loop.start !== null ? 'Set end' : loop.end !== null ? 'Set start' : 'Off';
+      if (state.textContent !== text) state.textContent = text;
+      state.classList.toggle('is-on', on);
+      pop.querySelector('.ytc-loop-clear').disabled = loop.start === null && loop.end === null;
+      const ad = inAd();
+      for (const side of ['start', 'end']) {
+        const input = pop.querySelector(`#ytc-loop-${side}`);
+        const value = loop[side] === null ? '' : label(loop[side]);
+        // The box shows whole seconds; only a text the user changed counts as a new time
+        if (input.dataset.shown !== value) {
+          input.dataset.shown = value;
+          input.value = value;
+        }
+        input.disabled = ad;
+        input.closest('.ytc-loop-row').querySelector('button').disabled = ad;
+      }
+    }
+
+    function paintLoop() {
+      paintMarks();
+      paintButton();
+      paintPanel();
+    }
+
+    function readBox(side, input) {
+      if (input.value === input.dataset.shown) return;
+      const sec = input.value.trim() ? parseClock(input.value) : null;
+      if (sec === null || !setSide(side, sec)) input.value = input.dataset.shown;
+      // A clamped or swapped time can read the same as before
+      else input.value = input.dataset.shown;
+    }
+
+    function closeLoopPanel(focusButton) {
+      const pop = document.getElementById('ytc-loop-pop');
+      document.removeEventListener('pointerdown', loopOutside, true);
+      document.removeEventListener('click', loopOutside, true);
+      document.removeEventListener('keydown', loopPanelKey, true);
+      window.removeEventListener('resize', placeLoopPanel);
+      if (!pop) return;
+      pop.remove();
+      paintButton();
+      if (focusButton) document.getElementById('ytc-loop-btn')?.focus();
+    }
+
+    // Stays open for presses on the player, because that is how the next time is found. Video Filter and YouTube's
+    // Settings use the same place, so opening those closes it
+    function loopOutside(e) {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('#ytc-loop-pop, #ytc-loop-btn')) return;
+      if (target && playerEl()?.contains(target) && !target.closest('#ytc-vf-btn, .ytp-settings-button')) return;
+      closeLoopPanel(false);
+    }
+
+    function loopPanelKey(e) {
+      if (e.key !== 'Escape' || document.getElementById('ytc-panel') || document.getElementById('ytc-dialog')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const pop = document.getElementById('ytc-loop-pop');
+      if (document.activeElement?.tagName === 'INPUT' && pop?.contains(document.activeElement)) {
+        pop.querySelector('.ytc-loop-close').focus();
+        return;
+      }
+      closeLoopPanel(true);
+    }
+
+    function placeLoopPanel() {
+      popoverAboveBar(document.getElementById('ytc-loop-pop'), document.getElementById('ytc-loop-btn'), playerEl());
+    }
+
+    function openLoopPanel() {
+      const player = playerEl();
+      if (!player) return;
+      vfCloseNativePlayerPopups(player, document.getElementById('ytc-loop-btn'));
+      const pop = loopEl('div');
+      pop.id = 'ytc-loop-pop';
+      pop.tabIndex = -1;
+      pop.setAttribute('role', 'dialog');
+      pop.setAttribute('aria-label', 'Section Loop');
+      const head = loopEl('div', 'ytc-loop-head');
+      const state = loopEl('span', 'ytc-loop-state');
+      state.setAttribute('aria-live', 'polite');
+      const clear = loopEl('button', 'ytc-loop-clear', 'Clear');
+      clear.addEventListener('click', () => {
+        clearLoop();
+        // The button is disabled now, so the keyboard would lose its place
+        pop.querySelector('#ytc-loop-start').focus();
+      });
+      const close = loopEl('button', 'ytc-loop-close');
+      close.setAttribute('aria-label', 'Close');
+      close.append(loopSvg(['M6 6l12 12', 'M18 6L6 18']));
+      close.addEventListener('click', () => closeLoopPanel(true));
+      head.append(loopEl('span', 'ytc-loop-title', 'Section Loop'), state, clear, close);
+      pop.append(head);
+      for (const [side, name] of [['start', 'Start'], ['end', 'End']]) {
+        const row = loopEl('div', 'ytc-loop-row');
+        const input = loopEl('input');
+        input.id = `ytc-loop-${side}`;
+        input.type = 'text';
+        input.placeholder = '0:00';
+        input.autocomplete = 'off';
+        input.dataset.shown = '';
+        input.addEventListener('change', () => readBox(side, input));
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') readBox(side, input);
+        });
+        const caption = loopEl('label', '', name);
+        caption.htmlFor = input.id;
+        const now = loopEl('button', '', 'Set to now');
+        now.setAttribute('aria-label', `Set to now: ${name.toLowerCase()}`);
+        now.addEventListener('click', () => {
+          const video = currentVideo();
+          if (video && !inAd()) setSide(side, video.currentTime);
+        });
+        row.append(caption, input, now);
+        pop.append(row);
+      }
+      // Clicks and keys in the panel must not reach the player's own controls
+      for (const type of ['click', 'dblclick', 'mousedown', 'pointerdown', 'keydown', 'keyup']) {
+        pop.addEventListener(type, (e) => e.stopPropagation());
+      }
+      player.append(pop);
+      document.addEventListener('pointerdown', loopOutside, true);
+      document.addEventListener('click', loopOutside, true);
+      document.addEventListener('keydown', loopPanelKey, true);
+      window.addEventListener('resize', placeLoopPanel);
+      paintLoop();
+      placeLoopPanel();
+      pop.focus({ preventScroll: true });
+    }
+
+    function hookLoopVideo() {
+      const video = currentVideo();
+      if (!video || loopHooked.has(video)) return;
+      loopHooked.add(video);
+      const tick = () => {
+        if (!loop.id && !document.getElementById('ytc-loop-pop')) return;
+        watchEnd();
+        paintMarks();
+        paintPanel();
+      };
+      for (const type of ['timeupdate', 'play', 'playing', 'pause', 'ratechange', 'seeked']) video.addEventListener(type, tick);
+      video.addEventListener('durationchange', () => syncLoop());
+      video.addEventListener('seeking', () => {
+        if (runs() && !inAd()) beforeEnd = video.currentTime < loop.end;
+      });
+      video.addEventListener('ended', () => {
+        if (sectionLoop.runs()) backToStart();
+      });
+    }
+    const loopHooked = new WeakSet();
+
+    // Returns false while the player is not ready for the button yet
+    function syncLoop() {
+      if (loop.id && (!loopEnabled() || loop.id !== videoIdFromUrl())) clearLoop();
+      const player = playerEl();
+      const here = loopEnabled() && location.pathname === '/watch' && Boolean(videoIdFromUrl());
+      if (here) {
+        ensureLoopStyle();
+        hookLoopVideo();
+      } else document.getElementById('ytc-loop-style')?.remove();
+      let btn = document.getElementById('ytc-loop-btn');
+      if (!here || !loopButtonOn() || isLiveStream(player)) {
+        closeLoopPanel(false);
+        btn?.remove();
+        paintMarks();
+        return true;
+      }
+      const controls = player?.querySelector('.ytp-right-controls');
+      if (!controls) return false;
+      if (!btn) {
+        btn = loopEl('button', 'ytp-button');
+        btn.id = 'ytc-loop-btn';
+        btn.setAttribute('aria-controls', 'ytc-loop-pop');
+        btn.append(loopSvg(['M17 2l4 4-4 4', 'M3 11V9a3 3 0 0 1 3-3h15', 'M7 22l-4-4 4-4', 'M21 13v2a3 3 0 0 1-3 3H3']));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (document.getElementById('ytc-loop-pop')) closeLoopPanel(true);
+          else openLoopPanel();
+        });
+      }
+      const anchor = controls.querySelector('#ytc-shot-btn, #ytc-buf-refresh, #ytc-vf-btn, #ytvf-btn, .ytp-settings-button');
+      if (anchor?.parentElement) {
+        if (btn.nextElementSibling !== anchor) anchor.parentElement.insertBefore(btn, anchor);
+      } else if (btn.parentElement !== controls) controls.prepend(btn);
+      paintLoop();
+      return true;
+    }
+
+    let loopSyncTimer = 0;
+    function scheduleLoopSync() {
+      clearTimeout(loopSyncTimer);
+      let tries = 0;
+      const tick = () => {
+        if (syncLoop() || ++tries >= 8) return;
+        loopSyncTimer = setTimeout(tick, 400);
+      };
+      tick();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (!loopHotkeyOn() || location.pathname !== '/watch') return;
+      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.key.toLowerCase() !== 'l') return;
+      if (document.querySelector('#ytc-panel, #ytc-dialog, #ytc-vf-popover')) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stepLoop();
+    }, true);
+
+    document.addEventListener('yt-navigate-finish', scheduleLoopSync);
+    window.addEventListener('yt-page-data-updated', scheduleLoopSync);
+    document.addEventListener('ytc-change', scheduleLoopSync);
+    document.addEventListener('ytc-reapply', scheduleLoopSync);
+    document.addEventListener('ytc-buffer-recovered', scheduleLoopSync);
+    scheduleLoopSync();
   }
 
   // ---------- watch action bar expand & popup menu filter ----------
@@ -14709,6 +15164,29 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
     vfUpdateBtn();
   }
 
+  // Puts a player popover centered above its button and clear of the progress bar. Returns its distance from the
+  // bottom of the player, or 0 when it cannot be placed
+  function popoverAboveBar(pop, btn, player) {
+    if (!pop || !btn || !player) return 0;
+    const pRect = player.getBoundingClientRect();
+    const bRect = btn.getBoundingClientRect();
+    if (!(pRect.width > 0 && bRect.width > 0)) return 0;
+    const popW = pop.offsetWidth || 320;
+    const targetLeft = (bRect.left - pRect.left) + (bRect.width / 2) - (popW / 2);
+    pop.style.left = `${Math.round(Math.max(8, Math.min(pRect.width - popW - 8, targetLeft)))}px`;
+    pop.style.right = 'auto';
+    // Clears the progress bar, which the player draws above the button row; falls back to the
+    // controls bar and then to the button itself when the player has no visible progress bar
+    let top = bRect.top;
+    for (const sel of ['.ytp-progress-bar-container', '.ytp-chrome-bottom']) {
+      const r = player.querySelector(sel)?.getBoundingClientRect();
+      if (r && r.height > 0 && r.top < top) { top = r.top; break; }
+    }
+    const bottomOffset = Math.max(48, Math.round(pRect.bottom - top + 8));
+    pop.style.bottom = `${bottomOffset}px`;
+    return bottomOffset;
+  }
+
   function vfPositionPopover() {
     const pop = document.getElementById('ytc-vf-popover');
     const btn = vfPageBtn();
@@ -14717,27 +15195,9 @@ html[dark] #ytc-vf-shorts-btn .ytc-vf-dot{background:#3ea6ff;box-shadow:0 0 0 2p
       return;
     }
     const player = playerEl();
-    if (!pop || !btn || !player) return;
-    const pRect = player.getBoundingClientRect();
-    const bRect = btn.getBoundingClientRect();
-    const popW = pop.offsetWidth || 320;
-    if (pRect.width > 0 && bRect.width > 0) {
-      const targetLeft = (bRect.left - pRect.left) + (bRect.width / 2) - (popW / 2);
-      const clampedLeft = Math.max(8, Math.min(pRect.width - popW - 8, targetLeft));
-      pop.style.left = `${Math.round(clampedLeft)}px`;
-      pop.style.right = 'auto';
-      // Clears the progress bar, which the player draws above the button row; falls back to the
-      // controls bar and then to the button itself when the player has no visible progress bar
-      let top = bRect.top;
-      for (const sel of ['.ytp-progress-bar-container', '.ytp-chrome-bottom']) {
-        const r = player.querySelector(sel)?.getBoundingClientRect();
-        if (r && r.height > 0 && r.top < top) { top = r.top; break; }
-      }
-      const bottomOffset = Math.max(48, Math.round(pRect.bottom - top + 8));
-      pop.style.bottom = `${bottomOffset}px`;
-      // Fit inside the player: the slider list shrinks (to three rows at least) and scrolls instead
-      pop.style.maxHeight = `${Math.max(280, Math.round(pRect.height - bottomOffset - 8))}px`;
-    }
+    const bottomOffset = popoverAboveBar(pop, btn, player);
+    // Fit inside the player: the slider list shrinks (to three rows at least) and scrolls instead
+    if (bottomOffset) pop.style.maxHeight = `${Math.max(280, Math.round(player.getBoundingClientRect().height - bottomOffset - 8))}px`;
   }
 
   // Right of the Short's buttons, else left of the Short, else over it. A side is free when the popover fits in the

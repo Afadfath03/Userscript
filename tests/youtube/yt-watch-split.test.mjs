@@ -927,7 +927,7 @@ sections.push(async () => {
   await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
   await page.locator('#ytc-panel button', { hasText: 'Diagnostics' }).first().click();
   const text = await page.locator('#ytc-panel').innerText();
-  check('Diagnostics: every setting is counted, and the Advanced row is not one', text.includes('4 of 165 keys'), /\d+ of \d+ keys/.exec(text)?.[0]);
+  check('Diagnostics: every setting is counted, and the Advanced row is not one', text.includes('4 of 168 keys'), /\d+ of \d+ keys/.exec(text)?.[0]);
   await ctx.close();
 });
 

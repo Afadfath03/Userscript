@@ -151,6 +151,16 @@ sections.push(async () => {
     next.get('quietRelated') === true && next.get('quietInfoCards') === true && !next.preview.includes('skipped'), next.preview.slice(-120));
 });
 
+// 8.33 has no Section Loop: it stays off, and its two switches keep their default
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietRelated: true }), version: '8.33' });
+  check('8.33: Section Loop uses its defaults',
+    r.get('quietRelated') === true && ['loopOn', 'loopButton', 'loopHotkey'].every((k) => r.get(k) === undefined) && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ loopOn: true, loopButton: false, loopHotkey: false }), version: '8.34' });
+  check('8.34: the Section Loop settings come in',
+    next.get('loopOn') === true && next.get('loopButton') === false && next.get('loopHotkey') === false && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
 await Promise.all(sections.map((s) => s()));
 await browser.close();
 server.close();

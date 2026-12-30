@@ -213,6 +213,11 @@ const groups = [
     await snap('03f-yt-collection-buffer-recovery-dark.png');
 
     await clickIn('#ytc-panel', BACK);
+    await clickIn('#ytc-panel', /^Section Loop/);
+    await clickIn('#ytc-panel', /^Section Loop/);
+    await snap('03j-yt-collection-section-loop-dark.png');
+
+    await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', BACK);
     await clickIn('#ytc-panel', /^Reapply Settings/);
     await snap('05b-yt-collection-reapply-dark.png');
