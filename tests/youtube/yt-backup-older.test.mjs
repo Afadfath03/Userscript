@@ -161,6 +161,22 @@ sections.push(async () => {
     next.get('loopOn') === true && next.get('loopButton') === false && next.get('loopHotkey') === false && !next.preview.includes('skipped'), next.preview.slice(-120));
 });
 
+// 8.34 has no When a video opens and Pause other YouTube tabs: the default is used
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietRelated: true }), version: '8.34' });
+  check('8.34: When a video opens and Pause other YouTube tabs uses its default', r.get('quietRelated') === true && ['openPause', 'pauseOthers'].every((k) => r.get(k) === undefined) && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ openPause: 'always', pauseOthers: true }), version: '8.35' });
+  check('8.35: When a video opens and Pause other YouTube tabs comes in', Object.entries({ openPause: 'always', pauseOthers: true }).every(([k, v]) => next.get(k) === v) && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
+// 8.35 has no Newest comments first: the default is used
+sections.push(async () => {
+  const r = await importBackup({ ...old({ quietRelated: true }), version: '8.35' });
+  check('8.35: Newest comments first uses its default', r.get('quietRelated') === true && ['commentsNewest'].every((k) => r.get(k) === undefined) && !r.preview.includes('skipped'), r.preview.slice(-120));
+  const next = await importBackup({ ...old({ commentsNewest: true }), version: '8.36' });
+  check('8.36: Newest comments first comes in', Object.entries({ commentsNewest: true }).every(([k, v]) => next.get(k) === v) && !next.preview.includes('skipped'), next.preview.slice(-120));
+});
+
 await Promise.all(sections.map((s) => s()));
 await browser.close();
 server.close();

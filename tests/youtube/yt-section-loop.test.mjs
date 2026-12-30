@@ -196,6 +196,8 @@ const tests = {
     await page.keyboard.press('Escape');
     check('panel: Escape closes it and returns to the button', !(await has(page, '#ytc-loop-pop')) && (await page.evaluate(() => document.activeElement.id)) === 'ytc-loop-btn');
     await open(page);
+    await page.evaluate(() => document.getElementById('outside').click());
+    check('panel: a click made by a script keeps it open', await has(page, '#ytc-loop-pop'));
     await page.locator('#outside').click();
     check('panel: a press outside the player closes it', !(await has(page, '#ytc-loop-pop')));
     await open(page);

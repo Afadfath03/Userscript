@@ -198,7 +198,7 @@ sections.push(async () => {
   const note = panel.locator('#ytc-split-note');
   check('Watch Page: the Columns rows follow Auto expand description',
     (await panel.locator('button[aria-pressed], .ytc-ctl, button:has(.ytc-chevron)').evaluateAll((els) => els.map((el) => (el.querySelector('.ytc-ctl-text > span') || el.querySelector('span')).textContent))).join('|') ===
-      'Auto expand description|Custom column widths|Video side width|Player size|Advanced|Expand More (...) menu|Expanded button style');
+      'Auto expand description|Custom column widths|Video side width|Player size|Advanced|Expand More (...) menu|Expanded button style|Newest comments first');
   check('Watch Page: off greys out the stepper, Player size and Advanced in place',
     (await toggle.getAttribute('aria-pressed')) === 'false' &&
     (await stepper.evaluate((el) => el.closest('.ytc-ctl').classList.contains('is-disabled') && el.closest('.ytc-ctl').hasAttribute('inert'))) &&
@@ -927,7 +927,7 @@ sections.push(async () => {
   await page.evaluate(() => window.__menu.find((m) => m.name === 'Settings').cb());
   await page.locator('#ytc-panel button', { hasText: 'Diagnostics' }).first().click();
   const text = await page.locator('#ytc-panel').innerText();
-  check('Diagnostics: every setting is counted, and the Advanced row is not one', text.includes('4 of 168 keys'), /\d+ of \d+ keys/.exec(text)?.[0]);
+  check('Diagnostics: every setting is counted, and the Advanced row is not one', text.includes('4 of 171 keys'), /\d+ of \d+ keys/.exec(text)?.[0]);
   await ctx.close();
 });
 

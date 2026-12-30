@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: Custom Collection
 // @namespace    https://github.com/Afadfath03/Userscript
-// @version      8.34
+// @version      8.36
 // @description  Collection of YouTube userscripts made by me, bundled into one install with per-feature settings
 // @author       Afadfath03
 // @homepageURL  https://github.com/Afadfath03/Userscript
@@ -691,6 +691,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
     ['stop', 'Stop at end'],
     ['loop', 'Loop current'],
   ];
+  const OPEN_PAUSES = [['leave', 'Leave as-is'], ['background', 'Pause in background tabs'], ['always', 'Always pause']];
   const DELAYS = [[0, '0s'], [3, '3s'], [5, '5s'], [10, '10s'], [15, '15s'], [30, '30s']];
   const LIMITS = [[0, 'Off'], [3, '3'], [5, '5'], [10, '10'], [20, '20']];
   const STALL_TIMEOUTS = [[3, '3s'], [5, '5s'], [8, '8s'], [10, '10s'], [15, '15s'], [20, '20s']];
@@ -841,12 +842,14 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
           title: 'Autoplay',
           desc: 'What happens when a video ends, and when to pause.',
           rows: [
+            { key: 'openPause', label: 'When a video opens', type: 'choice', def: 'leave', options: OPEN_PAUSES },
             { key: 'behavior', label: 'When a video ends', type: 'choice', def: 'leave', options: BEHAVIORS },
             { key: 'delay', label: 'Delay', type: 'choice', def: 5, options: DELAYS, disabled: () => get('behavior', 'leave') !== 'wait' },
             { key: 'limit', label: 'Video limit', type: 'choice', def: 0, options: LIMITS, disabled: () => !['next', 'wait'].includes(get('behavior', 'leave')) },
             { key: 'skipShorts', label: 'Skip Shorts', type: 'toggle', def: false },
             { key: 'pauseHidden', label: 'Pause when tab hidden', type: 'toggle', def: false },
             { key: 'pauseBlur', label: 'Pause when window loses focus', type: 'toggle', def: false },
+            { key: 'pauseOthers', label: 'Pause other YouTube tabs', sub: 'When a video starts here, the other tabs pause.', type: 'toggle', def: false },
           ],
           summary: () => BEHAVIORS.find(([v]) => v === get('behavior', 'leave'))?.[1] || 'Leave as-is',
         },
@@ -883,6 +886,7 @@ html[dark] ${own}{--yt-spec-base-background:#0f0f0f;--yt-spec-text-primary:#f1f1
             },
             { key: 'watchExpandActions', label: 'Expand More (...) menu', sub: 'Move More menu items into the action bar.', type: 'toggle', group: 'Action bar', def: false },
             { key: 'watchExpandActionsStyle', label: 'Expanded button style', type: 'choice', group: 'Action bar', def: 'label', options: WATCH_ACTION_STYLES, disabled: () => get('watchExpandActions', false) !== true },
+            { key: 'commentsNewest', label: 'Newest comments first', sub: 'YouTube shows spam more often in this order.', type: 'toggle', group: 'Comments', def: false },
           ],
           summary: () => {
             const parts = [];
@@ -5715,6 +5719,135 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     scheduleShotSync();
   }
 
+  // ---------- newest comments first ----------
+
+  if (isTop) {
+    const newestOn = () => moduleOn('playback') && get('commentsNewest', false) === true && !(moduleOn('quiet') && get('quietComments', false) === true);
+    // The video whose comments were sorted or left alone. One try each, so the user's own choice stays
+    let doneId = '';
+    let wasOn = newestOn();
+    let timer = 0;
+
+    // The comments of the last video stay on the page for a moment, so the first one has to link to this video
+    function commentsOf(id) {
+      const href = document.querySelector('ytd-comments ytd-comment-thread-renderer #published-time-text a')?.getAttribute('href');
+      return Boolean(href) && new URL(href, 'https://www.youtube.com').searchParams.get('v') === id;
+    }
+
+    function sortNewest() {
+      timer = 0;
+      const id = location.pathname === '/watch' ? videoIdFromUrl() : '';
+      if (!newestOn() || !id || id === doneId) {
+        observer.disconnect();
+        return;
+      }
+      if (!commentsOf(id)) return;
+      doneId = id;
+      observer.disconnect();
+      // YouTube puts a linked comment on top only in its own order
+      if (new URLSearchParams(location.search).has('lc')) return;
+      // Top, then Newest, in every language. Any other list is left alone
+      const choices = document.querySelectorAll('ytd-comments ytd-comments-header-renderer yt-sort-filter-sub-menu-renderer tp-yt-paper-listbox a');
+      if (choices.length === 2 && choices[0].getAttribute('aria-selected') === 'true') choices[1].click();
+    }
+
+    const observer = new MutationObserver(() => {
+      if (!timer) timer = setTimeout(sortNewest, 200);
+    });
+
+    function watchComments() {
+      observer.disconnect();
+      const id = location.pathname === '/watch' ? videoIdFromUrl() : '';
+      if (!newestOn() || !id || id === doneId) return;
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      if (!timer) timer = setTimeout(sortNewest, 200);
+    }
+
+    document.addEventListener('ytc-change', () => {
+      const on = newestOn();
+      if (on === wasOn) return;
+      wasOn = on;
+      // Comments that are being read already keep their order
+      const id = videoIdFromUrl();
+      if (on && commentsOf(id)) doneId = id;
+      watchComments();
+    });
+    document.addEventListener('yt-navigate-finish', watchComments);
+    watchComments();
+  }
+
+  // ---------- pause on open and pause other tabs ----------
+
+  if (isTop) {
+    const openPause = () => {
+      const value = moduleOn('playback') ? get('openPause', 'leave') : 'leave';
+      return OPEN_PAUSES.some(([v]) => v === value) ? value : 'leave';
+    };
+    // The video this tab was opened with, when that happened in the background
+    const openedHidden = document.hidden && location.pathname === '/watch' ? videoIdFromUrl() : '';
+    // Every video counts once, whatever the setting is, so a later choice never stops a video being watched
+    let seenId = '';
+    // The video before this one played to its end, so the next one was not opened by the user
+    let carriesOn = false;
+    let channel = null;
+
+    const mainVideo = (target) => target instanceof HTMLVideoElement && Boolean(target.closest('#movie_player'));
+
+    function pauseOnOpen(video) {
+      const id = location.pathname === '/watch' ? videoIdFromUrl() : '';
+      if (!id || id === seenId) return;
+      const followsOn = carriesOn;
+      seenId = id;
+      carriesOn = false;
+      const mode = openPause();
+      if ((mode === 'always' && !followsOn) || (mode === 'background' && id === openedHidden)) video.pause();
+    }
+
+    function syncChannel() {
+      const wanted = moduleOn('playback') && get('pauseOthers', false) === true && typeof BroadcastChannel === 'function';
+      if (wanted === Boolean(channel)) return;
+      if (!wanted) {
+        channel.close();
+        channel = null;
+        return;
+      }
+      channel = new BroadcastChannel('ytc-playing');
+      channel.onmessage = () => {
+        for (const video of document.querySelectorAll('#movie_player video, #shorts-player video')) if (!video.paused) video.pause();
+      };
+    }
+
+    // Media events do not bubble, but they do pass the document on the way down
+    document.addEventListener('playing', (e) => {
+      if (mainVideo(e.target)) pauseOnOpen(e.target);
+      const video = e.target;
+      if (!channel || document.hidden || !(video instanceof HTMLVideoElement) || !video.closest('#movie_player, #shorts-player')) return;
+      if (!video.paused && !video.muted && video.volume > 0) channel.postMessage('playing');
+    }, true);
+
+    for (const type of ['pause', 'ended']) {
+      document.addEventListener(type, (e) => {
+        if (!mainVideo(e.target) || playerEl()?.classList.contains('ad-showing')) return;
+        carriesOn = e.target.ended || e.target.duration - e.target.currentTime < 2;
+      }, true);
+    }
+    // Choosing another video after the end is opening it. Clicks made by scripts do not count
+    document.addEventListener('click', (e) => {
+      if (e.isTrusted && e.target instanceof Element && e.target.closest('a[href]')) carriesOn = false;
+    }, true);
+    // The player was emptied away from the watch page, so the same video can be opened again
+    document.addEventListener('emptied', (e) => {
+      if (mainVideo(e.target) && location.pathname !== '/watch') seenId = '';
+    }, true);
+
+    document.addEventListener('ytc-change', syncChannel);
+    document.addEventListener('ytc-reapply', syncChannel);
+    syncChannel();
+    // The script starts late, so the first video may be playing already
+    const video = currentVideo();
+    if (video && !video.paused) pauseOnOpen(video);
+  }
+
   // ---------- section loop ----------
 
   {
@@ -5979,6 +6112,8 @@ html:not([dark]) #ytc-buf-float .ytc-bf-icon{color:#137333}
     // Stays open for presses on the player, because that is how the next time is found. Video Filter and YouTube's
     // Settings use the same place, so opening those closes it
     function loopOutside(e) {
+      // Other parts of this script click YouTube's buttons too, like Auto expand description
+      if (!e.isTrusted) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest('#ytc-loop-pop, #ytc-loop-btn')) return;
       if (target && playerEl()?.contains(target) && !target.closest('#ytc-vf-btn, .ytp-settings-button')) return;
